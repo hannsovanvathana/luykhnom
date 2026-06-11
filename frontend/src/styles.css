@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif;
+  --color-primary: #0f6e56;
+  --color-primary-soft: #e1f5ee;
+  --color-income: #1d9e75;
+  --color-expense: #d85a30;
+  --color-khqr: #e1232e;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+body {
+  /* Khmer script clips below 1.7 line-height */
+  line-height: 1.7;
+  @apply bg-gray-50 text-gray-900;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fade-up 300ms var(--ease-spring) both;
+}
+
+.press {
+  transition: transform 120ms ease-out;
+}
+.press:active {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

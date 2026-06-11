@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.angular/
+.env
+*.log
+
+# Large source PDFs — the distilled notes (docs/bakong-khqr-notes.md) are committed
+docs/*.pdf
+docs/*.txt
