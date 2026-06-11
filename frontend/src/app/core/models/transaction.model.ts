@@ -13,6 +13,8 @@ export interface Transaction {
   /** ISO date string, e.g. 2026-06-11 */
   date: string;
   note?: string;
+  /** Storage key of an attached receipt photo. */
+  receiptKey?: string;
 }
 
 export interface Category {

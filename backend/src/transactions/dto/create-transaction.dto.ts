@@ -31,4 +31,8 @@ export class CreateTransactionDto {
   @IsString()
   @MaxLength(200)
   note?: string;
+
+  @IsOptional()
+  @Matches(/^[a-f0-9]{24}\/[\w-]+\.(webp|jpe?g|png)$/, { message: 'invalid receiptKey' })
+  receiptKey?: string;
 }

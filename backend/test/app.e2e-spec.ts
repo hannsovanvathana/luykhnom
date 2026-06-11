@@ -323,4 +323,63 @@ describe('API (e2e) — auth + transactions against in-memory MongoDB', () => {
       expect(res.body.token).toBeDefined();
     });
   });
+
+  describe('storage (local fallback, R2 not configured)', () => {
+    let fileKey: string;
+
+    it('rejects unauthenticated uploads', () => {
+      return request(app.getHttpServer()).post('/api/uploads/local').expect(401);
+    });
+
+    it('signals local mode when R2 is not configured', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/uploads/sign')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ contentType: 'image/webp' })
+        .expect(201);
+      expect(res.body.mode).toBe('local');
+    });
+
+    it('uploads an image to local storage', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/uploads/local')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', Buffer.from([0x52, 0x49, 0x46, 0x46, 0x00, 0x00]), {
+          filename: 'receipt.webp',
+          contentType: 'image/webp',
+        })
+        .expect(201);
+      fileKey = res.body.key;
+      expect(fileKey).toMatch(/^[a-f0-9]{24}\/[\w-]+\.webp$/);
+      expect(res.body.publicUrl).toContain('/api/files?key=');
+    });
+
+    it('serves the uploaded file', () => {
+      return request(app.getHttpServer())
+        .get(`/api/files?key=${encodeURIComponent(fileKey)}`)
+        .expect(200);
+    });
+
+    it('rejects path-traversal keys', () => {
+      return request(app.getHttpServer())
+        .get('/api/files?key=../../etc/passwd')
+        .expect(400);
+    });
+
+    it('creates a transaction with a receipt photo', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/transactions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          type: 'expense',
+          amount: 8.75,
+          currency: 'USD',
+          categoryId: 'food',
+          date: '2026-06-11',
+          receiptKey: fileKey,
+        })
+        .expect(201);
+      expect(res.body.receiptKey).toBe(fileKey);
+    });
+  });
 });

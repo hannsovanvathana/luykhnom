@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { KHMER_MONTHS, TransactionStore } from '../../core/services/transaction-store';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -119,7 +119,7 @@ import { MoneyPipe } from '../../shared/money.pipe';
     </section>
   `,
 })
-export class Dashboard implements OnInit {
+export class Dashboard {
   readonly store = inject(TransactionStore);
   readonly displayBalance = signal(0);
 
@@ -129,8 +129,9 @@ export class Dashboard implements OnInit {
     Math.max(1, ...this.store.monthly().flatMap((m) => [m.income, m.expense])),
   );
 
-  ngOnInit(): void {
-    this.countUp(this.store.balance(), 800);
+  constructor() {
+    // re-runs when data arrives from the API, so the count-up follows real data
+    effect(() => this.countUp(this.store.balance(), 800));
   }
 
   barHeight(value: number): number {

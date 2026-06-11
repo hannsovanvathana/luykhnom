@@ -1,10 +1,14 @@
-import { Injectable, computed, effect, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { API_BASE } from '../api';
 import {
   Category,
   DEFAULT_CATEGORIES,
   KHR_PER_USD,
   Transaction,
 } from '../models/transaction.model';
+import { AuthService } from './auth.service';
 
 const STORAGE_KEY = 'luykhnom.transactions.v1';
 
@@ -29,10 +33,29 @@ export interface MonthSummary {
   expense: number;
 }
 
+interface ApiTransaction {
+  _id: string;
+  type: 'income' | 'expense';
+  amount: number;
+  currency: 'USD' | 'KHR';
+  categoryId: string;
+  date: string;
+  note?: string;
+  receiptKey?: string;
+}
+
+/**
+ * Hybrid store: logged out → localStorage (offline-friendly demo mode);
+ * logged in → the API. Local data is migrated to the account on first login.
+ */
 @Injectable({ providedIn: 'root' })
 export class TransactionStore {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+
   readonly categories = signal<Category[]>(DEFAULT_CATEGORIES);
-  readonly transactions = signal<Transaction[]>(load());
+  readonly transactions = signal<Transaction[]>([]);
+  readonly loading = signal(false);
 
   readonly sorted = computed(() =>
     [...this.transactions()].sort((a, b) => b.date.localeCompare(a.date)),
@@ -62,20 +85,65 @@ export class TransactionStore {
 
   constructor() {
     effect(() => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.transactions()));
+      const loggedIn = this.auth.isLoggedIn();
+      untracked(() => void this.reload(loggedIn));
     });
   }
 
-  add(input: Omit<Transaction, 'id'>): void {
-    this.transactions.update((list) => [{ ...input, id: crypto.randomUUID() }, ...list]);
+  async add(input: Omit<Transaction, 'id'>): Promise<void> {
+    if (this.auth.isLoggedIn()) {
+      const doc = await firstValueFrom(
+        this.http.post<ApiTransaction>(`${API_BASE}/transactions`, input),
+      );
+      this.transactions.update((list) => [fromApi(doc), ...list]);
+    } else {
+      this.transactions.update((list) => [{ ...input, id: crypto.randomUUID() }, ...list]);
+      saveLocal(this.transactions());
+    }
   }
 
-  remove(id: string): void {
-    this.transactions.update((list) => list.filter((t) => t.id !== id));
+  async remove(id: string): Promise<void> {
+    if (this.auth.isLoggedIn()) {
+      await firstValueFrom(this.http.delete(`${API_BASE}/transactions/${id}`));
+      this.transactions.update((list) => list.filter((t) => t.id !== id));
+    } else {
+      this.transactions.update((list) => list.filter((t) => t.id !== id));
+      saveLocal(this.transactions());
+    }
   }
 
   categoryById(id: string): Category | undefined {
     return this.categories().find((c) => c.id === id);
+  }
+
+  private async reload(loggedIn: boolean): Promise<void> {
+    if (!loggedIn) {
+      this.transactions.set(loadLocal());
+      return;
+    }
+    this.loading.set(true);
+    try {
+      await this.migrateLocalToAccount();
+      const docs = await firstValueFrom(
+        this.http.get<ApiTransaction[]>(`${API_BASE}/transactions`),
+      );
+      this.transactions.set(docs.map(fromApi));
+    } catch {
+      // API unreachable — keep whatever is currently shown
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  /** One-time: transactions created while logged out move into the account. */
+  private async migrateLocalToAccount(): Promise<void> {
+    const local = loadLocal();
+    if (local.length === 0) return;
+    for (const t of local) {
+      const { id: _id, ...payload } = t;
+      await firstValueFrom(this.http.post(`${API_BASE}/transactions`, payload));
+    }
+    localStorage.removeItem(STORAGE_KEY);
   }
 
   private sumUsd(type: Transaction['type']): number {
@@ -89,33 +157,29 @@ export function toUsd(t: Transaction): number {
   return t.currency === 'USD' ? t.amount : t.amount / KHR_PER_USD;
 }
 
-function load(): Transaction[] {
+function fromApi(doc: ApiTransaction): Transaction {
+  return {
+    id: doc._id,
+    type: doc.type,
+    amount: doc.amount,
+    currency: doc.currency,
+    categoryId: doc.categoryId,
+    date: doc.date,
+    note: doc.note,
+    receiptKey: doc.receiptKey,
+  };
+}
+
+function loadLocal(): Transaction[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as Transaction[];
   } catch {
-    /* corrupted storage falls through to seed data */
+    /* corrupted storage → start empty */
   }
-  return seed();
+  return [];
 }
 
-/** Sample data so a first visit shows a living app instead of empty screens. */
-function seed(): Transaction[] {
-  const iso = (monthsAgo: number, day: number) => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - monthsAgo);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  };
-  return [
-    { id: crypto.randomUUID(), type: 'income', amount: 650, currency: 'USD', categoryId: 'salary', date: iso(0, 10), note: 'ប្រាក់ខែ' },
-    { id: crypto.randomUUID(), type: 'expense', amount: 12.5, currency: 'USD', categoryId: 'food', date: iso(0, 11) },
-    { id: crypto.randomUUID(), type: 'expense', amount: 32800, currency: 'KHR', categoryId: 'fuel', date: iso(0, 9) },
-    { id: crypto.randomUUID(), type: 'expense', amount: 200, currency: 'USD', categoryId: 'rent', date: iso(0, 5) },
-    { id: crypto.randomUUID(), type: 'income', amount: 650, currency: 'USD', categoryId: 'salary', date: iso(1, 10), note: 'ប្រាក់ខែ' },
-    { id: crypto.randomUUID(), type: 'expense', amount: 185, currency: 'USD', categoryId: 'food', date: iso(1, 20) },
-    { id: crypto.randomUUID(), type: 'expense', amount: 200, currency: 'USD', categoryId: 'rent', date: iso(1, 5) },
-    { id: crypto.randomUUID(), type: 'income', amount: 700, currency: 'USD', categoryId: 'salary', date: iso(2, 10) },
-    { id: crypto.randomUUID(), type: 'expense', amount: 240, currency: 'USD', categoryId: 'food', date: iso(2, 18) },
-    { id: crypto.randomUUID(), type: 'expense', amount: 82000, currency: 'KHR', categoryId: 'utilities', date: iso(2, 7) },
-  ];
+function saveLocal(transactions: Transaction[]): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
 }

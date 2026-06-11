@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Transaction } from '../../core/models/transaction.model';
 import { KHMER_MONTHS, TransactionStore } from '../../core/services/transaction-store';
+import { fileUrl } from '../../core/services/upload.service';
 import { MoneyPipe } from '../../shared/money.pipe';
 
 @Component({
@@ -52,6 +53,17 @@ import { MoneyPipe } from '../../shared/money.pipe';
           >
             {{ t.type === 'income' ? '+' : '-' }}{{ t.amount | money: t.currency }}
           </span>
+          @if (t.receiptKey) {
+            <a
+              [href]="receiptUrl(t.receiptKey)"
+              target="_blank"
+              rel="noopener"
+              aria-label="មើលបង្កាន់ដៃ"
+              class="press flex h-9 w-9 items-center justify-center rounded-full text-gray-400 hover:bg-gray-50"
+            >
+              <i class="ti ti-photo text-lg" aria-hidden="true"></i>
+            </a>
+          }
           <button
             type="button"
             (click)="remove(t)"
@@ -87,7 +99,11 @@ export class TransactionList {
 
   remove(t: Transaction): void {
     if (confirm('លុបប្រតិបត្តិការនេះមែនទេ?')) {
-      this.store.remove(t.id);
+      void this.store.remove(t.id);
     }
+  }
+
+  receiptUrl(key: string): string {
+    return fileUrl(key);
   }
 }

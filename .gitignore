@@ -3,6 +3,7 @@ dist/
 .angular/
 .env
 *.log
+backend/uploads/
 
 # Large source PDFs — the distilled notes (docs/bakong-khqr-notes.md) are committed
 docs/*.pdf

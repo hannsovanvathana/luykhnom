@@ -1,7 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Currency, TransactionType } from '../../core/models/transaction.model';
+import { AuthService, apiErrorMessage } from '../../core/services/auth.service';
 import { TransactionStore } from '../../core/services/transaction-store';
+import { UploadService } from '../../core/services/upload.service';
+import { compressImage } from '../../shared/image';
 
 @Component({
   selector: 'app-add-transaction',
@@ -103,6 +106,41 @@ import { TransactionStore } from '../../core/services/transaction-store';
           }
         </div>
 
+        @if (auth.isLoggedIn()) {
+          <p class="mt-5 text-sm text-gray-500">បង្កាន់ដៃ (ស្រេចចិត្ត)</p>
+          @if (photoPreview()) {
+            <div class="relative mt-2 inline-block">
+              <img
+                [src]="photoPreview()"
+                alt="បង្កាន់ដៃ"
+                class="h-24 w-24 rounded-xl border border-gray-200 object-cover"
+              />
+              <button
+                type="button"
+                (click)="removePhoto()"
+                aria-label="លុបរូបភាព"
+                class="press absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500"
+              >
+                <i class="ti ti-x text-sm" aria-hidden="true"></i>
+              </button>
+            </div>
+          } @else {
+            <label
+              class="press mt-2 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm text-gray-500"
+            >
+              <i class="ti ti-camera text-lg" aria-hidden="true"></i>
+              ថតរូប ឬជ្រើសរើស
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                class="hidden"
+                (change)="onPhoto($event)"
+              />
+            </label>
+          }
+        }
+
         <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label for="date" class="text-sm text-gray-500">កាលបរិច្ឆេទ</label>
@@ -127,14 +165,22 @@ import { TransactionStore } from '../../core/services/transaction-store';
           </div>
         </div>
 
+        @if (error()) {
+          <p class="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-expense">{{ error() }}</p>
+        }
+
         <button
           type="button"
           (click)="save()"
-          [disabled]="!valid()"
+          [disabled]="!valid() || busy()"
           class="press mt-6 w-full rounded-xl bg-primary py-3.5 font-medium text-white disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400"
         >
-          <i class="ti ti-check mr-1" aria-hidden="true"></i>
-          រក្សាទុក
+          @if (busy()) {
+            កំពុងរក្សាទុក…
+          } @else {
+            <i class="ti ti-check mr-1" aria-hidden="true"></i>
+            រក្សាទុក
+          }
         </button>
       </div>
     </div>
@@ -143,6 +189,8 @@ import { TransactionStore } from '../../core/services/transaction-store';
 export class AddTransaction {
   private readonly store = inject(TransactionStore);
   private readonly router = inject(Router);
+  private readonly uploads = inject(UploadService);
+  readonly auth = inject(AuthService);
 
   readonly type = signal<TransactionType>('expense');
   readonly amount = signal('');
@@ -150,6 +198,10 @@ export class AddTransaction {
   readonly categoryId = signal<string | null>(null);
   readonly date = signal(todayIso());
   readonly note = signal('');
+  readonly photo = signal<Blob | null>(null);
+  readonly photoPreview = signal<string | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal<string | null>(null);
 
   readonly filteredCategories = computed(() =>
     this.store.categories().filter((c) => c.type === this.type()),
@@ -177,17 +229,49 @@ export class AddTransaction {
     this.note.set((event.target as HTMLInputElement).value);
   }
 
-  save(): void {
-    if (!this.valid()) return;
-    this.store.add({
-      type: this.type(),
-      amount: parseFloat(this.amount()),
-      currency: this.currency(),
-      categoryId: this.categoryId()!,
-      date: this.date(),
-      note: this.note().trim() || undefined,
-    });
-    this.router.navigateByUrl('/dashboard');
+  async onPhoto(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file);
+      this.photo.set(compressed);
+      if (this.photoPreview()) URL.revokeObjectURL(this.photoPreview()!);
+      this.photoPreview.set(URL.createObjectURL(compressed));
+    } catch {
+      this.error.set('មិនអាចដំណើរការរូបភាពនេះបានទេ');
+    }
+  }
+
+  removePhoto(): void {
+    this.photo.set(null);
+    if (this.photoPreview()) URL.revokeObjectURL(this.photoPreview()!);
+    this.photoPreview.set(null);
+  }
+
+  async save(): Promise<void> {
+    if (!this.valid() || this.busy()) return;
+    this.error.set(null);
+    this.busy.set(true);
+    try {
+      let receiptKey: string | undefined;
+      if (this.photo() && this.auth.isLoggedIn()) {
+        receiptKey = (await this.uploads.uploadImage(this.photo()!)).key;
+      }
+      await this.store.add({
+        type: this.type(),
+        amount: parseFloat(this.amount()),
+        currency: this.currency(),
+        categoryId: this.categoryId()!,
+        date: this.date(),
+        note: this.note().trim() || undefined,
+        receiptKey,
+      });
+      await this.router.navigateByUrl('/dashboard');
+    } catch (err) {
+      this.error.set(apiErrorMessage(err));
+    } finally {
+      this.busy.set(false);
+    }
   }
 }
 

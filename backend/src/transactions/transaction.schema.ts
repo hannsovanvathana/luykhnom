@@ -26,6 +26,10 @@ export class Transaction {
 
   @Prop()
   note?: string;
+
+  /** Storage key of an attached receipt photo (R2 or local uploads). */
+  @Prop()
+  receiptKey?: string;
 }
 
 export const TransactionSchema = SchemaFactory.createForClass(Transaction);
