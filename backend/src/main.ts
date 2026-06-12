@@ -1,3 +1,8 @@
+import { setDefaultResultOrder } from 'dns';
+// Prefer IPv4: some networks (including this one) advertise broken IPv6
+// routes, which makes fetch() to api.telegram.org fail.
+setDefaultResultOrder('ipv4first');
+
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';

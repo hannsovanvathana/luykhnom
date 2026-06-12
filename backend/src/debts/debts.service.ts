@@ -101,6 +101,31 @@ export class DebtsService {
     return { sent: true, kind, khqrIncluded: this.khqr.configured };
   }
 
+  /** In-app KHQR display: generate a fresh dynamic QR for the remaining debt. */
+  async generateKhqr(userId: string, id: string) {
+    const debt = await this.findOwned(userId, id);
+    if (debt.status === 'paid') {
+      throw new BadRequestException('Debt is already paid');
+    }
+    const generated = this.khqr.generate(
+      debt.amount,
+      debt.currency as 'USD' | 'KHR',
+      `DEBT-${debt._id.toString().slice(-8)}`,
+    );
+    debt.lastQrMd5 = generated.md5;
+    debt.lastQrExpiresAt = generated.expiresAt;
+    await debt.save();
+    const qrDataUrl = await QRCode.toDataURL(generated.qr, { width: 480, margin: 2 });
+    return {
+      qrDataUrl,
+      md5: generated.md5,
+      expiresAt: generated.expiresAt,
+      amount: debt.amount,
+      currency: debt.currency,
+      merchantName: process.env.BAKONG_MERCHANT_NAME ?? 'LuyKhnom',
+    };
+  }
+
   async checkPayment(userId: string, id: string) {
     const debt = await this.findOwned(userId, id);
     if (debt.status === 'paid') {

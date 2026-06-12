@@ -4,6 +4,15 @@ import { firstValueFrom } from 'rxjs';
 import { API_BASE } from '../api';
 import { Debt, DebtInput } from '../models/debt.model';
 
+export interface DebtKhqr {
+  qrDataUrl: string;
+  md5: string;
+  expiresAt: number;
+  amount: number;
+  currency: 'USD' | 'KHR';
+  merchantName: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DebtService {
   private readonly http = inject(HttpClient);
@@ -53,6 +62,10 @@ export class DebtService {
     );
     await this.load();
     return res;
+  }
+
+  getKhqr(id: string): Promise<DebtKhqr> {
+    return firstValueFrom(this.http.get<DebtKhqr>(`${API_BASE}/debts/${id}/khqr`));
   }
 
   async checkPayment(id: string): Promise<{ status: string; bakong?: string }> {

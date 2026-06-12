@@ -31,6 +31,22 @@ describe('API (e2e) — auth + transactions against in-memory MongoDB', () => {
     app.setGlobalPrefix('api');
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.init();
+
+    // Hermetic tests: drop real integration credentials that dotenv loaded
+    // from .env during app boot (services read process.env at request time).
+    for (const key of [
+      'BAKONG_TOKEN',
+      'BAKONG_ACCOUNT_ID',
+      'GOOGLE_CLIENT_ID',
+      'TELEGRAM_BOT_TOKEN',
+      'TELEGRAM_BOT_USERNAME',
+      'R2_ACCOUNT_ID',
+      'R2_ACCESS_KEY_ID',
+      'R2_SECRET_ACCESS_KEY',
+      'R2_BUCKET',
+    ]) {
+      delete process.env[key];
+    }
   });
 
   afterAll(async () => {
@@ -380,6 +396,49 @@ describe('API (e2e) — auth + transactions against in-memory MongoDB', () => {
         })
         .expect(201);
       expect(res.body.receiptKey).toBe(fileKey);
+    });
+  });
+
+  describe('debt KHQR display', () => {
+    let khqrDebtId: string;
+
+    beforeAll(async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/debts')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ borrowerName: 'Vanna', amount: 50, currency: 'USD', dueDate: '2030-03-01' })
+        .expect(201);
+      khqrDebtId = res.body._id;
+    });
+
+    it('explains when Bakong is not configured', async () => {
+      delete process.env.BAKONG_ACCOUNT_ID;
+      const res = await request(app.getHttpServer())
+        .get(`/api/debts/${khqrDebtId}/khqr`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(400);
+      expect(res.body.message).toContain('Bakong');
+    });
+
+    it('generates a KHQR image when a Bakong account is configured', async () => {
+      process.env.BAKONG_ACCOUNT_ID = 'test_user@devb';
+      const res = await request(app.getHttpServer())
+        .get(`/api/debts/${khqrDebtId}/khqr`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(res.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+      expect(res.body.md5).toHaveLength(32);
+      expect(res.body.amount).toBe(50);
+      expect(res.body.expiresAt).toBeGreaterThan(Date.now());
+    });
+
+    it('explains payment checks need the Bakong API token', async () => {
+      const res = await request(app.getHttpServer())
+        .post(`/api/debts/${khqrDebtId}/check-payment`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(400);
+      expect(res.body.message).toContain('BAKONG_TOKEN');
+      delete process.env.BAKONG_ACCOUNT_ID;
     });
   });
 });

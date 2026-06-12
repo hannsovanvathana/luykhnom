@@ -47,6 +47,11 @@ export class DebtsController {
     return this.debts.remove(req.user.sub, id);
   }
 
+  @Get(':id/khqr')
+  khqr(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return this.debts.generateKhqr(req.user.sub, id);
+  }
+
   @Post(':id/mark-paid')
   markPaid(@Req() req: AuthedRequest, @Param('id') id: string) {
     return this.debts.markPaid(req.user.sub, id);

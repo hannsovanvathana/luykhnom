@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Debt } from '../../core/models/debt.model';
 import { apiErrorMessage } from '../../core/services/auth.service';
-import { DebtService } from '../../core/services/debt.service';
+import { DebtKhqr, DebtService } from '../../core/services/debt.service';
 import { KHMER_MONTHS } from '../../core/services/transaction-store';
 import { MoneyPipe } from '../../shared/money.pipe';
 
@@ -128,6 +128,15 @@ type Filter = 'all' | 'pending' | 'overdue' | 'paid';
                 <i class="ti ti-check" aria-hidden="true"></i>
                 បានសង
               </button>
+              <button
+                type="button"
+                (click)="toggleKhqr(d)"
+                [disabled]="busyId() === d._id"
+                class="press inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-1.5 text-sm text-gray-600 disabled:opacity-40"
+              >
+                <i class="ti ti-qrcode" aria-hidden="true"></i>
+                KHQR
+              </button>
               @if (!d.telegramChatId && d.telegramDeepLink) {
                 <button
                   type="button"
@@ -155,6 +164,37 @@ type Filter = 'all' | 'pending' | 'overdue' | 'paid';
                 <i class="ti ti-trash text-lg" aria-hidden="true"></i>
               </button>
             </div>
+            @if (khqr()?.debtId === d._id) {
+              <div class="fade-up mt-3 flex flex-col items-center border-t border-gray-100 pt-4 pb-2">
+                <div
+                  class="w-[210px] overflow-hidden rounded-xl bg-white"
+                  style="box-shadow: 0 0 16px rgba(0,0,0,0.12); font-family: 'Nunito Sans', sans-serif"
+                >
+                  <div class="flex h-9 items-center px-4" style="background: #e1232e">
+                    <span class="text-sm font-semibold italic tracking-widest text-white">KHQR</span>
+                  </div>
+                  <div class="px-4 pt-2.5">
+                    <p class="text-[11px] leading-tight text-black">{{ khqr()!.merchantName }}</p>
+                    <p class="text-lg font-semibold leading-snug text-black">
+                      {{ khqr()!.amount | money: khqr()!.currency }}
+                    </p>
+                  </div>
+                  <div class="mx-4 border-t border-dashed border-gray-300"></div>
+                  <img [src]="khqr()!.qrDataUrl" alt="KHQR" class="w-full px-4 py-2" />
+                </div>
+                <p class="mt-2.5 text-center text-xs text-gray-500">
+                  ស្កេនជាមួយកម្មវិធីធនាគារណាមួយ · QR មានសុពលភាព 24 ម៉ោង
+                </p>
+                <button
+                  type="button"
+                  (click)="check(d)"
+                  class="press mt-2 inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-1.5 text-sm text-gray-600"
+                >
+                  <i class="ti ti-refresh" aria-hidden="true"></i>
+                  ពិនិត្យការបង់
+                </button>
+              </div>
+            }
           }
         </div>
       } @empty {
@@ -184,6 +224,7 @@ export class Debts implements OnInit {
   readonly toast = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly busyId = signal<string | null>(null);
+  readonly khqr = signal<({ debtId: string } & DebtKhqr) | null>(null);
 
   readonly filters: { key: Filter; label: string }[] = [
     { key: 'all', label: 'ទាំងអស់' },
@@ -248,6 +289,18 @@ export class Debts implements OnInit {
       .slice(0, 2)
       .map((p) => p.charAt(0).toUpperCase())
       .join('');
+  }
+
+  toggleKhqr(d: Debt): void {
+    if (this.khqr()?.debtId === d._id) {
+      this.khqr.set(null);
+      return;
+    }
+    void this.run(async () => {
+      this.busyId.set(d._id);
+      const result = await this.service.getKhqr(d._id);
+      this.khqr.set({ debtId: d._id, ...result });
+    });
   }
 
   remind(d: Debt): void {
