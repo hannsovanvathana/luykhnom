@@ -1,0 +1,26 @@
+namespace LuyKnhom.Api.Entities;
+
+/// <summary>
+/// One User links all auth identities (Telegram now; email/Google later).
+/// </summary>
+public class User
+{
+    public long Id { get; set; }
+
+    /// <summary>Telegram numeric user id (from initData).</summary>
+    public long? TelegramUserId { get; set; }
+
+    public string DisplayName { get; set; } = string.Empty;
+    public string? Username { get; set; }
+    public string? LanguageCode { get; set; }
+
+    /// <summary>Bakong account id (name@bank) used to generate KHQR. Set via settings.</summary>
+    public string? BakongAccountId { get; set; }
+
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    public ICollection<Category> Categories { get; set; } = new List<Category>();
+    public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
+    public ICollection<Person> Persons { get; set; } = new List<Person>();
+    public ICollection<Debt> Debts { get; set; } = new List<Debt>();
+}

@@ -1,0 +1,21 @@
+namespace LuyKnhom.Api.Entities;
+
+/// <summary>
+/// A (partial) payment against a debt. Amount in integer minor units.
+/// </summary>
+public class DebtPayment
+{
+    public long Id { get; set; }
+
+    public long DebtId { get; set; }
+    public Debt Debt { get; set; } = null!;
+
+    public long AmountMinor { get; set; }
+    public string Currency { get; set; } = "KHR";
+
+    /// <summary>MD5 of a KHQR invoice if the payment came from one.</summary>
+    public string? KhqrMd5 { get; set; }
+
+    public DateTime PaidAt { get; set; } = DateTime.UtcNow;
+    public string? Note { get; set; }
+}
