@@ -1,6 +1,9 @@
 using System.Text;
+using Hangfire;
+using Hangfire.SqlServer;
 using LuyKnhom.Api.Auth;
 using LuyKnhom.Api.Data;
+using LuyKnhom.Api.Services.Bot;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -27,6 +30,24 @@ builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionService, LuyKnhom.A
 builder.Services.AddScoped<LuyKnhom.Api.Services.IPersonService, LuyKnhom.Api.Services.PersonService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtService, LuyKnhom.Api.Services.DebtService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrService, LuyKnhom.Api.Services.KhqrService>();
+
+// ---- Telegram bot + reminders ----
+builder.Services.AddSingleton<ITelegramSender, TelegramSender>();
+builder.Services.AddHostedService<TelegramBotHostedService>();
+builder.Services.AddScoped<DebtReminderJob>();
+
+// Hangfire (job store in SQL Server)
+var hangfireConn = builder.Configuration.GetConnectionString("Default");
+builder.Services.AddHangfire(cfg => cfg
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseSqlServerStorage(hangfireConn, new SqlServerStorageOptions
+    {
+        PrepareSchemaIfNecessary = true,
+        QueuePollInterval = TimeSpan.FromSeconds(15)
+    }));
+builder.Services.AddHangfireServer();
 
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -82,5 +103,13 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Hangfire dashboard (dev only) + recurring debt reminder (daily 08:00).
+if (app.Environment.IsDevelopment())
+{
+    app.UseHangfireDashboard("/hangfire");
+}
+RecurringJob.AddOrUpdate<DebtReminderJob>(
+    "debt-reminders", job => job.RunAsync(), "0 8 * * *");
 
 app.Run();
