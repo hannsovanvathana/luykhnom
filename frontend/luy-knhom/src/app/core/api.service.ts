@@ -1,0 +1,75 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
+import {
+  CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
+  PersonDto, TransactionDto, TxType, UserDto,
+} from './models';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private http = inject(HttpClient);
+  private base = environment.apiBase;
+
+  // ---- Me / settings ----
+  me(): Observable<UserDto> {
+    return this.http.get<UserDto>(`${this.base}/me`);
+  }
+  setBakongAccount(bakongAccountId: string): Observable<UserDto> {
+    return this.http.put<UserDto>(`${this.base}/me/bakong-account`, { bakongAccountId });
+  }
+
+  // ---- Categories ----
+  listCategories(type?: TxType): Observable<CategoryDto[]> {
+    const params: Record<string, string> = {};
+    if (type) params['type'] = type;
+    return this.http.get<CategoryDto[]>(`${this.base}/categories`, { params });
+  }
+
+  // ---- Transactions ----
+  listTransactions(month: string): Observable<TransactionDto[]> {
+    return this.http.get<TransactionDto[]>(`${this.base}/transactions`, { params: { month } });
+  }
+  summary(month: string): Observable<MonthlySummary> {
+    return this.http.get<MonthlySummary>(`${this.base}/transactions/summary`, { params: { month } });
+  }
+  createTransaction(dto: CreateTransaction): Observable<TransactionDto> {
+    return this.http.post<TransactionDto>(`${this.base}/transactions`, dto);
+  }
+  deleteTransaction(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/transactions/${id}`);
+  }
+
+  // ---- Persons ----
+  listPersons(): Observable<PersonDto[]> {
+    return this.http.get<PersonDto[]>(`${this.base}/persons`);
+  }
+  createPerson(p: Partial<PersonDto>): Observable<PersonDto> {
+    return this.http.post<PersonDto>(`${this.base}/persons`, p);
+  }
+
+  // ---- Debts ----
+  listDebts(direction?: 'Receivable' | 'Payable'): Observable<DebtDto[]> {
+    const params: Record<string, string> = {};
+    if (direction) params['direction'] = direction;
+    return this.http.get<DebtDto[]>(`${this.base}/debts`, { params });
+  }
+  getDebt(id: number): Observable<DebtDetail> {
+    return this.http.get<DebtDetail>(`${this.base}/debts/${id}`);
+  }
+  createDebt(dto: {
+    personId: number; direction: 'Receivable' | 'Payable';
+    principalMinor: number; currency: string; dueDate?: string | null; note?: string | null;
+  }): Observable<DebtDto> {
+    return this.http.post<DebtDto>(`${this.base}/debts`, dto);
+  }
+  recordPayment(debtId: number, dto: { amountMinor: number; currency: string; note?: string | null }): Observable<DebtDetail> {
+    return this.http.post<DebtDetail>(`${this.base}/debts/${debtId}/payments`, dto);
+  }
+
+  // ---- KHQR ----
+  generateKhqr(debtId: number): Observable<KhqrResult> {
+    return this.http.post<KhqrResult>(`${this.base}/debts/${debtId}/khqr`, {});
+  }
+}

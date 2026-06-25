@@ -1,0 +1,60 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { AuthResponse, UserDto } from './models';
+import { TelegramService } from './telegram.service';
+
+const TOKEN_KEY = 'luy_knhom_token';
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private http = inject(HttpClient);
+  private tg = inject(TelegramService);
+
+  private readonly _token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
+  private readonly _user = signal<UserDto | null>(null);
+
+  readonly user = this._user.asReadonly();
+  readonly isAuthenticated = computed(() => !!this._token());
+
+  get token(): string | null {
+    return this._token();
+  }
+
+  /** Validate Telegram initData with the backend and store the JWT. */
+  async login(): Promise<boolean> {
+    if (!this.tg.isTelegram) {
+      // Outside Telegram (e.g. browser PWA dev) we cannot do initData auth.
+      return this.isAuthenticated();
+    }
+    try {
+      const res = await firstValueFrom(
+        this.http.post<AuthResponse>(`${environment.apiBase}/auth/telegram`, {
+          initData: this.tg.initData,
+        }),
+      );
+      this.setSession(res.token, res.user);
+      return true;
+    } catch {
+      this.logout();
+      return false;
+    }
+  }
+
+  setUser(user: UserDto): void {
+    this._user.set(user);
+  }
+
+  private setSession(token: string, user: UserDto): void {
+    this._token.set(token);
+    this._user.set(user);
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+
+  logout(): void {
+    this._token.set(null);
+    this._user.set(null);
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}

@@ -1,0 +1,110 @@
+export type Currency = 'KHR' | 'USD';
+export type TxType = 'Income' | 'Expense';
+export type DebtDirection = 'Receivable' | 'Payable';
+export type DebtStatus = 'Pending' | 'Partial' | 'Paid';
+
+export interface Money {
+  amountMinor: number;
+  currency: Currency;
+}
+
+export interface CategoryDto {
+  id: number;
+  nameKh: string;
+  nameEn: string;
+  type: TxType;
+  icon?: string | null;
+}
+
+export interface UserDto {
+  id: number;
+  displayName: string;
+  username?: string | null;
+  bakongAccountId?: string | null;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: UserDto;
+}
+
+export interface TransactionDto {
+  id: number;
+  type: TxType;
+  amount: Money;
+  rateSnapshot: number;
+  categoryId?: number | null;
+  categoryNameKh?: string | null;
+  categoryNameEn?: string | null;
+  categoryIcon?: string | null;
+  note?: string | null;
+  occurredAt: string;
+  createdAt: string;
+}
+
+export interface CreateTransaction {
+  type: TxType;
+  amountMinor: number;
+  currency: Currency;
+  categoryId?: number | null;
+  note?: string | null;
+  occurredAt?: string | null;
+  rateSnapshot?: number | null;
+}
+
+export interface CurrencySummary {
+  currency: Currency;
+  incomeMinor: number;
+  expenseMinor: number;
+  balanceMinor: number;
+}
+
+export interface MonthlySummary {
+  month: string;
+  currencies: CurrencySummary[];
+}
+
+export interface PersonDto {
+  id: number;
+  name: string;
+  phone?: string | null;
+  bakongAccountId?: string | null;
+  telegramUserId?: number | null;
+}
+
+export interface DebtDto {
+  id: number;
+  personId: number;
+  personName: string;
+  direction: DebtDirection;
+  principal: Money;
+  paid: Money;
+  remaining: Money;
+  dueDate?: string | null;
+  status: DebtStatus;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface DebtPaymentDto {
+  id: number;
+  amount: Money;
+  khqrMd5?: string | null;
+  paidAt: string;
+  note?: string | null;
+}
+
+export interface DebtDetail {
+  debt: DebtDto;
+  payments: DebtPaymentDto[];
+}
+
+export interface KhqrResult {
+  invoiceId: number;
+  qrString: string;
+  md5: string;
+  pngBase64: string;
+  amount: Money;
+  personName: string;
+  expiresAt: string;
+}

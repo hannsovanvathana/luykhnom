@@ -1,0 +1,102 @@
+/* ============================================================
+   លុយខ្ញុំ — global styles & Apple-clean design system
+   Fonts are self-hosted woff2 (drop files into src/assets/fonts/).
+   Font stack: Poppins first (Latin), MiSans Khmer fallback (Khmer).
+   ============================================================ */
+
+/* ---- Self-hosted fonts ---- */
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/Poppins-Regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/assets/fonts/Poppins-Medium.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/Poppins-SemiBold.woff2') format('woff2');
+}
+/* MiSans Khmer — variable font (single woff2 covers all weights). */
+@font-face {
+  font-family: 'MiSans Khmer';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url('/assets/fonts/MiSansKhmer-VF.woff2') format('woff2-variations');
+}
+
+/* ---- Design tokens ---- */
+:root {
+  --font-app: 'Poppins', 'MiSans Khmer', sans-serif;
+
+  /* Neutral surfaces — bound to Telegram theme variables where available. */
+  --bg: var(--tg-theme-bg-color, #f7f7f8);
+  --surface: var(--tg-theme-secondary-bg-color, #ffffff);
+  --text: var(--tg-theme-text-color, #111114);
+  --text-muted: var(--tg-theme-hint-color, #8a8a8f);
+  --text-link: var(--tg-theme-link-color, #2f6df6);
+
+  /* ONE accent color. */
+  --accent: var(--tg-theme-button-color, #2f6df6);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+
+  /* Muted income/expense — not neon. */
+  --success: #1e9e6a;
+  --danger: #d2553f;
+
+  /* Hairlines, not heavy boxes. */
+  --hairline: rgba(60, 60, 67, 0.12);
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-app);
+  line-height: 1.7;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body { font-weight: 400; }
+
+h1, h2, h3 { font-weight: 600; line-height: 1.4; margin: 0; }
+
+button { font-family: var(--font-app); }
+
+/* Money should always be tabular and right-aligned by default. */
+.money {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.money--income { color: var(--success); }
+.money--expense { color: var(--danger); }
+
+/* 0.5px hairline helpers. */
+.hairline-b { border-bottom: 0.5px solid var(--hairline); }
+.hairline-t { border-top: 0.5px solid var(--hairline); }
