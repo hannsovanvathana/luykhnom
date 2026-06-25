@@ -1,0 +1,35 @@
+using LuyKnhom.Api.Auth;
+using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace LuyKnhom.Api.Controllers;
+
+[ApiController]
+[Authorize]
+public class KhqrController : ControllerBase
+{
+    private readonly IKhqrService _service;
+    public KhqrController(IKhqrService service) => _service = service;
+
+    /// <summary>Generate a KHQR invoice for a debt's remaining amount.</summary>
+    [HttpPost("api/debts/{id:long}/khqr")]
+    public async Task<ActionResult<KhqrResultDto>> GenerateForDebt(long id)
+    {
+        try
+        {
+            return Ok(await _service.GenerateForDebtAsync(User.GetUserId(), id));
+        }
+        catch (ArgumentException ex) { return NotFound(new { error = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    /// <summary>Return the QR as a PNG image.</summary>
+    [HttpGet("api/khqr/{invoiceId:long}/image")]
+    public async Task<IActionResult> Image(long invoiceId)
+    {
+        var png = await _service.GetImageAsync(User.GetUserId(), invoiceId);
+        return png is null ? NotFound() : File(png, "image/png");
+    }
+}

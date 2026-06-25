@@ -25,4 +25,17 @@ public class MeController : ControllerBase
         if (user is null) return NotFound();
         return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId));
     }
+
+    /// <summary>Set the user's Bakong account id (name@bank) used for KHQR.</summary>
+    [HttpPut("bakong-account")]
+    public async Task<ActionResult<UserDto>> SetBakongAccount([FromBody] SetBakongAccountDto dto)
+    {
+        var user = await _db.Users.FindAsync(User.GetUserId());
+        if (user is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(dto.BakongAccountId))
+            return BadRequest(new { error = "BakongAccountId is required" });
+        user.BakongAccountId = dto.BakongAccountId.Trim();
+        await _db.SaveChangesAsync();
+        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId));
+    }
 }

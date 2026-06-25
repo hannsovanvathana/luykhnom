@@ -1,0 +1,100 @@
+using kh.gov.nbc.bakong_khqr;
+using kh.gov.nbc.bakong_khqr.model;
+using LuyKnhom.Api.Data;
+using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+using QRCoder;
+
+namespace LuyKnhom.Api.Services;
+
+public interface IKhqrService
+{
+    Task<KhqrResultDto> GenerateForDebtAsync(long userId, long debtId);
+    Task<byte[]?> GetImageAsync(long userId, long invoiceId);
+}
+
+public class KhqrService : IKhqrService
+{
+    private readonly AppDbContext _db;
+    public KhqrService(AppDbContext db) => _db = db;
+
+    public async Task<KhqrResultDto> GenerateForDebtAsync(long userId, long debtId)
+    {
+        var user = await _db.Users.FindAsync(userId)
+                   ?? throw new ArgumentException("User not found");
+        if (string.IsNullOrWhiteSpace(user.BakongAccountId))
+            throw new InvalidOperationException("Set your Bakong account id first");
+
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId)
+            ?? throw new ArgumentException("Debt not found");
+
+        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var remaining = debt.PrincipalMinor - paid;
+        if (remaining <= 0)
+            throw new InvalidOperationException("Debt is already fully paid");
+
+        var expiresAt = DateTime.UtcNow.AddDays(1);
+
+        // Bakong expects whole riel for KHR and a 2-decimal value for USD.
+        var amount = debt.Currency == "USD" ? remaining / 100.0 : remaining;
+
+        var info = new IndividualInfo
+        {
+            BakongAccountID = user.BakongAccountId,
+            MerchantName = string.IsNullOrWhiteSpace(user.DisplayName) ? "LuyKnhom" : user.DisplayName,
+            MerchantCity = "Phnom Penh",
+            Currency = debt.Currency == "USD" ? KHQRCurrency.USD : KHQRCurrency.KHR,
+            Amount = amount,
+            BillNumber = $"DEBT{debt.Id}",
+            ExpirationTimestamp = new DateTimeOffset(expiresAt).ToUnixTimeMilliseconds()
+        };
+
+        var response = BakongKHQR.GenerateIndividual(info);
+        if (response?.Data is null || string.IsNullOrEmpty(response.Data.QR))
+            throw new InvalidOperationException(
+                $"KHQR generation failed: {response?.Status?.Message ?? "unknown error"}");
+
+        var qrString = response.Data.QR;
+        var md5 = response.Data.MD5;
+
+        var invoice = new KhqrInvoice
+        {
+            UserId = userId,
+            DebtId = debt.Id,
+            AmountMinor = remaining,
+            Currency = debt.Currency,
+            Md5 = md5,
+            QrString = qrString,
+            Status = KhqrStatus.Pending,
+            ExpiresAt = expiresAt,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.KhqrInvoices.Add(invoice);
+        await _db.SaveChangesAsync();
+
+        var png = RenderPng(qrString);
+        return new KhqrResultDto(
+            invoice.Id, qrString, md5, Convert.ToBase64String(png),
+            new Money(remaining, debt.Currency), debt.Person.Name, expiresAt);
+    }
+
+    public async Task<byte[]?> GetImageAsync(long userId, long invoiceId)
+    {
+        var invoice = await _db.KhqrInvoices
+            .FirstOrDefaultAsync(i => i.Id == invoiceId && i.UserId == userId);
+        return invoice is null ? null : RenderPng(invoice.QrString);
+    }
+
+    /// <summary>Render the QR payload to a PNG using QRCoder's cross-platform encoder.</summary>
+    private static byte[] RenderPng(string qrString)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(qrString, QRCodeGenerator.ECCLevel.M);
+        var png = new PngByteQRCode(data);
+        return png.GetGraphic(20);
+    }
+}
