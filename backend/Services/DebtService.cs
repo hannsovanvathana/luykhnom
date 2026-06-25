@@ -1,0 +1,132 @@
+using LuyKnhom.Api.Data;
+using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace LuyKnhom.Api.Services;
+
+public interface IDebtService
+{
+    Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto);
+    Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status);
+    Task<DebtDetailDto?> GetAsync(long userId, long id);
+    Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto);
+}
+
+public class DebtService : IDebtService
+{
+    private readonly AppDbContext _db;
+    public DebtService(AppDbContext db) => _db = db;
+
+    public async Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto)
+    {
+        var currency = CurrencyRules.Normalize(dto.Currency);
+        if (!CurrencyRules.IsSupported(currency))
+            throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
+        if (dto.PrincipalMinor <= 0)
+            throw new ArgumentException("PrincipalMinor must be positive");
+
+        var person = await _db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId && p.UserId == userId);
+        if (person is null) throw new ArgumentException("Invalid person");
+
+        var debt = new Debt
+        {
+            UserId = userId,
+            PersonId = dto.PersonId,
+            Direction = dto.Direction,
+            PrincipalMinor = dto.PrincipalMinor,
+            Currency = currency,
+            DueDate = dto.DueDate,
+            Status = DebtStatus.Pending,
+            Note = dto.Note,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.Debts.Add(debt);
+        await _db.SaveChangesAsync();
+
+        return MapDebt(debt, person.Name, 0);
+    }
+
+    public async Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status)
+    {
+        var q = _db.Debts.Where(d => d.UserId == userId);
+        if (direction is { } dir) q = q.Where(d => d.Direction == dir);
+        if (status is { } st) q = q.Where(d => d.Status == st);
+
+        var rows = await q
+            .OrderBy(d => d.Status == DebtStatus.Paid) // unpaid first
+            .ThenBy(d => d.DueDate ?? DateTime.MaxValue)
+            .Select(d => new
+            {
+                Debt = d,
+                PersonName = d.Person.Name,
+                Paid = d.Payments.Sum(p => (long?)p.AmountMinor) ?? 0
+            })
+            .ToListAsync();
+
+        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid)).ToList();
+    }
+
+    public async Task<DebtDetailDto?> GetAsync(long userId, long id)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId);
+        if (debt is null) return null;
+
+        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var payments = debt.Payments
+            .OrderByDescending(p => p.PaidAt).ThenByDescending(p => p.Id)
+            .Select(p => new DebtPaymentDto(p.Id, new Money(p.AmountMinor, p.Currency), p.KhqrMd5, p.PaidAt, p.Note))
+            .ToList();
+
+        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid), payments);
+    }
+
+    public async Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
+        if (debt is null) return null;
+
+        if (dto.AmountMinor <= 0)
+            throw new ArgumentException("AmountMinor must be positive");
+        var currency = CurrencyRules.Normalize(dto.Currency);
+        if (currency != debt.Currency)
+            throw new ArgumentException($"Payment currency must match debt currency ({debt.Currency})");
+
+        var payment = new DebtPayment
+        {
+            DebtId = debt.Id,
+            AmountMinor = dto.AmountMinor,
+            Currency = currency,
+            KhqrMd5 = dto.KhqrMd5,
+            Note = dto.Note,
+            PaidAt = DateTime.UtcNow
+        };
+        _db.DebtPayments.Add(payment);
+
+        // Recompute status from the new running total.
+        var paid = debt.Payments.Sum(p => p.AmountMinor) + payment.AmountMinor;
+        debt.Status = paid <= 0
+            ? DebtStatus.Pending
+            : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
+
+        await _db.SaveChangesAsync();
+        return await GetAsync(userId, debtId);
+    }
+
+    private static DebtDto MapDebt(Debt d, string personName, long paid)
+    {
+        var remaining = Math.Max(0, d.PrincipalMinor - paid);
+        return new DebtDto(
+            d.Id, d.PersonId, personName, d.Direction,
+            new Money(d.PrincipalMinor, d.Currency),
+            new Money(paid, d.Currency),
+            new Money(remaining, d.Currency),
+            d.DueDate, d.Status, d.Note, d.CreatedAt);
+    }
+}
