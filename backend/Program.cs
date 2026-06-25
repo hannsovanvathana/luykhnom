@@ -22,6 +22,9 @@ builder.Services.Configure<JwtOptions>(
 builder.Services.AddScoped<TelegramInitDataValidator>();
 builder.Services.AddScoped<IJwtIssuer, JwtIssuer>();
 
+// ---- Application services ----
+builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionService, LuyKnhom.Api.Services.TransactionService>();
+
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
