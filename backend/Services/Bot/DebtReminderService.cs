@@ -99,9 +99,13 @@ public class DebtReminderService : IDebtReminderService
 
                 var inlineKeyboard = new InlineKeyboardMarkup(new[]
                 {
-                    new[] 
-                    { 
-                        InlineKeyboardButton.WithCallbackData("💸 ខ្ញុំបានសង", $"debt_paid_{debtId}"),
+                    new[]
+                    {
+                        InlineKeyboardButton.WithCallbackData("💸 សងពេញ", $"debt_paid_{debtId}"),
+                        InlineKeyboardButton.WithCallbackData("✏️ សងមួយផ្នែក", $"debt_partial_{debtId}")
+                    },
+                    new[]
+                    {
                         InlineKeyboardButton.WithCallbackData("⏰ រំលឹកថ្ងៃស្អែក", $"debt_snooze_{debtId}")
                     }
                 });

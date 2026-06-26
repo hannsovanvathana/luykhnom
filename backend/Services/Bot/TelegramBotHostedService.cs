@@ -27,6 +27,10 @@ public class TelegramBotHostedService : BackgroundService
     private readonly TelegramOptions _options;
     private readonly ILogger<TelegramBotHostedService> _log;
 
+    // Debtors who tapped "សងមួយផ្នែក" — their next text message is the partial amount.
+    // Keyed by the debtor's Telegram user id. In-memory (single bot instance).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, long> _pendingPartial = new();
+
     public TelegramBotHostedService(
         ITelegramSender sender,
         IServiceScopeFactory scopes,
@@ -133,6 +137,14 @@ public class TelegramBotHostedService : BackgroundService
 
         var text = msg.Text?.Trim();
         if (string.IsNullOrWhiteSpace(text)) return;
+
+        // A debtor typing the amount after tapping "សងមួយផ្នែក" (partial payment).
+        if (!text.StartsWith('/') && _pendingPartial.TryGetValue(fromId, out var pendingPartialDebtId))
+        {
+            try { await HandlePartialAmountReplyAsync(msg.Chat.Id, fromId, pendingPartialDebtId, text, ct); }
+            catch (Exception ex) { _log.LogError(ex, "Partial-amount reply handling failed"); }
+            return;
+        }
 
         try
         {
@@ -810,86 +822,40 @@ public class TelegramBotHostedService : BackgroundService
             return;
         }
 
+        // Debtor taps "សងមួយផ្នែក" → ask them to type the amount.
+        if (data.StartsWith("debt_partial_") && long.TryParse(data["debt_partial_".Length..], out var partialReqDebtId))
+        {
+            _pendingPartial[cq.From.Id] = partialReqDebtId;
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            if (cq.Message is { } pm)
+                await bot.SendMessage(pm.Chat.Id, "សូមវាយចំនួនទឹកប្រាក់ដែលអ្នកបានសង (ឧ. 20000)៖", cancellationToken: ct);
+            return;
+        }
+
+        // Debtor reports full payment.
         if (data.StartsWith("debt_paid_") && long.TryParse(data["debt_paid_".Length..], out var debtId))
         {
-            using var scope = _scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
-
-            var debt = await db.Debts
-                .Include(d => d.Person)
-                .Include(d => d.User)
-                .Include(d => d.Payments)
-                .FirstOrDefaultAsync(d => d.Id == debtId, ct);
-
-            if (debt is null)
+            var (sent, statusMsg) = await NotifyOwnerOfReportedPaymentAsync(bot, debtId, null, ct);
+            await bot.AnswerCallbackQuery(cq.Id, statusMsg, cancellationToken: ct);
+            if (sent && cq.Message is { } msg)
             {
-                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញបំណុលនេះទេ", cancellationToken: ct);
-                return;
-            }
-
-            var paid = debt.Payments.Sum(p => p.AmountMinor);
-            var remaining = debt.PrincipalMinor - paid;
-
-            if (remaining <= 0)
-            {
-                await bot.AnswerCallbackQuery(cq.Id, "បំណុលនេះត្រូវបានសងរួចរាល់ហើយ", cancellationToken: ct);
-                return;
-            }
-
-            var ownerChatId = debt.User.TelegramUserId;
-            if (ownerChatId is null)
-            {
-                await bot.AnswerCallbackQuery(cq.Id, "ម្ចាស់បំណុលមិនមាន Telegram bot ទេ", cancellationToken: ct);
-                return;
-            }
-
-            var amountText = FormatMinor(remaining, debt.Currency);
-
-            // Create in-app Notification record in DB
-            try
-            {
-                var title = "ការទូទាត់បំណុល";
-                var msgText = $"{debt.Person.Name} ប្រាប់ថាបានសង {amountText}";
-                var actionUrl = $"/debts/{debtId}";
-                await notificationService.CreateAsync(debt.UserId, title, msgText, actionUrl);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "Failed to create in-app notification record for debt {DebtId}", debtId);
-            }
-
-            // DM the owner
-            var text = $"{debt.Person.Name} ប្រាប់ថាបានសង {amountText}។\nតើអ្នកចង់បញ្ជាក់ថាទទួលបានឬទេ?";
-            var inlineKeyboard = new InlineKeyboardMarkup(new[]
-            {
-                new[]
-                {
-                    InlineKeyboardButton.WithCallbackData("បញ្ជាក់ទទួល", $"debt_confirm_{debtId}"),
-                    InlineKeyboardButton.WithCallbackData("មិនទាន់", $"debt_reject_{debtId}")
-                }
-            });
-
-            try
-            {
-                await bot.SendMessage(ownerChatId.Value, text, replyMarkup: inlineKeyboard, cancellationToken: ct);
-                await bot.AnswerCallbackQuery(cq.Id, "បានផ្ញើទៅម្ចាស់បំណុល", cancellationToken: ct);
-                if (cq.Message is { } msg)
-                {
-                    try { await bot.EditMessageReplyMarkup(msg.Chat.Id, msg.MessageId, replyMarkup: null, cancellationToken: ct); }
-                    catch { }
-                }
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning(ex, "Failed to send DM to owner {OwnerChatId}", ownerChatId);
-                await bot.AnswerCallbackQuery(cq.Id, "មិនអាចផ្ញើសារទៅកាន់ម្ចាស់បំណុលបានទេ", cancellationToken: ct);
+                try { await bot.EditMessageReplyMarkup(msg.Chat.Id, msg.MessageId, replyMarkup: null, cancellationToken: ct); }
+                catch { }
             }
             return;
         }
 
-        if (data.StartsWith("debt_confirm_") && long.TryParse(data["debt_confirm_".Length..], out var debtIdConfirm))
+        // Owner confirms a reported payment. Data: debt_confirm_{id} (full) or debt_confirm_{id}_{amountMinor}.
+        if (data.StartsWith("debt_confirm_"))
         {
+            var confirmParts = data["debt_confirm_".Length..].Split('_');
+            if (!long.TryParse(confirmParts[0], out var debtIdConfirm))
+            {
+                await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+                return;
+            }
+            long? reportedAmount = confirmParts.Length > 1 && long.TryParse(confirmParts[1], out var ra) ? ra : null;
+
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
@@ -913,9 +879,7 @@ public class TelegramBotHostedService : BackgroundService
                 return;
             }
 
-            var paid = debt.Payments.Sum(p => p.AmountMinor);
-            var remaining = debt.PrincipalMinor - paid;
-
+            var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
             if (remaining <= 0)
             {
                 await bot.AnswerCallbackQuery(cq.Id, "បានសងរួចរាល់ហើយ", cancellationToken: ct);
@@ -926,14 +890,16 @@ public class TelegramBotHostedService : BackgroundService
                 return;
             }
 
-            var amountText = FormatMinor(remaining, debt.Currency);
-            // Record payment
-            await debtService.RecordPaymentAsync(debt.UserId, debt.Id, new RecordPaymentDto(remaining, debt.Currency, "confirmed via bot", null));
+            var toRecord = reportedAmount is { } r ? Math.Min(r, remaining) : remaining;
+            var amountText = FormatMinor(toRecord, debt.Currency);
+            await debtService.RecordPaymentAsync(debt.UserId, debt.Id, new RecordPaymentDto(toRecord, debt.Currency, "confirmed via bot", null));
 
             await bot.AnswerCallbackQuery(cq.Id, "បានកត់ត្រាការសង", cancellationToken: ct);
             if (cq.Message is { } msgConfirm)
             {
-                await bot.EditMessageText(msgConfirm.Chat.Id, msgConfirm.MessageId, $"បានកត់ត្រាការសង {amountText} ពី {debt.Person.Name}", cancellationToken: ct);
+                var leftover = remaining - toRecord;
+                var tail = leftover > 0 ? $" (នៅសល់ {FormatMinor(leftover, debt.Currency)})" : "";
+                await bot.EditMessageText(msgConfirm.Chat.Id, msgConfirm.MessageId, $"បានកត់ត្រាការសង {amountText} ពី {debt.Person.Name}{tail}", cancellationToken: ct);
             }
             return;
         }
@@ -1037,6 +1003,92 @@ public class TelegramBotHostedService : BackgroundService
         }
 
         await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+    }
+
+    /// <summary>
+    /// DMs the debt owner that the debtor reported a payment (full when amount is null),
+    /// with confirm/reject buttons. Returns (sent, Khmer status line for the debtor).
+    /// </summary>
+    private async Task<(bool Sent, string Status)> NotifyOwnerOfReportedPaymentAsync(
+        ITelegramBotClient bot, long debtId, long? specifiedAmountMinor, CancellationToken ct)
+    {
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
+
+        var debt = await db.Debts
+            .Include(d => d.Person).Include(d => d.User).Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId, ct);
+        if (debt is null) return (false, "រកមិនឃើញបំណុលនេះទេ");
+
+        var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+        if (remaining <= 0) return (false, "បំណុលនេះត្រូវបានសងរួចរាល់ហើយ");
+
+        var amount = specifiedAmountMinor is { } a ? Math.Min(a, remaining) : remaining;
+        if (amount <= 0) return (false, "ចំនួនមិនត្រឹមត្រូវ");
+
+        var ownerChatId = debt.User.TelegramUserId;
+        if (ownerChatId is null) return (false, "ម្ចាស់បំណុលមិនមាន Telegram bot ទេ");
+
+        var amountText = FormatMinor(amount, debt.Currency);
+        try
+        {
+            await notificationService.CreateAsync(debt.UserId, "ការទូទាត់បំណុល",
+                $"{debt.Person.Name} ប្រាប់ថាបានសង {amountText}", $"/debts/{debtId}");
+        }
+        catch (Exception ex) { _log.LogError(ex, "Failed to create notification for debt {DebtId}", debtId); }
+
+        var text = $"{debt.Person.Name} ប្រាប់ថាបានសង {amountText}។\nតើអ្នកចង់បញ្ជាក់ថាទទួលបានឬទេ?";
+        var kb = new InlineKeyboardMarkup(new[]
+        {
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData("បញ្ជាក់ទទួល", $"debt_confirm_{debtId}_{amount}"),
+                InlineKeyboardButton.WithCallbackData("មិនទាន់", $"debt_reject_{debtId}")
+            }
+        });
+        try
+        {
+            await bot.SendMessage(ownerChatId.Value, text, replyMarkup: kb, cancellationToken: ct);
+            return (true, "បានផ្ញើទៅម្ចាស់បំណុល");
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Failed to DM owner {OwnerChatId}", ownerChatId);
+            return (false, "មិនអាចផ្ញើទៅម្ចាស់បំណុលបានទេ");
+        }
+    }
+
+    /// <summary>Handles a debtor's free-text amount after they tapped "សងមួយផ្នែក".</summary>
+    private async Task HandlePartialAmountReplyAsync(long chatId, long debtorTgId, long debtId, string text, CancellationToken ct)
+    {
+        if (_sender.Client is null) return;
+
+        var cleaned = text.Replace(",", "").Replace("$", "").Replace("៛", "").Trim();
+        if (!decimal.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out var val) || val <= 0)
+        {
+            // Keep them pending so they can simply retry with a valid number.
+            await _sender.Client.SendMessage(chatId, "សូមវាយលេខឱ្យបានត្រឹមត្រូវ (ឧ. 20000)។", cancellationToken: ct);
+            return;
+        }
+
+        _pendingPartial.TryRemove(debtorTgId, out _);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var debt = await db.Debts.FirstOrDefaultAsync(d => d.Id == debtId, ct);
+        if (debt is null)
+        {
+            await _sender.Client.SendMessage(chatId, "រកមិនឃើញបំណុលនេះទេ។", cancellationToken: ct);
+            return;
+        }
+
+        var amountMinor = string.Equals(debt.Currency, "USD", StringComparison.OrdinalIgnoreCase)
+            ? (long)Math.Round(val * 100)
+            : (long)Math.Round(val);
+
+        var (_, status) = await NotifyOwnerOfReportedPaymentAsync(_sender.Client, debtId, amountMinor, ct);
+        await _sender.Client.SendMessage(chatId, status, cancellationToken: ct);
     }
 
     private async Task HandleInlineQueryAsync(ITelegramBotClient bot, InlineQuery iq, CancellationToken ct)
