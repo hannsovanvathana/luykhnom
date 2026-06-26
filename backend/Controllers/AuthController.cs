@@ -14,12 +14,15 @@ public class AuthController : ControllerBase
     private readonly AppDbContext _db;
     private readonly TelegramInitDataValidator _validator;
     private readonly IJwtIssuer _jwt;
+    private readonly ILogger<AuthController> _log;
 
-    public AuthController(AppDbContext db, TelegramInitDataValidator validator, IJwtIssuer jwt)
+    public AuthController(AppDbContext db, TelegramInitDataValidator validator, IJwtIssuer jwt,
+        ILogger<AuthController> log)
     {
         _db = db;
         _validator = validator;
         _jwt = jwt;
+        _log = log;
     }
 
     /// <summary>Validate Telegram initData, upsert the User, return a JWT.</summary>
@@ -28,7 +31,11 @@ public class AuthController : ControllerBase
     {
         var result = _validator.Validate(req.InitData);
         if (!result.IsValid || result.User is null)
+        {
+            _log.LogWarning("Telegram login rejected: {Error}. initData length={Len}",
+                result.Error, req.InitData?.Length ?? 0);
             return Unauthorized(new { error = result.Error });
+        }
 
         var tg = result.User;
         var user = await _db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == tg.Id);

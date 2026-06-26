@@ -19,7 +19,7 @@ A Khmer-first personal finance app for the Cambodian market: income/expense trac
 2. **Khmer is the default UI language.** English is secondary.
 3. **Fonts:** MiSans Khmer (self-hosted woff2) for Khmer, Poppins (self-hosted woff2) for Latin. Font stack = `'Poppins', 'MiSans Khmer', sans-serif` (Poppins first → Latin uses Poppins, Khmer auto-falls through to MiSans). `line-height` ≥ 1.7 everywhere Khmer text appears.
 4. **One User links all auth identities.** Telegram now; email/password + Google OAuth later all resolve to the same `User`.
-5. **Telegram initData validation:** exclude BOTH `hash` and `signature` from the data-check-string. Verify `auth_date` freshness. Use constant-time comparison.
+5. **Telegram initData validation:** the HMAC `hash` is computed over ALL fields except `hash` itself — this **includes** `signature`. (Verified empirically against the live Telegram client: excluding `signature` causes a `hash mismatch`. The `signature` field is only excluded for the *separate* Ed25519 third-party validation, not the HMAC `hash` check.) Verify `auth_date` freshness. Use constant-time comparison.
 6. **Bakong payment polling only works from a Cambodia-hosted server.** Design KHQR generation + share for MVP; treat auto-payment-confirmation as a separate, KH-hosted concern. Do not block MVP on it.
 7. **Offline-first PWA:** self-host fonts and assets; configure the service worker. Never depend on a CDN at runtime for fonts.
 

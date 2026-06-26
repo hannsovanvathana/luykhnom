@@ -18,14 +18,19 @@ export class AuthService {
   readonly user = this._user.asReadonly();
   readonly isAuthenticated = computed(() => !!this._token());
 
+  /** Last login failure reason (for diagnostics on the login screen). */
+  lastError: string | null = null;
+
   get token(): string | null {
     return this._token();
   }
 
   /** Validate Telegram initData with the backend and store the JWT. */
   async login(): Promise<boolean> {
+    this.lastError = null;
     if (!this.tg.isTelegram) {
       // Outside Telegram (e.g. browser PWA dev) we cannot do initData auth.
+      this.lastError = 'Not running inside Telegram (no initData).';
       return this.isAuthenticated();
     }
     try {
@@ -36,7 +41,11 @@ export class AuthService {
       );
       this.setSession(res.token, res.user);
       return true;
-    } catch {
+    } catch (e: unknown) {
+      // Surface the real reason (HTTP status + server error) for diagnostics.
+      const err = e as { status?: number; error?: { error?: string }; message?: string };
+      const reason = err?.error?.error ?? err?.message ?? 'unknown';
+      this.lastError = `HTTP ${err?.status ?? '?'}: ${reason}`;
       this.logout();
       return false;
     }

@@ -39,8 +39,11 @@ public class TelegramInitDataValidator
             if (key is null) continue;
             var value = parsed[key] ?? string.Empty;
             if (key == "hash") { hash = value; continue; }
-            // Exclude BOTH hash and signature from the data-check-string.
-            if (key == "signature") continue;
+            // The HMAC `hash` is computed over ALL fields except `hash` itself —
+            // INCLUDING `signature` (the Ed25519 third-party field). Verified
+            // empirically against the live Telegram client: excluding `signature`
+            // produces a mismatch; including it matches. (`signature` is only
+            // excluded for the separate Ed25519 third-party validation, not here.)
             pairs[key] = value;
         }
 

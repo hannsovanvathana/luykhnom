@@ -1,5 +1,8 @@
 export const environment = {
   production: false,
-  // ASP.NET Core dev server (see backend Properties/launchSettings.json).
-  apiBase: 'http://localhost:5023/api',
+  // Relative base: the Angular dev server proxies /api -> http://localhost:5023
+  // (see proxy.conf.json). Tunnel ONLY the frontend (:4200) for Telegram; the
+  // proxy forwards API calls to the backend on the same origin. No hardcoded
+  // tunnel hostname to keep updating.
+  apiBase: '/api',
 };

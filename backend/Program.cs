@@ -72,17 +72,29 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // CORS for the Angular SPA (dev) + Telegram web origins
+// const string SpaCorsPolicy = "spa";
+// builder.Services.AddCors(options =>
+// {
+//     options.AddPolicy(SpaCorsPolicy, policy =>
+//     {
+//         policy.WithOrigins(
+//                 "http://localhost:4200",   // Angular dev server
+//                 "https://web.telegram.org",
+//                 "https://telegram.org")
+//             .AllowAnyHeader()
+//             .AllowAnyMethod();
+//     });
+// });
+
 const string SpaCorsPolicy = "spa";
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(SpaCorsPolicy, policy =>
     {
-        policy.WithOrigins(
-                "http://localhost:4200",   // Angular dev server
-                "https://web.telegram.org",
-                "https://telegram.org")
-            .AllowAnyHeader()
-            .AllowAnyMethod();
+        policy.SetIsOriginAllowed(_ => true)
+              .AllowAnyHeader()
+              .AllowAnyMethod();
     });
 });
 
@@ -95,9 +107,17 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+// NOTE: UseHttpsRedirection ត្រូវ disable នៅ dev —
+// Cloudflare Tunnel terminate HTTPS រួចហើយ, ហើយ redirect នេះ
+// បំផ្លាញ CORS preflight។ បើ prod ប្រើ reverse proxy ត្រឹមត្រូវវិញ។
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
-app.UseCors(SpaCorsPolicy);
+app.UseRouting();
+
+app.UseCors(SpaCorsPolicy);   // ហៅតែ ១ ដង, ក្រោយ Routing, មុន Authentication
 
 app.UseAuthentication();
 app.UseAuthorization();

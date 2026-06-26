@@ -20,6 +20,7 @@ import { TelegramService } from '../../core/telegram.service';
         </p>
       }
       @if (err()) { <p class="login__err">{{ err() }}</p> }
+      @if (auth.lastError) { <p class="login__diag">{{ auth.lastError }}</p> }
     </div>
   `,
   styles: [`
@@ -29,6 +30,8 @@ import { TelegramService } from '../../core/telegram.service';
     .login__tag { color:var(--text-muted); max-width:28ch; }
     .login__hint { color:var(--text-muted); max-width:30ch; }
     .login__err { color:var(--danger); }
+    .login__diag { color:var(--text-muted); font-size:12px; font-family:monospace;
+      max-width:34ch; word-break:break-word; }
     .btn { margin-top:var(--space-3); background:var(--accent); color:var(--accent-text);
       border:none; border-radius:var(--radius-md); padding:14px 28px; font-size:16px;
       font-weight:500; cursor:pointer; }

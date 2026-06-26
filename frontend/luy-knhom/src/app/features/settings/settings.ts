@@ -27,7 +27,12 @@ import { AuthService } from '../../core/auth.service';
       <button class="save" (click)="saveBakong()" [disabled]="busy()">រក្សាទុក</button>
     </div>
     <p class="hint">ឧ. sovannvathana&#64;aclb — ប្រើដើម្បីបង្កើត KHQR ទារប្រាក់។</p>
-    @if (saved()) { <p class="ok">បានរក្សាទុក ✓</p> }
+    @if (saved()) {
+      <p class="ok">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+        បានរក្សាទុក
+      </p>
+    }
 
     <button class="logout" (click)="logout()">ចាកចេញ</button>
   `,
@@ -46,7 +51,7 @@ import { AuthService } from '../../core/auth.service';
     .save { padding:0 var(--space-4); border:none; border-radius:var(--radius-md);
       background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .hint { color:var(--text-muted); font-size:12px; margin-top:var(--space-2); }
-    .ok { color:var(--success); }
+    .ok { color:var(--success); display:flex; align-items:center; gap:5px; font-size:13px; }
     .logout { width:100%; margin-top:var(--space-6); background:transparent; color:var(--danger);
       border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); }
   `],

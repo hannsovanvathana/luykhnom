@@ -8,30 +8,47 @@ import { formatMoney } from '../../core/money';
 @Component({
   selector: 'app-debts',
   template: `
-    <header class="dh"><h1 class="dh__t">បំណុល</h1></header>
+    <header class="dh">
+      <h1 class="dh__t">បំណុល</h1>
+    </header>
 
     <div class="seg">
-      <button class="seg__b" [class.seg__b--on]="dir() === 'Receivable'" (click)="dir.set('Receivable')">គេជំពាក់ខ្ញុំ</button>
-      <button class="seg__b" [class.seg__b--on]="dir() === 'Payable'" (click)="dir.set('Payable')">ខ្ញុំជំពាក់គេ</button>
+      <button class="seg__b" [class.seg__b--on]="dir() === 'Receivable'" (click)="dir.set('Receivable')">
+        <span class="seg__dot seg__dot--income"></span>
+        គេជំពាក់ខ្ញុំ
+      </button>
+      <button class="seg__b" [class.seg__b--on2]="dir() === 'Payable'" (click)="dir.set('Payable')">
+        <span class="seg__dot seg__dot--expense"></span>
+        ខ្ញុំជំពាក់គេ
+      </button>
     </div>
 
     @if (loading()) {
       <p class="muted">កំពុងផ្ទុក…</p>
     } @else if (filtered().length === 0) {
-      <p class="muted">មិនទាន់មានទិន្នន័យ។</p>
+      <div class="empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="40" height="40"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <p>មិនទាន់មានទិន្នន័យ</p>
+      </div>
     } @else {
       <div class="list">
         @for (d of filtered(); track d.id) {
           <button class="row hairline-b" (click)="open(d)">
+            <div class="row__avatar" [class.row__avatar--income]="dir() === 'Receivable'" [class.row__avatar--expense]="dir() === 'Payable'">
+              {{ initials(d.personName) }}
+            </div>
             <div class="row__main">
               <div class="row__name">{{ d.personName }}</div>
               <div class="row__sub">
-                @if (d.dueDate) { ផុតកំណត់ {{ d.dueDate | date:'d MMM' }} · }
-                <span class="pill pill--{{ d.status.toLowerCase() }}">{{ statusKh(d.status) }}</span>
+                @if (d.dueDate) { <span>ផុត {{ d.dueDate | date:'d MMM' }}</span><span class="dot">·</span> }
+                <span class="status status--{{ d.status.toLowerCase() }}">{{ statusKh(d.status) }}</span>
               </div>
             </div>
-            <div class="row__amt money" [class.money--income]="dir() === 'Receivable'" [class.money--expense]="dir() === 'Payable'">
-              {{ formatMoney(d.remaining) }}
+            <div class="row__right">
+              <div class="row__amt money" [class.money--income]="dir() === 'Receivable'" [class.money--expense]="dir() === 'Payable'">
+                {{ formatMoney(d.remaining) }}
+              </div>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="row__chevron"><polyline points="9 18 15 12 9 6"/></svg>
             </div>
           </button>
         }
@@ -40,25 +57,63 @@ import { formatMoney } from '../../core/money';
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); }
-    .dh__t { font-size:22px; font-weight:600; margin-bottom:var(--space-3); }
-    .seg { display:flex; background:var(--surface); border-radius:999px; padding:3px; margin-bottom:var(--space-4); }
-    .seg__b { flex:1; border:none; background:transparent; color:var(--text-muted); padding:9px;
-      border-radius:999px; font-weight:500; cursor:pointer; font-family:var(--font-app); }
-    .seg__b--on { background:var(--accent); color:var(--accent-text); }
-    .muted { color:var(--text-muted); }
+
+    .dh__t { font-size:22px; font-weight:600; margin-bottom:var(--space-4); }
+
+    .seg {
+      display:flex; background:var(--surface); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px;
+    }
+    .seg__b {
+      flex:1; border:none; background:transparent; color:var(--text-muted); padding:10px;
+      border-radius:9px; font-weight:500; cursor:pointer; font-family:var(--font-app); font-size:14px;
+      display:flex; align-items:center; justify-content:center; gap:6px;
+      transition:background 0.15s, color 0.15s;
+    }
+    .seg__b--on { background:rgba(30,158,106,0.12); color:var(--success); }
+    .seg__b--on2 { background:rgba(210,85,63,0.12); color:var(--danger); }
+    .seg__dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+    .seg__dot--income { background:var(--success); }
+    .seg__dot--expense { background:var(--danger); }
+
+    .muted { color:var(--text-muted); font-size:14px; }
+
+    .empty {
+      display:flex; flex-direction:column; align-items:center; gap:var(--space-3);
+      padding:var(--space-6); color:var(--text-muted); text-align:center; font-size:14px; line-height:1.7;
+      background:var(--surface); border-radius:var(--radius-md);
+    }
+
     .list { background:var(--surface); border-radius:var(--radius-md); overflow:hidden; }
-    .row { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3) var(--space-4);
+    .row {
+      display:flex; align-items:center; gap:var(--space-3); padding:13px var(--space-4);
       width:100%; border:none; border-bottom:0.5px solid var(--hairline); background:transparent;
-      text-align:left; cursor:pointer; font-family:var(--font-app); }
+      text-align:left; cursor:pointer; font-family:var(--font-app);
+      transition:background 0.1s;
+    }
     .row:last-child { border-bottom:none; }
+    .row:active { background:var(--bg); }
+
+    .row__avatar {
+      width:40px; height:40px; border-radius:50%; flex-shrink:0;
+      display:flex; align-items:center; justify-content:center;
+      font-size:14px; font-weight:600; letter-spacing:-0.02em;
+    }
+    .row__avatar--income { background:rgba(30,158,106,0.12); color:var(--success); }
+    .row__avatar--expense { background:rgba(210,85,63,0.12); color:var(--danger); }
+
     .row__main { flex:1; min-width:0; }
-    .row__name { font-weight:500; color:var(--text); }
-    .row__sub { color:var(--text-muted); font-size:12px; }
-    .row__amt { font-size:16px; font-weight:600; }
-    .pill { font-size:11px; padding:1px 8px; border-radius:999px; background:var(--bg); }
-    .pill--paid { color:var(--success); }
-    .pill--partial { color:var(--accent); }
-    .pill--pending { color:var(--text-muted); }
+    .row__name { font-weight:500; color:var(--text); font-size:14px; }
+    .row__sub { color:var(--text-muted); font-size:12px; display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+    .dot { opacity:0.4; }
+
+    .status { font-size:11.5px; font-weight:500; }
+    .status--paid { color:var(--success); }
+    .status--partial { color:var(--accent); }
+    .status--pending { color:var(--text-muted); }
+
+    .row__right { display:flex; align-items:center; gap:4px; }
+    .row__amt { font-size:15px; font-weight:600; }
+    .row__chevron { color:var(--text-muted); opacity:0.5; }
   `],
   imports: [DatePipe],
 })
@@ -80,9 +135,14 @@ export class DebtsComponent implements OnInit {
     });
   }
 
+  initials(name: string): string {
+    return (name || '?').trim().slice(0, 2).toUpperCase();
+  }
+
   statusKh(s: string): string {
     return s === 'Paid' ? 'សងរួច' : s === 'Partial' ? 'សងខ្លះ' : 'មិនទាន់សង';
   }
+
   open(d: DebtDto): void {
     this.router.navigate(['/debts', d.id]);
   }
