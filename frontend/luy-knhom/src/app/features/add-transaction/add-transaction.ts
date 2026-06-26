@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, HostListener } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
@@ -306,6 +306,24 @@ export class AddTransactionComponent implements OnInit {
       error: () => { /* stats are best-effort; ignore failures */ },
     });
   }
+  // Physical keyboard support (desktop Telegram + PWA): digits, operators,
+  // Backspace and Enter mirror the on-screen pad. Ignored while typing in a field.
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(e: KeyboardEvent): void {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    const k = e.key;
+    if (k >= '0' && k <= '9') this.numpadTap(k);
+    else if (k === '.') this.numpadTap('.');
+    else if (k === '+') this.numpadTap('+');
+    else if (k === '-') this.numpadTap('−');
+    else if (k === '*' || k === 'x' || k === 'X') this.numpadTap('×');
+    else if (k === 'Backspace') this.numpadTap('back');
+    else if (k === 'Enter') { if (this.canSave() && !this.busy()) this.save(); }
+    else return;
+    e.preventDefault();
+  }
+
   private static readonly OPS = '+-*/×−÷';
   numpadTap(val: string): void {
     this.tg.haptic();
