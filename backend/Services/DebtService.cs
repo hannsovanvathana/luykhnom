@@ -102,6 +102,23 @@ public class DebtService : IDebtService
         if (currency != debt.Currency)
             throw new ArgumentException($"Payment currency must match debt currency ({debt.Currency})");
 
+        // Post a matching income/expense so debts flow into the money totals:
+        // a receivable repaid = income; paying off a payable = expense.
+        var txnType = debt.Direction == DebtDirection.Receivable ? TransactionType.Income : TransactionType.Expense;
+        var txn = new Transaction
+        {
+            UserId = debt.UserId,
+            Type = txnType,
+            AmountMinor = dto.AmountMinor,
+            Currency = currency,
+            RateSnapshot = currency == "USD" ? 4100m : 1m,
+            Note = (debt.Direction == DebtDirection.Receivable ? "សងបំណុលពី " : "សងបំណុលឱ្យ ") + debt.Person.Name,
+            OccurredAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.Transactions.Add(txn);
+        await _db.SaveChangesAsync(); // get txn.Id for the payment link
+
         var payment = new DebtPayment
         {
             DebtId = debt.Id,
@@ -109,7 +126,8 @@ public class DebtService : IDebtService
             Currency = currency,
             KhqrMd5 = dto.KhqrMd5,
             Note = dto.Note,
-            PaidAt = DateTime.UtcNow
+            PaidAt = DateTime.UtcNow,
+            TransactionId = txn.Id
         };
         _db.DebtPayments.Add(payment);
 
@@ -136,6 +154,13 @@ public class DebtService : IDebtService
 
         if (!string.IsNullOrEmpty(payment.KhqrMd5))
             throw new InvalidOperationException("Cannot delete auto-confirmed KHQR payments");
+
+        // Reverse the linked income/expense transaction this payment posted.
+        if (payment.TransactionId is { } txnId)
+        {
+            var txn = await _db.Transactions.FirstOrDefaultAsync(t => t.Id == txnId && t.UserId == userId);
+            if (txn is not null) _db.Transactions.Remove(txn);
+        }
 
         _db.DebtPayments.Remove(payment);
 

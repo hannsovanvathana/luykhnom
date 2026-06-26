@@ -14,6 +14,11 @@ public class Person
     public string? Phone { get; set; }
     public long? TelegramUserId { get; set; }
 
+    /// <summary>Debtor's Telegram @username (without @). Reference/display only — a bot
+    /// cannot DM by username; the numeric TelegramUserId (captured via the share link) is
+    /// what enables direct messages.</summary>
+    public string? TelegramUsername { get; set; }
+
     /// <summary>Optional Bakong account id (name@bank) for collecting from this person.</summary>
     public string? BakongAccountId { get; set; }
 

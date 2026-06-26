@@ -70,6 +70,7 @@ export interface PersonDto {
   phone?: string | null;
   bakongAccountId?: string | null;
   telegramUserId?: number | null;
+  telegramUsername?: string | null;
 }
 
 export interface DebtDto {

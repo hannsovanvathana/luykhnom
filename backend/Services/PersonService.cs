@@ -29,7 +29,8 @@ public class PersonService : IPersonService
             Name = dto.Name.Trim(),
             Phone = dto.Phone,
             BakongAccountId = dto.BakongAccountId,
-            TelegramUserId = dto.TelegramUserId
+            TelegramUserId = dto.TelegramUserId,
+            TelegramUsername = NormalizeUsername(dto.TelegramUsername)
         };
         _db.Persons.Add(p);
         await _db.SaveChangesAsync();
@@ -39,7 +40,7 @@ public class PersonService : IPersonService
     public async Task<IReadOnlyList<PersonDto>> ListAsync(long userId) =>
         await _db.Persons.Where(p => p.UserId == userId)
             .OrderBy(p => p.Name)
-            .Select(p => new PersonDto(p.Id, p.Name, p.Phone, p.BakongAccountId, p.TelegramUserId))
+            .Select(p => new PersonDto(p.Id, p.Name, p.Phone, p.BakongAccountId, p.TelegramUserId, p.TelegramUsername))
             .ToListAsync();
 
     public async Task<PersonDto?> GetAsync(long userId, long id)
@@ -58,8 +59,16 @@ public class PersonService : IPersonService
         p.Phone = dto.Phone;
         p.BakongAccountId = dto.BakongAccountId;
         p.TelegramUserId = dto.TelegramUserId;
+        p.TelegramUsername = NormalizeUsername(dto.TelegramUsername);
         await _db.SaveChangesAsync();
         return Map(p);
+    }
+
+    /// <summary>Strip a leading '@' and whitespace; empty → null.</summary>
+    private static string? NormalizeUsername(string? raw)
+    {
+        var u = raw?.Trim().TrimStart('@').Trim();
+        return string.IsNullOrEmpty(u) ? null : u;
     }
 
     public async Task<bool> DeleteAsync(long userId, long id)
@@ -74,5 +83,5 @@ public class PersonService : IPersonService
     }
 
     private static PersonDto Map(Person p) =>
-        new(p.Id, p.Name, p.Phone, p.BakongAccountId, p.TelegramUserId);
+        new(p.Id, p.Name, p.Phone, p.BakongAccountId, p.TelegramUserId, p.TelegramUsername);
 }

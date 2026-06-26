@@ -93,6 +93,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();
             e.Property(x => x.Phone).HasMaxLength(40);
             e.Property(x => x.BakongAccountId).HasMaxLength(100);
+            e.Property(x => x.TelegramUsername).HasMaxLength(64);
             e.HasIndex(x => x.UserId);
             e.HasOne(x => x.User).WithMany(u => u.Persons)
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

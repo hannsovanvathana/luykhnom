@@ -141,6 +141,9 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<DateTime>("PaidAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<long?>("TransactionId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DebtId");
@@ -307,6 +310,10 @@ namespace LuyKnhom.Api.Migrations
 
                     b.Property<long?>("TelegramUserId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("TelegramUsername")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");

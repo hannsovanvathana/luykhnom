@@ -18,4 +18,8 @@ public class DebtPayment
 
     public DateTime PaidAt { get; set; } = DateTime.UtcNow;
     public string? Note { get; set; }
+
+    /// <summary>The income/expense Transaction this payment posted (so deleting the
+    /// payment also reverses it). Null for legacy payments made before this linkage.</summary>
+    public long? TransactionId { get; set; }
 }

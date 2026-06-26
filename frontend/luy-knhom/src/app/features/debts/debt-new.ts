@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
@@ -32,7 +32,29 @@ import { of, switchMap } from 'rxjs';
 
     <!-- person -->
     <h2 class="section-title">មនុស្ស</h2>
-    @if (!addingPerson()) {
+    @if (addingPerson()) {
+      <div class="newperson card card--pad">
+        <input class="field" [(ngModel)]="newName" placeholder="ឈ្មោះ" />
+        <input class="field" [(ngModel)]="newPhone" placeholder="លេខទូរស័ព្ទ (មិនបង្ខំ)" />
+        @if (dir() === 'Receivable') {
+          <input class="field" [(ngModel)]="newUsername" placeholder="Telegram @username (ដើម្បីផ្ញើ KHQR)" />
+          <p class="hint">បញ្ចូល @username នៅទីនេះ ហើយ bot នឹងផ្ញើ KHQR ពេលគេចុចតំណ។</p>
+        }
+        <button class="link" (click)="cancelAddPerson()">ជ្រើសពីបញ្ជី</button>
+      </div>
+    } @else if (editingPerson()) {
+      <div class="newperson card card--pad">
+        <input class="field" [(ngModel)]="newName" placeholder="ឈ្មោះ" />
+        <input class="field" [(ngModel)]="newPhone" placeholder="លេខទូរស័ព្ទ (មិនបង្ខំ)" />
+        @if (dir() === 'Receivable') {
+          <input class="field" [(ngModel)]="newUsername" placeholder="Telegram @username (មិនបង្ខំ)" />
+        }
+        <div class="newperson__btns">
+          <button class="link" (click)="cancelEditPerson()">បោះបង់</button>
+          <button class="act-link" (click)="saveEditPerson()" [disabled]="!newName.trim() || busy()">រក្សាទុក</button>
+        </div>
+      </div>
+    } @else {
       <div class="people">
         @for (p of persons(); track p.id) {
           <button class="person" [class.person--on]="personId() === p.id" (click)="personId.set(p.id)">
@@ -45,12 +67,18 @@ import { of, switchMap } from 'rxjs';
           <span class="person__name">បន្ថែម</span>
         </button>
       </div>
-    } @else {
-      <div class="newperson card card--pad">
-        <input class="field" [(ngModel)]="newName" placeholder="ឈ្មោះ" />
-        <input class="field" [(ngModel)]="newPhone" placeholder="លេខទូរស័ព្ទ (មិនបង្ខំ)" />
-        <button class="link" (click)="cancelAddPerson()">ជ្រើសពីបញ្ជី</button>
-      </div>
+    }
+
+    @if (personId(); as pid) {
+      @if (!addingPerson() && !editingPerson()) {
+        <div class="person-actions">
+          <span class="person-actions__lbl">ជ្រើសរើស៖ <strong>{{ selectedPersonName() }}</strong></span>
+          <div class="person-actions__btns">
+            <button class="act-link" (click)="startEditPerson()">កែប្រែ</button>
+            <button class="act-link act-link--del" (click)="removePerson(pid)" [disabled]="busy()">លុប</button>
+          </div>
+        </div>
+      }
     }
 
     <h2 class="section-title">ថ្ងៃផុតកំណត់ (មិនបង្ខំ)</h2>
@@ -61,7 +89,7 @@ import { of, switchMap } from 'rxjs';
 
     @if (err()) { <p class="err">{{ err() }}</p> }
 
-    <button class="btn btn--primary save" [disabled]="!canSave() || busy()" (click)="save()">
+    <button class="btn btn--primary save" [disabled]="!canSave() || busy() || editingPerson()" (click)="save()">
       {{ busy() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុក' }}
     </button>
   `,
@@ -97,8 +125,16 @@ import { of, switchMap } from 'rxjs';
     }
     .newperson { display:flex; flex-direction:column; gap:var(--space-2); }
     .link { align-self:flex-start; background:none; border:none; color:var(--accent); font-size:13px; cursor:pointer; font-family:var(--font-app); padding:0; }
+    .hint { font-size:11.5px; color:var(--text-muted); margin:0; line-height:1.6; }
     .err { color:var(--danger); font-size:13px; margin-top:var(--space-2); }
     .save { margin-top:var(--space-5); }
+    .newperson__btns { display:flex; justify-content:space-between; align-items:center; width:100%; margin-top:var(--space-1); }
+    .person-actions { display:flex; justify-content:space-between; align-items:center; padding:10px var(--space-3); background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); margin-top:var(--space-2); font-size:13px; }
+    .person-actions__lbl { color:var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+    .person-actions__btns { display:flex; gap:var(--space-3); }
+    .act-link { background:none; border:none; color:var(--accent); font-size:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); padding:4px; }
+    .act-link--del { color:var(--danger); }
+    .act-link:disabled { opacity:0.4; }
   `],
 })
 export class DebtNewComponent implements OnInit {
@@ -114,10 +150,17 @@ export class DebtNewComponent implements OnInit {
   protected persons = signal<PersonDto[]>([]);
   protected personId = signal<number | null>(null);
   protected addingPerson = signal(false);
+  protected editingPerson = signal(false);
   protected newName = '';
   protected newPhone = '';
+  protected newUsername = '';
   protected busy = signal(false);
   protected err = signal<string | null>(null);
+
+  protected selectedPersonName = computed(() => {
+    const id = this.personId();
+    return this.persons().find((p) => p.id === id)?.name || '';
+  });
 
   // Plain method (not `computed`) so Angular CD re-evaluates whenever the
   // ngModel-bound `amount` / `newName` properties change. A `computed` reading
@@ -138,8 +181,61 @@ export class DebtNewComponent implements OnInit {
 
   initials(name: string): string { return (name || '?').trim().slice(0, 2).toUpperCase(); }
   toggleCurrency(): void { this.currency.set(this.currency() === 'KHR' ? 'USD' : 'KHR'); }
-  startAddPerson(): void { this.addingPerson.set(true); this.personId.set(null); }
+  startAddPerson(): void { this.addingPerson.set(true); this.editingPerson.set(false); this.personId.set(null); }
   cancelAddPerson(): void { this.addingPerson.set(false); }
+  startEditPerson(): void {
+    const id = this.personId();
+    if (!id) return;
+    const p = this.persons().find(x => x.id === id);
+    if (!p) return;
+    this.newName = p.name;
+    this.newPhone = p.phone || '';
+    this.newUsername = p.telegramUsername || '';
+    this.editingPerson.set(true);
+    this.addingPerson.set(false);
+  }
+  cancelEditPerson(): void { this.editingPerson.set(false); }
+  saveEditPerson(): void {
+    const id = this.personId();
+    if (!id || !this.newName.trim() || this.busy()) return;
+    this.busy.set(true);
+    this.err.set(null);
+    this.api.updatePerson(id, { name: this.newName.trim(), phone: this.newPhone.trim() || null, telegramUsername: this.newUsername.trim() || null }).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.editingPerson.set(false);
+        this.api.listPersons().subscribe((ps) => {
+          this.persons.set(ps);
+          this.personId.set(updated.id);
+        });
+        this.tg.haptic();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.err.set(e?.error?.error || 'កែប្រែមិនបាន');
+      }
+    });
+  }
+  async removePerson(pid: number): Promise<void> {
+    if (this.busy()) return;
+    if (!(await this.tg.confirm('លុបមនុស្សនេះពីបញ្ជី?'))) return;
+    this.busy.set(true);
+    this.err.set(null);
+    this.api.deletePerson(pid).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.personId.set(null);
+        this.api.listPersons().subscribe((ps) => {
+          this.persons.set(ps);
+        });
+        this.tg.haptic();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.err.set(e?.error?.error || 'លុបមិនបាន (ប្រហែលជាមានបំណុលភ្ជាប់ជាមួយ)');
+      }
+    });
+  }
   back(): void { this.router.navigateByUrl('/debts'); }
 
   save(): void {
@@ -148,7 +244,11 @@ export class DebtNewComponent implements OnInit {
     this.err.set(null);
 
     const ensurePerson$ = this.addingPerson()
-      ? this.api.createPerson({ name: this.newName.trim(), phone: this.newPhone.trim() || null })
+      ? this.api.createPerson({
+          name: this.newName.trim(),
+          phone: this.newPhone.trim() || null,
+          telegramUsername: this.dir() === 'Receivable' ? (this.newUsername.trim() || null) : null,
+        })
       : of(this.persons().find((p) => p.id === this.personId())!);
 
     ensurePerson$.pipe(
@@ -161,7 +261,13 @@ export class DebtNewComponent implements OnInit {
         note: this.note.trim() || null,
       })),
     ).subscribe({
-      next: (debt) => { this.tg.haptic(); this.router.navigate(['/debts', debt.id]); },
+      next: (debt) => {
+        this.tg.haptic();
+        // For "people owe me", jump to detail and auto-send the KHQR + message
+        // (DMs the debtor if reachable, otherwise surfaces a share link).
+        const send = this.dir() === 'Receivable' ? { send: 1 } : undefined;
+        this.router.navigate(['/debts', debt.id], { queryParams: send });
+      },
       error: (e) => { this.busy.set(false); this.err.set(this.saveError(e)); },
     });
   }
