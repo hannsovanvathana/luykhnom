@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
@@ -209,12 +210,24 @@ export class AddTransactionComponent implements OnInit {
   protected err = signal<string | null>(null);
   protected editId = signal<number | null>(null);
 
-  protected categories = computed(() => this.allCats().filter((c) => c.type === this.type()));
+  // Frequency smarts (derived from recent history, no AI): how often each category
+  // is used, and the most common amount per category for one-tap pre-fill.
+  private usageCount = signal<Map<number, number>>(new Map());
+  private usualAmount = new Map<number, { minor: number; currency: Currency }>();
+
+  // Most-used categories first, falling back to the seeded order for ties.
+  protected categories = computed(() => {
+    const counts = this.usageCount();
+    return this.allCats()
+      .filter((c) => c.type === this.type())
+      .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+  });
 
   protected canSave(): boolean { return this.amount > 0 && this.categoryId() !== null; }
 
   ngOnInit(): void {
     this.api.listCategories().subscribe((cs) => this.allCats.set(cs));
+    this.loadUsageStats();
 
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
@@ -250,6 +263,48 @@ export class AddTransactionComponent implements OnInit {
   selectCategory(id: number): void {
     this.tg.haptic();
     this.categoryId.set(id);
+    // Pre-fill the usual amount for this category when adding and nothing typed yet.
+    if (!this.editId() && this.amountStr() === '0') {
+      const usual = this.usualAmount.get(id);
+      if (usual && usual.minor > 0) {
+        this.currency.set(usual.currency);
+        const display = usual.currency === 'USD' ? usual.minor / 100 : usual.minor;
+        this.amountStr.set(String(display));
+      }
+    }
+  }
+
+  /** Build usage counts + most-common amount per category from the last two months. */
+  private loadUsageStats(): void {
+    const now = new Date();
+    const cur = now.toISOString().slice(0, 7);
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 7);
+    forkJoin([this.api.listTransactions(cur), this.api.listTransactions(prev)]).subscribe({
+      next: ([a, b]) => {
+        const counts = new Map<number, number>();
+        const amountTallies = new Map<number, Map<string, number>>();
+        for (const t of [...a, ...b]) {
+          if (t.categoryId == null) continue;
+          counts.set(t.categoryId, (counts.get(t.categoryId) ?? 0) + 1);
+          const key = `${t.amount.amountMinor}|${t.amount.currency}`;
+          let tally = amountTallies.get(t.categoryId);
+          if (!tally) { tally = new Map(); amountTallies.set(t.categoryId, tally); }
+          tally.set(key, (tally.get(key) ?? 0) + 1);
+        }
+        const usual = new Map<number, { minor: number; currency: Currency }>();
+        for (const [catId, tally] of amountTallies) {
+          let bestKey = ''; let bestN = 0;
+          for (const [k, n] of tally) if (n > bestN) { bestN = n; bestKey = k; }
+          if (bestKey) {
+            const [minorStr, c] = bestKey.split('|');
+            usual.set(catId, { minor: Number(minorStr), currency: c as Currency });
+          }
+        }
+        this.usualAmount = usual;
+        this.usageCount.set(counts);
+      },
+      error: () => { /* stats are best-effort; ignore failures */ },
+    });
   }
   private static readonly OPS = '+-*/×−÷';
   numpadTap(val: string): void {
