@@ -4,7 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
-  PersonDto, TransactionDto, TxType, UserDto,
+  NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
+  TontineDto, CreateTontine
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -46,6 +47,9 @@ export class ApiService {
   deleteTransaction(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/transactions/${id}`);
   }
+  scanReceipt(base64Image: string): Observable<CreateTransaction> {
+    return this.http.post<CreateTransaction>(`${this.base}/transactions/scan`, { base64Image });
+  }
 
   // ---- Persons ----
   listPersons(): Observable<PersonDto[]> {
@@ -53,6 +57,12 @@ export class ApiService {
   }
   createPerson(p: Partial<PersonDto>): Observable<PersonDto> {
     return this.http.post<PersonDto>(`${this.base}/persons`, p);
+  }
+  updatePerson(id: number, p: Partial<PersonDto>): Observable<PersonDto> {
+    return this.http.put<PersonDto>(`${this.base}/persons/${id}`, p);
+  }
+  deletePerson(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/persons/${id}`);
   }
 
   // ---- Debts ----
@@ -82,9 +92,56 @@ export class ApiService {
   deleteDebt(debtId: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/debts/${debtId}`);
   }
+  deletePayment(debtId: number, paymentId: number): Observable<DebtDetail> {
+    return this.http.delete<DebtDetail>(`${this.base}/debts/${debtId}/payments/${paymentId}`);
+  }
+  remindDebt(debtId: number): Observable<ReminderResult> {
+    return this.http.post<ReminderResult>(`${this.base}/debts/${debtId}/remind`, {});
+  }
 
   // ---- KHQR ----
   generateKhqr(debtId: number): Observable<KhqrResult> {
     return this.http.post<KhqrResult>(`${this.base}/debts/${debtId}/khqr`, {});
+  }
+  /** Live invoice status — does an on-demand Bakong check + settle server-side. */
+  khqrStatus(invoiceId: number): Observable<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }> {
+    return this.http.get<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }>(
+      `${this.base}/khqr/${invoiceId}/status`);
+  }
+
+  // ---- Notifications ----
+  listNotifications(): Observable<NotificationDto[]> {
+    return this.http.get<NotificationDto[]>(`${this.base}/notifications`);
+  }
+  markNotificationRead(id: number): Observable<void> {
+    return this.http.post<void>(`${this.base}/notifications/${id}/read`, {});
+  }
+
+  // ---- Goals ----
+  listGoals(): Observable<GoalDto[]> {
+    return this.http.get<GoalDto[]>(`${this.base}/goals`);
+  }
+  createGoal(dto: CreateGoalDto): Observable<GoalDto> {
+    return this.http.post<GoalDto>(`${this.base}/goals`, dto);
+  }
+  updateGoal(id: number, dto: UpdateGoalDto): Observable<GoalDto> {
+    return this.http.put<GoalDto>(`${this.base}/goals/${id}`, dto);
+  }
+  deleteGoal(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/goals/${id}`);
+  }
+
+  // ---- Tontines (ឆេតៀម) ----
+  listTontines(): Observable<TontineDto[]> {
+    return this.http.get<TontineDto[]>(`${this.base}/tontines`);
+  }
+  createTontine(dto: CreateTontine): Observable<TontineDto> {
+    return this.http.post<TontineDto>(`${this.base}/tontines`, dto);
+  }
+  advanceTontine(id: number): Observable<TontineDto> {
+    return this.http.post<TontineDto>(`${this.base}/tontines/${id}/advance`, {});
+  }
+  deleteTontine(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/tontines/${id}`);
   }
 }

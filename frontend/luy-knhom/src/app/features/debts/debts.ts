@@ -10,6 +10,10 @@ import { formatMoney } from '../../core/money';
   template: `
     <header class="dh">
       <h1 class="dh__t">បំណុល</h1>
+      <button class="dh__tontine" (click)="goTontine()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="9" cy="9" r="3"/><circle cx="15" cy="15" r="3"/><path d="M3.6 9a9 9 0 0114.8-3.2M20.4 15A9 9 0 015.6 18.2"/></svg>
+        ឆេតៀម
+      </button>
     </header>
 
     <div class="seg">
@@ -74,7 +78,14 @@ import { formatMoney } from '../../core/money';
   styles: [`
     :host { display:block; padding:var(--space-4); }
 
-    .dh__t { font-size:22px; font-weight:600; margin-bottom:var(--space-4); }
+    .dh { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
+    .dh__t { font-size:22px; font-weight:600; }
+    .dh__tontine {
+      display:inline-flex; align-items:center; gap:5px; font-family:var(--font-app);
+      font-size:13px; font-weight:500; color:var(--accent); cursor:pointer;
+      background:var(--accent-soft); border:none; border-radius:99px; padding:7px 13px;
+    }
+    .dh__tontine:active { transform:scale(0.96); }
     .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
 
     .seg {
@@ -180,5 +191,9 @@ export class DebtsComponent implements OnInit {
 
   add(): void {
     this.router.navigateByUrl('/debts/new');
+  }
+
+  goTontine(): void {
+    this.router.navigateByUrl('/tontine');
   }
 }

@@ -151,3 +151,34 @@ export interface UpdateGoalDto {
   currentAmountMinor: number;
   targetDate?: string | null;
 }
+
+export interface TontineMemberDto {
+  id: number;
+  name: string;
+  payoutOrder: number;
+  hasReceivedPayout: boolean;
+}
+
+export interface TontineDto {
+  id: number;
+  name: string;
+  contribution: Money;
+  potPerRound: Money;
+  intervalDays: number;
+  startDate: string;
+  currentRound: number;
+  memberCount: number;
+  isComplete: boolean;
+  nextRecipient?: string | null;
+  nextDueDate?: string | null;
+  members: TontineMemberDto[];
+}
+
+export interface CreateTontine {
+  name: string;
+  contributionMinor: number;
+  currency: Currency;
+  intervalDays: number;
+  startDate: string;
+  memberNames: string[];
+}

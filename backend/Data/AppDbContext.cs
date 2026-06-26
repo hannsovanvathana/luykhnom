@@ -9,11 +9,15 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
-    public DbSet<Transaction> Transactions => Set<Transaction>();
-    public DbSet<Person> Persons => Set<Person>();
-    public DbSet<Debt> Debts => Set<Debt>();
-    public DbSet<DebtPayment> DebtPayments => Set<DebtPayment>();
+    public DbSet<Transaction> Transactions { get; set; } = null!;
+    public DbSet<Person> Persons { get; set; } = null!;
+    public DbSet<Debt> Debts { get; set; } = null!;
+    public DbSet<DebtPayment> DebtPayments { get; set; } = null!;
+    public DbSet<Goal> Goals { get; set; } = null!;
+    public DbSet<Tontine> Tontines { get; set; } = null!;
+    public DbSet<TontineMember> TontineMembers { get; set; } = null!;
     public DbSet<KhqrInvoice> KhqrInvoices => Set<KhqrInvoice>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -58,6 +62,31 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.NoAction);
         });
 
+        // ----- Goal -----
+        b.Entity<Goal>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+            e.HasIndex(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ----- Tontine -----
+        b.Entity<Tontine>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+            e.HasIndex(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Members).WithOne(m => m.Tontine)
+                .HasForeignKey(m => m.TontineId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<TontineMember>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.TontineId);
+        });
+
         // ----- Person -----
         b.Entity<Person>(e =>
         {
@@ -91,6 +120,9 @@ public class AppDbContext : DbContext
             e.Property(x => x.KhqrMd5).HasMaxLength(64);
             e.Property(x => x.Note).HasMaxLength(500);
             e.HasIndex(x => x.DebtId);
+            // One payment per KHQR invoice — hard guard against double-settlement
+            // when an on-demand check and the polling job race on the same md5.
+            e.HasIndex(x => x.KhqrMd5).IsUnique().HasFilter("[KhqrMd5] IS NOT NULL");
             e.HasOne(x => x.Debt).WithMany(d => d.Payments)
                 .HasForeignKey(x => x.DebtId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -110,6 +142,18 @@ public class AppDbContext : DbContext
             // NoAction (not SetNull) to avoid multiple cascade paths to Users.
             e.HasOne(x => x.Debt).WithMany()
                 .HasForeignKey(x => x.DebtId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // ----- Notification -----
+        b.Entity<Notification>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Message).HasMaxLength(500).IsRequired();
+            e.Property(x => x.ActionUrl).HasMaxLength(200);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => new { x.UserId, x.IsRead });
+            e.HasOne(x => x.User).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

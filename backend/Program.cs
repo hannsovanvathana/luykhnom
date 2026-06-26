@@ -33,12 +33,25 @@ builder.Services.AddScoped<IJwtIssuer, JwtIssuer>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionService, LuyKnhom.Api.Services.TransactionService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IPersonService, LuyKnhom.Api.Services.PersonService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtService, LuyKnhom.Api.Services.DebtService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IGoalService, LuyKnhom.Api.Services.GoalService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.ITontineService, LuyKnhom.Api.Services.TontineService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrService, LuyKnhom.Api.Services.KhqrService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.INotificationService, LuyKnhom.Api.Services.NotificationService>();
+builder.Services.AddSingleton<LuyKnhom.Api.Services.IAiService, LuyKnhom.Api.Services.OpenAiService>();
+
+// ---- Bakong auto-confirm (KHQR payment polling) ----
+builder.Services.Configure<LuyKnhom.Api.Services.BakongOptions>(
+    builder.Configuration.GetSection(LuyKnhom.Api.Services.BakongOptions.SectionName));
+builder.Services.AddHttpClient<LuyKnhom.Api.Services.IBakongPaymentService, LuyKnhom.Api.Services.BakongPaymentService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrSettlementService, LuyKnhom.Api.Services.KhqrSettlementService>();
 
 // ---- Telegram bot + reminders ----
 builder.Services.AddSingleton<ITelegramSender, TelegramSender>();
 builder.Services.AddHostedService<TelegramBotHostedService>();
 builder.Services.AddScoped<DebtReminderJob>();
+builder.Services.AddScoped<WeeklyInsightJob>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.Bot.IDebtReminderService, LuyKnhom.Api.Services.Bot.DebtReminderService>();
+builder.Services.AddScoped<KhqrPollingJob>();
 
 // Hangfire (job store in SQL Server)
 var hangfireConn = builder.Configuration.GetConnectionString("Default");
@@ -133,7 +146,18 @@ if (app.Environment.IsDevelopment())
 {
     app.UseHangfireDashboard("/hangfire");
 }
-RecurringJob.AddOrUpdate<DebtReminderJob>(
+RecurringJob.AddOrUpdate<LuyKnhom.Api.Services.Bot.DebtReminderJob>(
     "debt-reminders", job => job.RunAsync(), "0 8 * * *");
+RecurringJob.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyInsightsJob>(
+    "daily-insights", job => job.RunAsync(), "0 9 * * *");
+RecurringJob.AddOrUpdate<LuyKnhom.Api.Services.Bot.SubscriptionDetectorJob>(
+    "subscription-alerts", job => job.RunAsync(), "0 10 * * *");
+RecurringJob.AddOrUpdate<WeeklyInsightJob>(
+    "weekly-insights", job => job.RunAsync(), "0 18 * * 0"); // Every Sunday at 6 PM UTC
+
+// Auto-confirm: poll open KHQR invoices against Bakong every minute (the QR screen
+// also checks on-demand for instant feedback). No-op until Bakong:ApiToken is set.
+RecurringJob.AddOrUpdate<KhqrPollingJob>(
+    "khqr-poll", job => job.RunAsync(), Cron.Minutely);
 
 app.Run();
