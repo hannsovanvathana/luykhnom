@@ -1,0 +1,200 @@
+using System.Globalization;
+using LuyKnhom.Api.Data;
+using LuyKnhom.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+using Telegram.Bot;
+using Telegram.Bot.Types.ReplyMarkups;
+
+namespace LuyKnhom.Api.Services.Bot;
+
+public enum ReminderChannel { DebtorTelegram, OwnerShare, Skipped }
+
+public record ReminderResult(
+    ReminderChannel Channel,
+    string Message,            // Khmer status for the UI / owner
+    string? ShareUrl,          // t.me deep link when Channel == OwnerShare
+    string? KhqrPngBase64,     // so the app can share the QR image too
+    DateTime? LastRemindedAt);
+
+public interface IDebtReminderService
+{
+    Task<ReminderResult> RemindAsync(long ownerUserId, long debtId, bool manual);
+}
+
+public class DebtReminderService : IDebtReminderService
+{
+    private readonly AppDbContext _db;
+    private readonly IKhqrService _khqr;
+    private readonly ITelegramSender _sender;
+    private readonly IConfiguration _config;
+    private readonly ILogger<DebtReminderService> _log;
+
+    private static readonly TimeSpan RemindCooldown = TimeSpan.FromMinutes(30);
+
+    public DebtReminderService(
+        AppDbContext db,
+        IKhqrService khqr,
+        ITelegramSender sender,
+        IConfiguration config,
+        ILogger<DebtReminderService> log)
+    {
+        _db = db;
+        _khqr = khqr;
+        _sender = sender;
+        _config = config;
+        _log = log;
+    }
+
+    public async Task<ReminderResult> RemindAsync(long ownerUserId, long debtId, bool manual)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == ownerUserId);
+
+        if (debt is null)
+        {
+            return new ReminderResult(ReminderChannel.Skipped, "រកមិនឃើញបំណុលនេះទេ", null, null, null);
+        }
+
+        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var remaining = debt.PrincipalMinor - paid;
+
+        var (canRemind, channel, skipReason) = ReminderDecision.Decide(
+            debt.Direction,
+            remaining,
+            debt.Person.TelegramUserId,
+            debt.LastRemindedAt,
+            manual,
+            RemindCooldown,
+            DateTime.UtcNow);
+
+        if (!canRemind)
+        {
+            return new ReminderResult(channel, skipReason ?? "មិនអាចរំលឹកបានទេ", null, null, debt.LastRemindedAt);
+        }
+
+        var amountText = FormatMinor(remaining, debt.Currency);
+
+        // Case 1: Send via Bot to Debtor
+        if (channel == ReminderChannel.DebtorTelegram && _sender.IsEnabled && _sender.Client is not null)
+        {
+            var debtorChatId = debt.Person.TelegramUserId!.Value;
+            try
+            {
+                // Generate KHQR
+                byte[]? png = null;
+                string? caption = null;
+                try
+                {
+                    var khqrResult = await _khqr.GenerateForDebtAsync(ownerUserId, debtId);
+                    png = Convert.FromBase64String(khqrResult.PngBase64);
+                    caption = BuildReminderCaption(debt.DueDate, amountText, hasKhqr: true, DateTime.UtcNow);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Failed to generate KHQR for direct reminder to debt {DebtId}", debtId);
+                    caption = BuildReminderCaption(debt.DueDate, amountText, hasKhqr: false, DateTime.UtcNow);
+                }
+
+                var inlineKeyboard = new InlineKeyboardMarkup(new[]
+                {
+                    new[] 
+                    { 
+                        InlineKeyboardButton.WithCallbackData("💸 ខ្ញុំបានសង", $"debt_paid_{debtId}"),
+                        InlineKeyboardButton.WithCallbackData("⏰ រំលឹកថ្ងៃស្អែក", $"debt_snooze_{debtId}")
+                    }
+                });
+
+                if (png != null)
+                {
+                    using var ms = new MemoryStream(png);
+                    await _sender.Client.SendPhoto(
+                        debtorChatId,
+                        Telegram.Bot.Types.InputFile.FromStream(ms, "khqr.png"),
+                        caption,
+                        replyMarkup: inlineKeyboard);
+                }
+                else
+                {
+                    await _sender.Client.SendMessage(
+                        debtorChatId,
+                        caption,
+                        replyMarkup: inlineKeyboard);
+                }
+
+                debt.LastRemindedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+
+                return new ReminderResult(
+                    ReminderChannel.DebtorTelegram,
+                    $"បានផ្ញើរំលឹកទៅ {debt.Person.Name}",
+                    null,
+                    null,
+                    debt.LastRemindedAt);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Direct reminder to debtor {DebtorChatId} failed, falling back to Owner Share link", debtorChatId);
+                // Fallback to OwnerShare
+            }
+        }
+
+        // Case 2: Owner Share link (either debtor not on bot or direct send failed)
+        var botUsername = _config["Telegram:BotUsername"];
+        var link = string.IsNullOrWhiteSpace(botUsername)
+            ? ""
+            : $"https://t.me/{botUsername}?start=debt_{debtId}";
+
+        string? khqrBase64 = null;
+        try
+        {
+            var result = await _khqr.GenerateForDebtAsync(ownerUserId, debtId);
+            khqrBase64 = result.PngBase64;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Failed generating KHQR for owner share link fallback {DebtId}", debtId);
+        }
+
+        debt.LastRemindedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        var shareMsg = string.IsNullOrWhiteSpace(link)
+            ? $"ផ្ញើការរំលឹកទៅ {debt.Person.Name} ដើម្បីទារ៖ ចំនួន {amountText}"
+            : $"ផ្ញើតំណនេះទៅ {debt.Person.Name} ដើម្បីទារ៖ {link}";
+
+        return new ReminderResult(
+            ReminderChannel.OwnerShare,
+            shareMsg,
+            link,
+            khqrBase64,
+            debt.LastRemindedAt);
+    }
+
+    /// <summary>Builds a Khmer reminder caption whose firmness escalates with how overdue the debt is.</summary>
+    private static string BuildReminderCaption(DateTime? dueDate, string amountText, bool hasKhqr, DateTime nowUtc)
+    {
+        var overdueDays = dueDate is { } dd ? (int)(nowUtc.Date - dd.Date).TotalDays : 0;
+        string lead;
+        if (overdueDays <= 0)
+            lead = $"សួស្ដី! សូមរំលឹកដោយសុភាព៖ បំណុល {amountText} ដល់ថ្ងៃកំណត់សងហើយ។";
+        else if (overdueDays <= 3)
+            lead = $"សួស្ដី! បំណុល {amountText} ហួសកំណត់ {overdueDays} ថ្ងៃហើយ។ សូមជួយសង។";
+        else if (overdueDays <= 7)
+            lead = $"រំលឹក៖ បំណុល {amountText} ហួសកំណត់ {overdueDays} ថ្ងៃហើយ។ សូមជួយសងឆាប់។";
+        else
+            lead = $"រំលឹកសំខាន់៖ បំណុល {amountText} ហួសកំណត់ {overdueDays} ថ្ងៃហើយ។ សូមជួយសងជាបន្ទាន់។";
+
+        return hasKhqr
+            ? $"{lead}\nសូមស្កេន KHQR ខាងក្រោមដើម្បីសង។"
+            : $"{lead}\n(ម្ចាស់បំណុលមិនទាន់កំណត់គណនី Bakong សម្រាប់ KHQR)";
+    }
+
+    private static string FormatMinor(long minor, string currency)
+    {
+        if (string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase))
+            return $"${(minor / 100m).ToString("N2", CultureInfo.InvariantCulture)}";
+        return $"{minor.ToString("N0", CultureInfo.InvariantCulture)}៛";
+    }
+}
