@@ -1,6 +1,6 @@
 {
   "/api": {
-    "target": "https://approved-fluid-prague-eds.trycloudflare.com",
+    "target": "https://behind-accent-pathology-plane.trycloudflare.com",
     "secure": false,
     "changeOrigin": true
   }

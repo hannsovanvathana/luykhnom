@@ -10,6 +10,12 @@ public record CreateDebtDto(
     DateTime? DueDate,
     string? Note);
 
+public record UpdateDebtDto(
+    DebtDirection Direction,
+    long PrincipalMinor,
+    DateTime? DueDate,
+    string? Note);
+
 public record RecordPaymentDto(long AmountMinor, string Currency, string? Note, string? KhqrMd5);
 
 public record DebtPaymentDto(long Id, Money Amount, string? KhqrMd5, DateTime PaidAt, string? Note);

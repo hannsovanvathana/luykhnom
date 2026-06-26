@@ -11,6 +11,15 @@ public record CreateTransactionDto(
     DateTime? OccurredAt,
     decimal? RateSnapshot);
 
+public record UpdateTransactionDto(
+    TransactionType Type,
+    long AmountMinor,
+    string Currency,
+    long? CategoryId,
+    string? Note,
+    DateTime? OccurredAt,
+    decimal? RateSnapshot);
+
 public record TransactionDto(
     long Id,
     TransactionType Type,

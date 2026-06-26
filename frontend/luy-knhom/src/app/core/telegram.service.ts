@@ -6,8 +6,11 @@ interface TelegramWebApp {
   initDataUnsafe?: { user?: { id: number; first_name?: string } };
   colorScheme?: 'light' | 'dark';
   themeParams?: Record<string, string>;
+  viewportHeight?: number;
+  viewportStableHeight?: number;
   ready(): void;
   expand(): void;
+  onEvent?(event: string, cb: () => void): void;
   setHeaderColor?(color: string): void;
   openTelegramLink?(url: string): void;
   shareMessage?(msgId: string, cb?: (ok: boolean) => void): void;
@@ -43,8 +46,20 @@ export class TelegramService {
     try {
       this.wa.ready();
       this.wa.expand();
+      // Webview-safe height: never trust 100vh inside the Telegram container.
+      // Drive --app-height from viewportStableHeight and keep it in sync.
+      this.syncViewportHeight();
+      this.wa.onEvent?.('viewportChanged', () => this.syncViewportHeight());
     } catch {
       /* ignore — not in Telegram */
+    }
+  }
+
+  /** Mirror Telegram's stable viewport height into the --app-height CSS var. */
+  private syncViewportHeight(): void {
+    const h = this.wa?.viewportStableHeight ?? this.wa?.viewportHeight;
+    if (h && h > 0) {
+      document.documentElement.style.setProperty('--app-height', `${h}px`);
     }
   }
 

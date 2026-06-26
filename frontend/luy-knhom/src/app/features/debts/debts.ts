@@ -29,6 +29,7 @@ import { formatMoney } from '../../core/money';
       <div class="empty">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="40" height="40"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <p>មិនទាន់មានទិន្នន័យ</p>
+        <button class="btn btn--primary empty__cta" (click)="add()">+ បង្កើតបំណុល</button>
       </div>
     } @else {
       <div class="list">
@@ -54,11 +55,20 @@ import { formatMoney } from '../../core/money';
         }
       </div>
     }
+
+    <!-- FAB removed: the tabbar already has a centered + and the empty state has its own CTA. -->
+    @if (!loading() && filtered().length > 0) {
+      <button class="new-btn" (click)="add()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        បំណុលថ្មី
+      </button>
+    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); }
 
     .dh__t { font-size:22px; font-weight:600; margin-bottom:var(--space-4); }
+    .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
 
     .seg {
       display:flex; background:var(--surface); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px;
@@ -114,6 +124,18 @@ import { formatMoney } from '../../core/money';
     .row__right { display:flex; align-items:center; gap:4px; }
     .row__amt { font-size:15px; font-weight:600; }
     .row__chevron { color:var(--text-muted); opacity:0.5; }
+
+    /* Inline "new debt" pill — replaces the floating FAB so it never overlaps content. */
+    .new-btn {
+      display:flex; align-items:center; justify-content:center; gap:6px;
+      width:100%; margin-top:var(--space-4);
+      border:0.5px dashed color-mix(in srgb, var(--accent) 35%, transparent);
+      background:var(--accent-soft); color:var(--accent);
+      border-radius:var(--radius-md); padding:13px; min-height:48px;
+      font-family:var(--font-app); font-weight:500; font-size:14px; cursor:pointer;
+      transition:background .15s var(--ease-out), transform .12s var(--ease-out), border-color .15s var(--ease-out);
+    }
+    .new-btn:active { transform:scale(0.98); background:color-mix(in srgb, var(--accent) 18%, transparent); }
   `],
   imports: [DatePipe],
 })
@@ -145,5 +167,9 @@ export class DebtsComponent implements OnInit {
 
   open(d: DebtDto): void {
     this.router.navigate(['/debts', d.id]);
+  }
+
+  add(): void {
+    this.router.navigateByUrl('/debts/new');
   }
 }

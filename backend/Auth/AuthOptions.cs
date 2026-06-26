@@ -6,6 +6,13 @@ public class TelegramOptions
 
     public string BotToken { get; set; } = string.Empty;
 
+    /// <summary>Bot username (e.g. "@luyknhombot"). Used to build t.me deep links.</summary>
+    public string BotUsername { get; set; } = string.Empty;
+
+    /// <summary>HTTPS URL to the Mini App. If unset, the bot still works
+    /// — only the inline "Open app" button is hidden.</summary>
+    public string MiniAppUrl { get; set; } = string.Empty;
+
     /// <summary>Max allowed age of initData auth_date, in seconds.</summary>
     public int AuthDateMaxAgeSeconds { get; set; } = 86400; // 24h
 }

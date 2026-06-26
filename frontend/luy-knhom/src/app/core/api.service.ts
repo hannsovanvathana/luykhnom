@@ -37,6 +37,12 @@ export class ApiService {
   createTransaction(dto: CreateTransaction): Observable<TransactionDto> {
     return this.http.post<TransactionDto>(`${this.base}/transactions`, dto);
   }
+  getTransaction(id: number): Observable<TransactionDto> {
+    return this.http.get<TransactionDto>(`${this.base}/transactions/${id}`);
+  }
+  updateTransaction(id: number, dto: CreateTransaction): Observable<TransactionDto> {
+    return this.http.put<TransactionDto>(`${this.base}/transactions/${id}`, dto);
+  }
   deleteTransaction(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/transactions/${id}`);
   }
@@ -66,6 +72,15 @@ export class ApiService {
   }
   recordPayment(debtId: number, dto: { amountMinor: number; currency: string; note?: string | null }): Observable<DebtDetail> {
     return this.http.post<DebtDetail>(`${this.base}/debts/${debtId}/payments`, dto);
+  }
+  updateDebt(debtId: number, dto: {
+    direction: 'Receivable' | 'Payable'; principalMinor: number;
+    dueDate?: string | null; note?: string | null;
+  }): Observable<DebtDetail> {
+    return this.http.put<DebtDetail>(`${this.base}/debts/${debtId}`, dto);
+  }
+  deleteDebt(debtId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/debts/${debtId}`);
   }
 
   // ---- KHQR ----

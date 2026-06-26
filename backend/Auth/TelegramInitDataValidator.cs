@@ -39,33 +39,35 @@ public class TelegramInitDataValidator
             if (key is null) continue;
             var value = parsed[key] ?? string.Empty;
             if (key == "hash") { hash = value; continue; }
-            // The HMAC `hash` is computed over ALL fields except `hash` itself —
-            // INCLUDING `signature` (the Ed25519 third-party field). Verified
-            // empirically against the live Telegram client: excluding `signature`
-            // produces a mismatch; including it matches. (`signature` is only
-            // excluded for the separate Ed25519 third-party validation, not here.)
             pairs[key] = value;
         }
 
         if (string.IsNullOrEmpty(hash))
             return InitDataValidationResult.Fail("hash missing");
 
-        // data-check-string: "key=value" lines sorted alphabetically, joined by \n.
-        var dataCheckString = string.Join('\n', pairs.Select(kv => $"{kv.Key}={kv.Value}"));
-
         // secret_key = HMAC_SHA256(key="WebAppData", message=bot_token)
         using var secretHmac = new HMACSHA256(Encoding.UTF8.GetBytes("WebAppData"));
         var secretKey = secretHmac.ComputeHash(Encoding.UTF8.GetBytes(_options.BotToken));
 
-        using var dataHmac = new HMACSHA256(secretKey);
-        var computed = dataHmac.ComputeHash(Encoding.UTF8.GetBytes(dataCheckString));
-        var computedHex = Convert.ToHexStringLower(computed);
+        // The HMAC `hash` is computed over all fields except `hash`, sorted, joined by \n.
+        // Telegram clients disagree on whether the newer `signature` field is part of
+        // that set: the official algorithm EXCLUDES `signature`, but some client builds
+        // INCLUDE it (this was once verified empirically — see CLAUDE.md rule 5). Rather
+        // than bet on one, accept EITHER variant: both still require a valid HMAC made
+        // with the real bot token, so this does not weaken security — it only tolerates
+        // the client-version difference that otherwise shows up as "hash mismatch".
+        var withSignature = string.Join('\n', pairs.Select(kv => $"{kv.Key}={kv.Value}"));
+        var withoutSignature = string.Join('\n',
+            pairs.Where(kv => kv.Key != "signature").Select(kv => $"{kv.Key}={kv.Value}"));
 
-        // Constant-time comparison.
-        var providedBytes = Encoding.UTF8.GetBytes(hash);
-        var computedBytes = Encoding.UTF8.GetBytes(computedHex);
-        if (!CryptographicOperations.FixedTimeEquals(providedBytes, computedBytes))
-            return InitDataValidationResult.Fail("hash mismatch");
+        if (!HashMatches(secretKey, withSignature, hash) &&
+            !HashMatches(secretKey, withoutSignature, hash))
+        {
+            // Diagnostics: report the field names present (never the values/secrets)
+            // so a real failure is debuggable from logs without leaking initData.
+            var keys = string.Join(",", pairs.Keys);
+            return InitDataValidationResult.Fail($"hash mismatch (fields: {keys})");
+        }
 
         // auth_date freshness.
         if (!pairs.TryGetValue("auth_date", out var authDateRaw) ||
@@ -95,5 +97,16 @@ public class TelegramInitDataValidator
             return InitDataValidationResult.Fail("user invalid");
 
         return InitDataValidationResult.Ok(user);
+    }
+
+    /// <summary>Constant-time check that HMAC_SHA256(secretKey, dataCheckString) == hash (hex).</summary>
+    private static bool HashMatches(byte[] secretKey, string dataCheckString, string expectedHashHex)
+    {
+        using var dataHmac = new HMACSHA256(secretKey);
+        var computed = dataHmac.ComputeHash(Encoding.UTF8.GetBytes(dataCheckString));
+        var computedHex = Convert.ToHexStringLower(computed);
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(expectedHashHex),
+            Encoding.UTF8.GetBytes(computedHex));
     }
 }

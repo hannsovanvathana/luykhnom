@@ -11,6 +11,8 @@ public interface IDebtService
     Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status);
     Task<DebtDetailDto?> GetAsync(long userId, long id);
     Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto);
+    Task<DebtDetailDto?> UpdateAsync(long userId, long id, UpdateDebtDto dto);
+    Task<bool> DeleteAsync(long userId, long id);
 }
 
 public class DebtService : IDebtService
@@ -117,6 +119,44 @@ public class DebtService : IDebtService
 
         await _db.SaveChangesAsync();
         return await GetAsync(userId, debtId);
+    }
+
+    public async Task<DebtDetailDto?> UpdateAsync(long userId, long id, UpdateDebtDto dto)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId);
+        if (debt is null) return null;
+
+        if (dto.PrincipalMinor <= 0)
+            throw new ArgumentException("PrincipalMinor must be positive");
+
+        debt.Direction = dto.Direction;
+        debt.PrincipalMinor = dto.PrincipalMinor;
+        debt.DueDate = dto.DueDate;
+        debt.Note = dto.Note;
+
+        // Principal may now be ≤ what's already paid — recompute status accordingly.
+        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        debt.Status = paid <= 0
+            ? DebtStatus.Pending
+            : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
+
+        await _db.SaveChangesAsync();
+        return await GetAsync(userId, id);
+    }
+
+    public async Task<bool> DeleteAsync(long userId, long id)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId);
+        if (debt is null) return false;
+
+        _db.DebtPayments.RemoveRange(debt.Payments);
+        _db.Debts.Remove(debt);
+        await _db.SaveChangesAsync();
+        return true;
     }
 
     private static DebtDto MapDebt(Debt d, string personName, long paid)

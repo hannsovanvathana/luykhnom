@@ -8,6 +8,8 @@ namespace LuyKnhom.Api.Services;
 public interface ITransactionService
 {
     Task<TransactionDto> CreateAsync(long userId, CreateTransactionDto dto);
+    Task<TransactionDto?> GetAsync(long userId, long id);
+    Task<TransactionDto?> UpdateAsync(long userId, long id, UpdateTransactionDto dto);
     Task<IReadOnlyList<TransactionDto>> ListAsync(long userId, string month);
     Task<MonthlySummaryDto> SummaryAsync(long userId, string month);
     Task<bool> DeleteAsync(long userId, long id);
@@ -57,6 +59,39 @@ public class TransactionService : ITransactionService
 
         return await ToDtoAsync(entity.Id, userId)
                ?? throw new InvalidOperationException("Created transaction not found");
+    }
+
+    public async Task<TransactionDto?> GetAsync(long userId, long id)
+        => await ToDtoAsync(id, userId);
+
+    public async Task<TransactionDto?> UpdateAsync(long userId, long id, UpdateTransactionDto dto)
+    {
+        var entity = await _db.Transactions.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
+        if (entity is null) return null;
+
+        var currency = CurrencyRules.Normalize(dto.Currency);
+        if (!CurrencyRules.IsSupported(currency))
+            throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
+        if (dto.AmountMinor <= 0)
+            throw new ArgumentException("AmountMinor must be positive");
+
+        if (dto.CategoryId is { } catId)
+        {
+            var owns = await _db.Categories.AnyAsync(c =>
+                c.Id == catId && (c.UserId == null || c.UserId == userId));
+            if (!owns) throw new ArgumentException("Invalid category");
+        }
+
+        entity.Type = dto.Type;
+        entity.AmountMinor = dto.AmountMinor;
+        entity.Currency = currency;
+        entity.RateSnapshot = currency == CurrencyRules.Base ? 1m : dto.RateSnapshot ?? entity.RateSnapshot;
+        entity.CategoryId = dto.CategoryId;
+        entity.Note = dto.Note;
+        if (dto.OccurredAt is { } occurred) entity.OccurredAt = occurred;
+        await _db.SaveChangesAsync();
+
+        return await ToDtoAsync(entity.Id, userId);
     }
 
     public async Task<IReadOnlyList<TransactionDto>> ListAsync(long userId, string month)

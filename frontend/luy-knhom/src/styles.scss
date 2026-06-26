@@ -1,98 +1,165 @@
 /* ============================================================
-   លុយខ្ញុំ — global styles & Apple-clean design system
-   Fonts are self-hosted woff2 (drop files into src/assets/fonts/).
-   Font stack: Poppins first (Latin), MiSans Khmer fallback (Khmer).
+   លុយខ្ញុំ — Apple-clean design system (per CLAUDE.md)
+   Self-hosted fonts only (no CDN). Drop woff2 into public/assets/fonts/.
+   Font stack: Poppins (Latin) → MiSans Khmer (Khmer auto-fallback).
    ============================================================ */
 
-/* ---- Self-hosted fonts ---- */
+/* ---- Self-hosted fonts ----
+   FILES REQUIRED in public/assets/fonts/ (served at /assets/fonts/...):
+     poppins-400/500/600.woff2, misans-khmer-400/500/600.woff2
+   If a file is missing the browser silently falls back to a system font. */
 @font-face {
   font-family: 'Poppins';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/assets/fonts/Poppins-Regular.woff2') format('woff2');
+  src: url('/assets/fonts/poppins-400.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Poppins';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('/assets/fonts/Poppins-Medium.woff2') format('woff2');
+  src: url('/assets/fonts/poppins-500.woff2') format('woff2');
 }
 @font-face {
   font-family: 'Poppins';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('/assets/fonts/Poppins-SemiBold.woff2') format('woff2');
+  src: url('/assets/fonts/poppins-600.woff2') format('woff2');
 }
-/* MiSans Khmer — variable font (single woff2 covers all weights). */
+/* MiSans Khmer — self-hosted, 3 static weights (the only weights the UI uses:
+   400 body / 500 labels-amounts / 600 headings-balance). Source: dsrkafuu/misans
+   web-subset mirror of Xiaomi MiSans (free for web use). */
 @font-face {
   font-family: 'MiSans Khmer';
   font-style: normal;
-  font-weight: 100 700;
+  font-weight: 400;
   font-display: swap;
-  src: url('/assets/fonts/MiSansKhmer-VF.woff2') format('woff2-variations');
+  src: url('/assets/fonts/misans-khmer-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'MiSans Khmer';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/assets/fonts/misans-khmer-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'MiSans Khmer';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/misans-khmer-600.woff2') format('woff2');
 }
 
 /* ---- Design tokens ---- */
 :root {
   --font-app: 'Poppins', 'MiSans Khmer', sans-serif;
 
-  /* Neutral surfaces — bound to Telegram theme variables where available. */
-  --bg: var(--tg-theme-bg-color, #f7f7f8);
-  --surface: var(--tg-theme-secondary-bg-color, #ffffff);
-  --text: var(--tg-theme-text-color, #111114);
-  --text-muted: var(--tg-theme-hint-color, #8a8a8f);
-  --text-link: var(--tg-theme-link-color, #2f6df6);
+  /* Surfaces — bound to Telegram theme vars, with Apple-clean hex fallbacks.
+     Follows the user's Telegram light/dark theme automatically.
+     NOTE: Telegram's `secondary_bg_color` is the page backdrop (gray) and
+     `bg_color` is the content/surface (white) — so page = secondary, card = bg.
+     Mapping them the other way makes cards blend into the page. */
+  --bg: var(--tg-theme-secondary-bg-color, #f5f5f7);
+  --surface: var(--tg-theme-bg-color, #ffffff);
+  --text: var(--tg-theme-text-color, #1c1c1e);
+  --text-muted: var(--tg-theme-hint-color, #6e6e73);
+  --text-tertiary: #aeaeb2;
+  --text-link: var(--tg-theme-link-color, #0e9e6e);
 
-  /* ONE accent color. */
-  --accent: var(--tg-theme-button-color, #2f6df6);
+  /* ONE accent: teal (primary actions + active tab). No gradients. */
+  --accent: var(--tg-theme-button-color, #0e9e6e);
+  --accent-strong: #0b8a60;
   --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --accent-grad: var(--accent);              /* alias kept for older markup — solid, no gradient */
+  --accent-soft: rgba(14, 158, 110, 0.10);
 
-  /* Muted income/expense — not neon. */
-  --success: #1e9e6a;
-  --danger: #d2553f;
+  /* Income / expense — muted, not neon. */
+  --success: #34a853;
+  --success-soft: rgba(52, 168, 83, 0.12);
+  --danger: #e5484d;
+  --danger-soft: rgba(229, 72, 77, 0.12);
+  --warning: #d9921a;
 
-  /* Hairlines, not heavy boxes. */
-  --hairline: rgba(60, 60, 67, 0.12);
+  /* Hairlines only — no heavy boxes, no shadows. */
+  --hairline: rgba(0, 0, 0, 0.08);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-accent: none;
 
+  /* Radius: card 18 / button 14 / pill 8. */
   --radius-sm: 8px;
   --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
 
+  /* Spacing scale 4 / 8 / 12 / 16 / 20 / 24. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  --pad-screen: 18px;   /* screen side padding */
+  --pad-card: 20px;     /* card padding */
+
+  /* Webview-safe viewport height: set from Telegram's viewportStableHeight by
+     TelegramService; falls back to dynamic viewport height (never 100vh). */
+  --app-height: 100dvh;
+
+  /* Safe areas (notch + home indicator). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 * { box-sizing: border-box; }
+
+/* Icons render as blocks so the inline-SVG baseline gap never offsets vertical
+   centering inside flex icon containers (tabs, pills, chips, buttons). */
+svg { display: block; }
+
+/* Prevent iOS text inflation / page auto-zoom. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 
 html, body {
   margin: 0;
   padding: 0;
   font-family: var(--font-app);
-  line-height: 1.7;
+  font-size: 16px;          /* dense Khmer + stops iOS input auto-zoom */
+  line-height: 1.7;         /* Khmer stacking marks clip below this */
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
 }
 
 body { font-weight: 400; }
 
+/* Only 3 weights: 400 body, 500 labels/amounts, 600 headings/balance. */
 h1, h2, h3 { font-weight: 600; line-height: 1.4; margin: 0; }
 
-button { font-family: var(--font-app); }
+button, input, textarea, select { font-family: var(--font-app); }
+/* Inputs must be >= 16px or iOS zooms the page on focus. */
+input, textarea, select { font-size: 16px; line-height: 1.7; }
 
-/* Money should always be tabular and right-aligned by default. */
+a { color: var(--text-link); }
+
+/* Money: always tabular + right-aligned. */
 .money {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+  letter-spacing: -0.01em;
 }
 .money--income { color: var(--success); }
 .money--expense { color: var(--danger); }
@@ -100,3 +167,175 @@ button { font-family: var(--font-app); }
 /* 0.5px hairline helpers. */
 .hairline-b { border-bottom: 0.5px solid var(--hairline); }
 .hairline-t { border-top: 0.5px solid var(--hairline); }
+
+/* ============================================================
+   Reusable UI primitives — flat, hairline-based, Apple-clean
+   ============================================================ */
+
+.app-bar {
+  display: flex; align-items: center; gap: var(--space-3);
+  margin-bottom: var(--space-4); min-height: 44px;
+}
+.app-bar__title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.app-bar__spacer { flex: 1; }
+
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border: 0.5px solid var(--hairline); border-radius: 50%;
+  background: var(--surface); color: var(--text); cursor: pointer;
+  transition: background .15s ease, transform .12s ease;
+}
+.icon-btn:active { transform: scale(0.94); background: var(--bg); }
+
+/* Card */
+.card {
+  background: var(--surface);
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+.card--pad { padding: var(--pad-card); }
+
+/* Section label */
+.section-title {
+  font-size: 13px; color: var(--text-muted); font-weight: 500;
+  letter-spacing: 0.01em;
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+/* Segmented control */
+.seg {
+  display: flex; background: var(--bg); border-radius: 10px;
+  padding: 3px; gap: 3px; border: 0.5px solid var(--hairline);
+}
+.seg__b {
+  flex: 1; border: none; background: transparent; color: var(--text-muted);
+  padding: 9px 10px; border-radius: 8px; font-weight: 500; cursor: pointer;
+  font-family: var(--font-app); font-size: 14px; min-height: 38px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background .15s ease, color .15s ease;
+}
+.seg__b--on { background: var(--surface); color: var(--accent); }
+.seg__b--income { background: var(--surface); color: var(--success); }
+.seg__b--expense { background: var(--surface); color: var(--danger); }
+
+/* Buttons */
+.btn {
+  width: 100%; border: none; border-radius: var(--radius-md);
+  padding: 15px; font-size: 16px; font-weight: 500; cursor: pointer;
+  min-height: 50px; font-family: var(--font-app);
+  transition: opacity .15s ease, transform .12s ease;
+}
+.btn:active { transform: scale(0.985); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn--primary { background: var(--accent); color: var(--accent-text); }
+.btn--success { background: var(--success); color: #fff; }
+.btn--danger  { background: var(--danger);  color: #fff; }
+.btn--ghost   { background: var(--surface); color: var(--text); border: 0.5px solid var(--hairline); }
+.btn--quiet   { background: transparent; color: var(--danger); border: 0.5px solid var(--hairline); }
+
+/* Text field */
+.field {
+  width: 100%; background: var(--surface); border: 0.5px solid var(--hairline);
+  border-radius: var(--radius-md); padding: 13px var(--space-3);
+  font-size: 16px; font-family: var(--font-app); color: var(--text); outline: none;
+  min-height: 48px;
+  transition: border-color .15s ease;
+}
+.field:focus { border-color: var(--accent); }
+
+/* Empty state */
+.empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-3);
+  padding: var(--space-6); color: var(--text-muted); text-align: center;
+  font-size: 15px; line-height: 1.7; background: var(--surface);
+  border: 0.5px solid var(--hairline); border-radius: var(--radius-lg);
+}
+
+/* Loading skeleton (subtle, no shadow) */
+.skeleton {
+  background: linear-gradient(100deg, var(--bg) 30%, var(--surface) 50%, var(--bg) 70%);
+  background-size: 200% 100%; animation: shimmer 1.3s ease-in-out infinite;
+  border-radius: var(--radius-md);
+}
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* Floating action button — flat teal, generous touch target */
+.fab {
+  position: fixed; right: var(--pad-screen);
+  bottom: calc(76px + var(--safe-bottom)); z-index: 20;
+  width: 56px; height: 56px; border: none; border-radius: 50%;
+  background: var(--accent); color: var(--accent-text); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: transform .14s ease;
+}
+.fab:active { transform: scale(0.92); }
+
+/* ============================================================
+   Motion — Apple-clean: fast, springy, never showy
+   ============================================================ */
+
+/* Standard easings */
+:root {
+  --ease-out: cubic-bezier(.22,.61,.36,1);
+  --ease-spring: cubic-bezier(.34,1.56,.64,1);
+}
+
+/* Routed-view entrance */
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in  { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
+@keyframes slide-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+.anim-in { animation: fade-up .26s var(--ease-out) both; }
+.shell__content > *:not(router-outlet) {
+  display: block;
+  animation: fade-up .26s var(--ease-out) both;
+}
+
+/* List rows: subtle stagger (max 8) for a polished reveal */
+.list .row {
+  animation: fade-up .28s var(--ease-out) both;
+}
+.list .row:nth-child(1) { animation-delay: .02s; }
+.list .row:nth-child(2) { animation-delay: .05s; }
+.list .row:nth-child(3) { animation-delay: .08s; }
+.list .row:nth-child(4) { animation-delay: .11s; }
+.list .row:nth-child(5) { animation-delay: .14s; }
+.list .row:nth-child(6) { animation-delay: .17s; }
+.list .row:nth-child(7) { animation-delay: .20s; }
+.list .row:nth-child(8) { animation-delay: .23s; }
+
+/* FAB pop-in on appear */
+.fab { animation: pop-in .32s var(--ease-spring) both; }
+
+/* Inline panels and toast-like elements */
+.editp, .pay, .qr, .newperson { animation: slide-down .22s var(--ease-out) both; }
+
+/* Buttons feel like Apple: 60ms scale on press, 200ms release */
+.btn, .qa, .icon-btn, .seg__b, .row, .chip, .cat, .person, .act, .field-btn,
+.tab, .tab__plus, .ah__back, .ah__del, .dh__icon, .month__nav, .recent__all, .cur-pill, .link {
+  transition:
+    background-color .18s var(--ease-out),
+    color .18s var(--ease-out),
+    border-color .18s var(--ease-out),
+    transform .12s var(--ease-out),
+    opacity .18s var(--ease-out);
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Keyboard focus rings — only for keyboard users (focus-visible).
+   Touch / mouse interactions stay clean. */
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tab:focus-visible { outline-offset: -4px; border-radius: 6px; }

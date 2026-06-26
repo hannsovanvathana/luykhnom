@@ -37,6 +37,24 @@ public class TransactionsController : ControllerBase
     public async Task<ActionResult<MonthlySummaryDto>> Summary([FromQuery] string? month)
         => Ok(await _service.SummaryAsync(User.GetUserId(), month ?? ""));
 
+    [HttpGet("{id:long}")]
+    public async Task<ActionResult<TransactionDto>> Get(long id)
+    {
+        var t = await _service.GetAsync(User.GetUserId(), id);
+        return t is null ? NotFound() : Ok(t);
+    }
+
+    [HttpPut("{id:long}")]
+    public async Task<ActionResult<TransactionDto>> Update(long id, [FromBody] UpdateTransactionDto dto)
+    {
+        try
+        {
+            var t = await _service.UpdateAsync(User.GetUserId(), id, dto);
+            return t is null ? NotFound() : Ok(t);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
         => await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();

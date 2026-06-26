@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using Hangfire;
 using Hangfire.SqlServer;
 using LuyKnhom.Api.Auth;
@@ -11,7 +12,10 @@ using Microsoft.IdentityModel.Tokens;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---- Services ----
-builder.Services.AddControllers();
+// Serialize/accept enums as their string names (Income/Expense, Receivable/…)
+// to match the Angular client, which uses string unions for all enums.
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // EF Core (SQL Server) — "Default" connection string
 builder.Services.AddDbContext<AppDbContext>(options =>

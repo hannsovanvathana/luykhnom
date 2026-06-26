@@ -48,4 +48,19 @@ public class DebtsController : ControllerBase
         }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
+
+    [HttpPut("{id:long}")]
+    public async Task<ActionResult<DebtDetailDto>> Update(long id, [FromBody] UpdateDebtDto dto)
+    {
+        try
+        {
+            var d = await _service.UpdateAsync(User.GetUserId(), id, dto);
+            return d is null ? NotFound() : Ok(d);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id)
+        => await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();
 }
