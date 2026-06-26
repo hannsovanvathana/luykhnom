@@ -1,0 +1,7 @@
+{
+  "/api": {
+    "target": "https://approved-fluid-prague-eds.trycloudflare.com",
+    "secure": false,
+    "changeOrigin": true
+  }
+}
