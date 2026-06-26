@@ -22,6 +22,7 @@ export const routes: Routes = [
       { path: 'debts/:id', loadComponent: () => import('./features/debt-detail/debt-detail').then((m) => m.DebtDetailComponent) },
       { path: 'goals', loadComponent: () => import('./features/goals/goals').then((m) => m.GoalsComponent) },
       { path: 'tontine', loadComponent: () => import('./features/tontine/tontine').then((m) => m.TontineComponent) },
+      { path: 'wallets', loadComponent: () => import('./features/wallets/wallets').then((m) => m.WalletsComponent) },
       { path: 'scan', loadComponent: () => import('./features/scan/scan').then((m) => m.ScanComponent) },
       { path: 'settings', loadComponent: () => import('./features/settings/settings').then((m) => m.SettingsComponent) },
     ],

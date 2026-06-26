@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
-import { CategoryDto, Currency, TxType } from '../../core/models';
+import { CategoryDto, Currency, TxType, WalletDto } from '../../core/models';
 import { toMinor, formatMinor } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
@@ -75,6 +75,16 @@ import { categoryIconSvg } from '../../core/category-icon';
 
     <h2 class="lbl">កាលបរិច្ឆេទ</h2>
     <input class="field" type="date" [(ngModel)]="date" />
+
+    @if (wallets().length > 0) {
+      <h2 class="lbl">កាបូប</h2>
+      <div class="wallets">
+        <button class="wchip" [class.wchip--on]="walletId() === null" (click)="walletId.set(null)">គ្មាន</button>
+        @for (w of wallets(); track w.id) {
+          <button class="wchip" [class.wchip--on]="walletId() === w.id" (click)="walletId.set(w.id)">{{ w.name }}</button>
+        }
+      </div>
+    }
 
     @if (err()) { <p class="err">{{ err() }}</p> }
 
@@ -157,6 +167,15 @@ import { categoryIconSvg } from '../../core/category-icon';
     .cat__ic svg { width:22px; height:22px; display:block; }
     .cat__n { font-size:12px; line-height:1.4; text-align:center; color:var(--text); font-weight:500; }
 
+    /* Wallet picker */
+    .wallets { display:flex; flex-wrap:wrap; gap:var(--space-2); }
+    .wchip {
+      padding:8px 14px; border-radius:999px; border:0.5px solid var(--hairline);
+      background:var(--surface); color:var(--text); font-family:var(--font-app);
+      font-size:13px; font-weight:500; cursor:pointer;
+    }
+    .wchip--on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
+
     /* Fields — 16px min to stop iOS focus-zoom */
     .field {
       width:100%; background:var(--surface); border:0.5px solid var(--hairline);
@@ -206,6 +225,8 @@ export class AddTransactionComponent implements OnInit {
   protected date = new Date().toISOString().slice(0, 10);
   protected categoryId = signal<number | null>(null);
   protected allCats = signal<CategoryDto[]>([]);
+  protected wallets = signal<WalletDto[]>([]);
+  protected walletId = signal<number | null>(null);
   protected busy = signal(false);
   protected err = signal<string | null>(null);
   protected editId = signal<number | null>(null);
@@ -227,6 +248,7 @@ export class AddTransactionComponent implements OnInit {
 
   ngOnInit(): void {
     this.api.listCategories().subscribe((cs) => this.allCats.set(cs));
+    this.api.listWallets().subscribe((w) => this.wallets.set(w));
     this.loadUsageStats();
 
     const idParam = this.route.snapshot.paramMap.get('id');
@@ -241,6 +263,7 @@ export class AddTransactionComponent implements OnInit {
         this.note = t.note || '';
         this.date = (t.occurredAt || new Date().toISOString()).slice(0, 10);
         this.categoryId.set(t.categoryId ?? null);
+        this.walletId.set(t.walletId ?? null);
       });
     }
   }
@@ -396,6 +419,7 @@ export class AddTransactionComponent implements OnInit {
       note: this.note || null,
       occurredAt: new Date(this.date).toISOString(),
       rateSnapshot: this.currency() === 'USD' ? 4100 : null,
+      walletId: this.walletId(),
     };
     const id = this.editId();
     const req$ = id ? this.api.updateTransaction(id, dto) : this.api.createTransaction(dto);

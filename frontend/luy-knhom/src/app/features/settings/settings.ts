@@ -21,6 +21,19 @@ import { AuthService } from '../../core/auth.service';
       </div>
     </section>
 
+    <section class="card">
+      <button class="nav-row hairline-b" (click)="go('/wallets')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h16v-5"/><path d="M18 12a2 2 0 000 4h4v-4z"/></svg>
+        <span class="nav-row__l">កាបូប (Wallets)</span>
+        <svg class="nav-row__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button class="nav-row" (click)="go('/tontine')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><circle cx="9" cy="9" r="3"/><circle cx="15" cy="15" r="3"/><path d="M3.6 9a9 9 0 0114.8-3.2M20.4 15A9 9 0 015.6 18.2"/></svg>
+        <span class="nav-row__l">ឆេតៀម (Tontine)</span>
+        <svg class="nav-row__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </section>
+
     <h2 class="lbl">គណនី Bakong (សម្រាប់ KHQR)</h2>
     <div class="field-row">
       <input class="field" [(ngModel)]="bakong" placeholder="name@bank" />
@@ -44,6 +57,10 @@ import { AuthService } from '../../core/auth.service';
     .card__row:last-child { border-bottom:none; }
     .k { color:var(--text-muted); }
     .v { font-weight:500; }
+    .nav-row { display:flex; align-items:center; gap:var(--space-3); width:100%; padding:var(--space-3) 0; background:none; border:none; cursor:pointer; font-family:var(--font-app); color:var(--text); }
+    .nav-row__l { flex:1; text-align:left; font-size:14.5px; font-weight:500; }
+    .nav-row__chev { color:var(--text-muted); opacity:0.5; }
+    .nav-row svg:first-child { color:var(--accent); }
     .lbl { font-size:13px; color:var(--text-muted); font-weight:500; margin-bottom:var(--space-2); }
     .field-row { display:flex; gap:var(--space-2); }
     .field { flex:1; background:var(--surface); border:0.5px solid var(--hairline);
@@ -84,6 +101,10 @@ export class SettingsComponent implements OnInit {
       },
       error: () => this.busy.set(false),
     });
+  }
+
+  go(path: string): void {
+    this.router.navigateByUrl(path);
   }
 
   logout(): void {

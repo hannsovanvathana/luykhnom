@@ -35,6 +35,7 @@ builder.Services.AddScoped<LuyKnhom.Api.Services.IPersonService, LuyKnhom.Api.Se
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtService, LuyKnhom.Api.Services.DebtService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IGoalService, LuyKnhom.Api.Services.GoalService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ITontineService, LuyKnhom.Api.Services.TontineService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IWalletService, LuyKnhom.Api.Services.WalletService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrService, LuyKnhom.Api.Services.KhqrService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.INotificationService, LuyKnhom.Api.Services.NotificationService>();
 builder.Services.AddSingleton<LuyKnhom.Api.Services.IAiService, LuyKnhom.Api.Services.OpenAiService>();

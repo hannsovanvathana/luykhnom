@@ -40,6 +40,7 @@ export interface TransactionDto {
   note?: string | null;
   occurredAt: string;
   createdAt: string;
+  walletId?: number | null;
 }
 
 export interface CreateTransaction {
@@ -50,6 +51,27 @@ export interface CreateTransaction {
   note?: string | null;
   occurredAt?: string | null;
   rateSnapshot?: number | null;
+  walletId?: number | null;
+}
+
+export interface WalletDto {
+  id: number;
+  name: string;
+  icon: string;
+  balances: Money[];
+}
+
+export interface CreateWallet {
+  name: string;
+  icon: string;
+}
+
+export interface CreateTransfer {
+  fromWalletId: number;
+  toWalletId: number;
+  amountMinor: number;
+  currency: Currency;
+  note?: string | null;
 }
 
 export interface CurrencySummary {

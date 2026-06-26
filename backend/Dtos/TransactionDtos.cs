@@ -9,7 +9,8 @@ public record CreateTransactionDto(
     long? CategoryId,
     string? Note,
     DateTime? OccurredAt,
-    decimal? RateSnapshot);
+    decimal? RateSnapshot,
+    long? WalletId = null);
 
 public record UpdateTransactionDto(
     TransactionType Type,
@@ -18,7 +19,8 @@ public record UpdateTransactionDto(
     long? CategoryId,
     string? Note,
     DateTime? OccurredAt,
-    decimal? RateSnapshot);
+    decimal? RateSnapshot,
+    long? WalletId = null);
 
 public record TransactionDto(
     long Id,
@@ -31,7 +33,8 @@ public record TransactionDto(
     string? CategoryIcon,
     string? Note,
     DateTime OccurredAt,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    long? WalletId);
 
 /// <summary>Totals for one currency within a month.</summary>
 public record CurrencySummaryDto(

@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
-  TontineDto, CreateTontine
+  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -143,5 +143,19 @@ export class ApiService {
   }
   deleteTontine(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/tontines/${id}`);
+  }
+
+  // ---- Wallets ----
+  listWallets(): Observable<WalletDto[]> {
+    return this.http.get<WalletDto[]>(`${this.base}/wallets`);
+  }
+  createWallet(dto: CreateWallet): Observable<WalletDto> {
+    return this.http.post<WalletDto>(`${this.base}/wallets`, dto);
+  }
+  deleteWallet(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/wallets/${id}`);
+  }
+  createTransfer(dto: CreateTransfer): Observable<unknown> {
+    return this.http.post(`${this.base}/wallets/transfer`, dto);
   }
 }

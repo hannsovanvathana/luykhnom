@@ -13,6 +13,9 @@ public class Transaction
     public long? CategoryId { get; set; }
     public Category? Category { get; set; }
 
+    /// <summary>Optional wallet this transaction belongs to. Null = unassigned.</summary>
+    public long? WalletId { get; set; }
+
     public TransactionType Type { get; set; }
 
     /// <summary>Amount in minor units (BIGINT). Never a float.</summary>

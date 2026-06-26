@@ -16,6 +16,8 @@ public class AppDbContext : DbContext
     public DbSet<Goal> Goals { get; set; } = null!;
     public DbSet<Tontine> Tontines { get; set; } = null!;
     public DbSet<TontineMember> TontineMembers { get; set; } = null!;
+    public DbSet<Wallet> Wallets { get; set; } = null!;
+    public DbSet<Transfer> Transfers { get; set; } = null!;
     public DbSet<KhqrInvoice> KhqrInvoices => Set<KhqrInvoice>();
     public DbSet<Notification> Notifications => Set<Notification>();
 
@@ -70,6 +72,24 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.UserId);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        // ----- Wallet + Transfer -----
+        b.Entity<Wallet>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Icon).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<Transfer>(e =>
+        {
+            e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => x.UserId);
+        });
+        // WalletId is a plain nullable column (no FK) to avoid SQL Server multiple-
+        // cascade-path errors. WalletService nulls it out when a wallet is deleted.
+        b.Entity<Transaction>(e => e.HasIndex(x => x.WalletId));
 
         // ----- Tontine -----
         b.Entity<Tontine>(e =>

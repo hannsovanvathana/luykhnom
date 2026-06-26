@@ -1,0 +1,49 @@
+using LuyKnhom.Api.Auth;
+using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace LuyKnhom.Api.Controllers;
+
+[ApiController]
+[Route("api/wallets")]
+[Authorize]
+public class WalletController : ControllerBase
+{
+    private readonly IWalletService _service;
+    public WalletController(IWalletService service) => _service = service;
+
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyList<WalletDto>>> List()
+        => Ok(await _service.ListAsync(User.GetUserId()));
+
+    [HttpPost]
+    public async Task<ActionResult<WalletDto>> Create([FromBody] CreateWalletDto dto)
+    {
+        try { return Ok(await _service.CreateAsync(User.GetUserId(), dto)); }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    [HttpPut("{id:long}")]
+    public async Task<ActionResult<WalletDto>> Update(long id, [FromBody] UpdateWalletDto dto)
+    {
+        try
+        {
+            var w = await _service.UpdateAsync(User.GetUserId(), id, dto);
+            return w is null ? NotFound() : Ok(w);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id)
+        => await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();
+
+    [HttpPost("transfer")]
+    public async Task<ActionResult<TransferDto>> Transfer([FromBody] CreateTransferDto dto)
+    {
+        try { return Ok(await _service.CreateTransferAsync(User.GetUserId(), dto)); }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+}

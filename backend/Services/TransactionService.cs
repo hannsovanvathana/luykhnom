@@ -37,6 +37,8 @@ public class TransactionService : ITransactionService
             if (!owns) throw new ArgumentException("Invalid category");
         }
 
+        await ValidateWalletAsync(userId, dto.WalletId);
+
         // RateSnapshot: 1 for the base currency, otherwise the provided rate.
         var rate = currency == CurrencyRules.Base
             ? 1m
@@ -46,6 +48,7 @@ public class TransactionService : ITransactionService
         {
             UserId = userId,
             CategoryId = dto.CategoryId,
+            WalletId = dto.WalletId,
             Type = dto.Type,
             AmountMinor = dto.AmountMinor,
             Currency = currency,
@@ -82,11 +85,14 @@ public class TransactionService : ITransactionService
             if (!owns) throw new ArgumentException("Invalid category");
         }
 
+        await ValidateWalletAsync(userId, dto.WalletId);
+
         entity.Type = dto.Type;
         entity.AmountMinor = dto.AmountMinor;
         entity.Currency = currency;
         entity.RateSnapshot = currency == CurrencyRules.Base ? 1m : dto.RateSnapshot ?? entity.RateSnapshot;
         entity.CategoryId = dto.CategoryId;
+        entity.WalletId = dto.WalletId;
         entity.Note = dto.Note;
         if (dto.OccurredAt is { } occurred) entity.OccurredAt = occurred;
         await _db.SaveChangesAsync();
@@ -103,7 +109,7 @@ public class TransactionService : ITransactionService
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId))
             .ToListAsync();
     }
 
@@ -145,8 +151,18 @@ public class TransactionService : ITransactionService
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId))
             .FirstOrDefaultAsync();
+
+    /// <summary>Ensures a wallet belongs to the user (when one is specified).</summary>
+    private async Task ValidateWalletAsync(long userId, long? walletId)
+    {
+        if (walletId is { } id)
+        {
+            var owns = await _db.Wallets.AnyAsync(w => w.Id == id && w.UserId == userId);
+            if (!owns) throw new ArgumentException("Invalid wallet");
+        }
+    }
 
     /// <summary>Parse "YYYY-MM" to a UTC [start, end) range. Defaults to current month.</summary>
     private static (DateTime start, DateTime end) MonthRange(string? month)
