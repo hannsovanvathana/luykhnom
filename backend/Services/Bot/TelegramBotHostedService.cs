@@ -162,6 +162,9 @@ public class TelegramBotHostedService : BackgroundService
                         // Sends one message per debt with inline actions — handled fully here.
                         await SendDebtsAsync(msg.Chat.Id, fromId, ct);
                         return;
+                    case "/collect":
+                        await SendCollectAsync(msg.Chat.Id, fromId, ct);
+                        return;
                     case "/export":
                         response = await SendExportAsync(msg.Chat.Id, fromId, ct);
                         break;
@@ -268,6 +271,7 @@ public class TelegramBotHostedService : BackgroundService
             "/balance — សមតុល្យខែនេះ\n" +
             "/today — ប្រតិបត្តិការថ្ងៃនេះ\n" +
             "/debts — បំណុលគេជំពាក់ខ្ញុំ (រំលឹក · KHQR · សងហើយ)\n" +
+            "/collect — រំលឹកអ្នកជំពាក់ហួសកំណត់ទាំងអស់ម្ដង\n" +
             "/export — ទាញយកទិន្នន័យ (Excel/CSV)\n" +
             "/help — ជំនួយនេះ\n\n" +
             "កត់ត្រារហ័ស (ផ្ញើសារធម្មតា)៖\n" +
@@ -402,6 +406,59 @@ public class TelegramBotHostedService : BackgroundService
             });
             await _sender.Client.SendMessage(chatId, text, replyMarkup: kb, cancellationToken: ct);
         }
+    }
+
+    /// <summary>Reminds every overdue receivable at once: DMs linked debtors, lists share links for the rest.</summary>
+    private async Task SendCollectAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
+        var reminder = scope.ServiceProvider.GetRequiredService<Services.Bot.IDebtReminderService>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+        {
+            await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var debts = await debtService.ListAsync(user.Id, DebtDirection.Receivable, null);
+        var overdue = debts.Where(d => d.Status != DebtStatus.Paid && d.Remaining.AmountMinor > 0
+                                       && d.DueDate != null && d.DueDate < now).ToList();
+        if (overdue.Count == 0)
+        {
+            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលហួសកំណត់ទេ។ 🎉", cancellationToken: ct);
+            return;
+        }
+
+        var dmCount = 0;
+        var shareLines = new List<string>();
+        foreach (var d in overdue)
+        {
+            try
+            {
+                var r = await reminder.RemindAsync(user.Id, d.Id, manual: true);
+                if (r.Channel == Services.Bot.ReminderChannel.DebtorTelegram) dmCount++;
+                else if (r.Channel == Services.Bot.ReminderChannel.OwnerShare && !string.IsNullOrWhiteSpace(r.ShareUrl))
+                    shareLines.Add($"• {d.PersonName} ({FormatMinor(d.Remaining.AmountMinor, d.Remaining.Currency)})៖ {r.ShareUrl}");
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "Collect reminder failed for debt {DebtId}", d.Id); }
+        }
+
+        var lines = new List<string>
+        {
+            $"បានដំណើរការបំណុលហួសកំណត់ {overdue.Count} ករណី៖",
+            $"• ផ្ញើរំលឹកដោយផ្ទាល់ទៅ {dmCount} នាក់",
+        };
+        if (shareLines.Count > 0)
+        {
+            lines.Add($"• មិនទាន់ភ្ជាប់ {shareLines.Count} នាក់ — ផ្ញើតំណខាងក្រោមដោយខ្លួនឯង៖");
+            lines.AddRange(shareLines);
+        }
+        await _sender.Client.SendMessage(chatId, string.Join("\n", lines), cancellationToken: ct);
     }
 
     private async Task<Message?> SendExportAsync(long chatId, long telegramUserId, CancellationToken ct)
