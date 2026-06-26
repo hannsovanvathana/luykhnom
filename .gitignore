@@ -14,6 +14,8 @@ project.lock.json
 
 # ---------- ASP.NET secrets / local config ----------
 appsettings.*.local.json
+# Holds real secrets (Telegram/JWT/Bakong/OpenAI). Use the .example template instead.
+backend/appsettings.Development.json
 *.pfx
 secrets.json
 
