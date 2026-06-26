@@ -5,7 +5,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
 import { CategoryDto, Currency, TxType } from '../../core/models';
-import { toMinor } from '../../core/money';
+import { toMinor, formatMinor } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
 @Component({
@@ -33,13 +33,36 @@ import { categoryIconSvg } from '../../core/category-icon';
       <div class="amount-card__cur-row">
         <button class="cur-pill" (click)="toggleCurrency()">{{ currency() }}</button>
       </div>
-      <input class="amount__in money" type="number" inputmode="decimal" [(ngModel)]="amount" placeholder="0" />
+      <div class="amount__disp money" [class.amount__disp--empty]="amountStr() === '0'">
+        {{ amountStr() }}
+      </div>
+      @if (preview()) {
+        <div class="amount__preview">= {{ preview() }}</div>
+      }
+    </div>
+
+    <div class="numpad numpad--ops">
+      @for (op of ['000','+','−','×']; track op) {
+        <button class="numpad__btn numpad__btn--op" (click)="numpadTap(op)">{{ op }}</button>
+      }
+    </div>
+
+    <div class="numpad">
+      @for (btn of ['1','2','3','4','5','6','7','8','9','.','0','back']; track btn) {
+        <button class="numpad__btn" (click)="numpadTap(btn)">
+          @if (btn === 'back') {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M21 4H8l-7 8 7 8h13a2 2 0 002-2V6a2 2 0 00-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
+          } @else {
+            {{ btn }}
+          }
+        </button>
+      }
     </div>
 
     <h2 class="lbl">ប្រភេទ</h2>
     <div class="cats">
       @for (c of categories(); track c.id) {
-        <button class="cat" [class.cat--on]="categoryId() === c.id" (click)="categoryId.set(c.id)">
+        <button class="cat" [class.cat--on]="categoryId() === c.id" (click)="selectCategory(c.id)">
           <span class="cat__ic" [innerHTML]="getIcon(c)"></span>
           <span class="cat__n">{{ c.nameKh }}</span>
         </button>
@@ -96,10 +119,24 @@ import { categoryIconSvg } from '../../core/category-icon';
       padding:4px 12px; border-radius:999px; font-size:13px; font-weight:600;
       cursor:pointer; font-family:var(--font-app);
     }
-    .amount__in {
-      font-size:44px; font-weight:600; border:none; outline:none; background:transparent;
-      width:100%; text-align:center; color:var(--text); line-height:1.1;
+    .amount__disp {
+      font-size:44px; font-weight:600; text-align:center; color:var(--text); line-height:1.1;
+      min-height:50px; display:flex; align-items:center; justify-content:center; width:100%;
     }
+    .amount__disp--empty { color:var(--text-muted); }
+    .amount__preview { font-size:15px; font-weight:500; color:var(--text-muted); font-variant-numeric:tabular-nums; margin-top:2px; }
+
+    /* Numpad */
+    .numpad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:var(--space-5); }
+    .numpad--ops { grid-template-columns:repeat(4,1fr); margin-bottom:8px; }
+    .numpad__btn--op { color:var(--accent); font-size:19px; font-weight:600; padding:11px; }
+    .numpad__btn {
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:12px;
+      padding:14px; font-size:22px; font-weight:500; font-family:var(--font-app);
+      color:var(--text); cursor:pointer; display:flex; align-items:center; justify-content:center;
+      transition:background 0.1s, transform 0.1s;
+    }
+    .numpad__btn:active { background:var(--bg); transform:scale(0.95); }
 
     /* Labels */
     .lbl { font-size:12.5px; color:var(--text-muted); font-weight:500; margin:var(--space-4) 0 var(--space-2); letter-spacing:0.02em; }
@@ -149,7 +186,21 @@ export class AddTransactionComponent implements OnInit {
 
   protected type = signal<TxType>('Expense');
   protected currency = signal<Currency>('KHR');
-  protected amount = 0;
+  protected amountStr = signal<string>('0');
+  /** Evaluated numeric amount (supports math expressions like "20+15"). */
+  protected get amount(): number {
+    const v = this.parseAmount(this.amountStr());
+    return isFinite(v) && v > 0 ? v : 0;
+  }
+  /** Grouped live preview, e.g. "= 35,000៛". Empty for a plain incomplete entry. */
+  protected preview = computed<string>(() => {
+    const raw = this.amountStr();
+    const v = this.parseAmount(raw);
+    if (!isFinite(v) || v <= 0) return '';
+    // Skip the preview for a plain single number with no separators worth showing.
+    if (raw === String(v) && v < 1000) return '';
+    return formatMinor(toMinor(v, this.currency()), this.currency());
+  });
   protected note = '';
   protected date = new Date().toISOString().slice(0, 10);
   protected categoryId = signal<number | null>(null);
@@ -160,10 +211,7 @@ export class AddTransactionComponent implements OnInit {
 
   protected categories = computed(() => this.allCats().filter((c) => c.type === this.type()));
 
-  // Plain method (not `computed`) so Angular CD re-evaluates whenever the
-  // ngModel-bound `amount` property changes. A `computed` reading a non-signal
-  // never re-runs — that's why the Save button was permanently disabled.
-  protected canSave(): boolean { return Number(this.amount) > 0; }
+  protected canSave(): boolean { return this.amount > 0 && this.categoryId() !== null; }
 
   ngOnInit(): void {
     this.api.listCategories().subscribe((cs) => this.allCats.set(cs));
@@ -175,7 +223,8 @@ export class AddTransactionComponent implements OnInit {
       this.api.getTransaction(id).subscribe((t) => {
         this.type.set(t.type);
         this.currency.set(t.amount.currency);
-        this.amount = t.amount.currency === 'USD' ? t.amount.amountMinor / 100 : t.amount.amountMinor;
+        const amountNum = t.amount.currency === 'USD' ? t.amount.amountMinor / 100 : t.amount.amountMinor;
+        this.amountStr.set(amountNum.toString());
         this.note = t.note || '';
         this.date = (t.occurredAt || new Date().toISOString()).slice(0, 10);
         this.categoryId.set(t.categoryId ?? null);
@@ -190,11 +239,73 @@ export class AddTransactionComponent implements OnInit {
   }
 
   setType(t: TxType): void {
+    this.tg.haptic();
     this.type.set(t);
     this.categoryId.set(null);
   }
   toggleCurrency(): void {
+    this.tg.haptic();
     this.currency.set(this.currency() === 'KHR' ? 'USD' : 'KHR');
+  }
+  selectCategory(id: number): void {
+    this.tg.haptic();
+    this.categoryId.set(id);
+  }
+  private static readonly OPS = '+-*/×−÷';
+  numpadTap(val: string): void {
+    this.tg.haptic();
+    let curr = this.amountStr();
+    const last = curr.slice(-1);
+    const lastIsOp = AddTransactionComponent.OPS.includes(last);
+
+    if (val === 'back') {
+      curr = curr.length > 1 ? curr.slice(0, -1) : '0';
+    } else if (val === '.') {
+      const seg = curr.split(/[+\-*/×−÷]/).pop() ?? '';
+      if (!seg.includes('.')) curr += seg === '' ? '0.' : '.';
+    } else if (val === '000') {
+      if (curr !== '0' && !lastIsOp) curr += '000';
+    } else if (AddTransactionComponent.OPS.includes(val)) {
+      if (curr === '0') return;                       // no leading operator
+      curr = lastIsOp ? curr.slice(0, -1) + val : curr + val;  // replace a trailing operator
+    } else {                                          // a digit
+      curr = curr === '0' ? val : curr + val;
+    }
+    this.amountStr.set(curr);
+  }
+
+  /** Parse a typed amount expression ("20+15", "5k", "1.2m") into a number. CSP-safe (no eval). */
+  private parseAmount(expr: string): number {
+    let s = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').trim();
+    s = s.replace(/(\d+(?:\.\d+)?)\s*[kK]/g, (_m, n) => String(Number(n) * 1000));
+    s = s.replace(/(\d+(?:\.\d+)?)\s*[mM]/g, (_m, n) => String(Number(n) * 1000000));
+    s = s.replace(/[+\-*/.]+$/, '');                  // drop a dangling operator/dot
+    if (s === '' || !/^[\d.+\-*/\s]+$/.test(s)) return NaN;
+    return this.evalArith(s);
+  }
+
+  /** Tiny shunting-yard evaluator for + − × ÷ over non-negative numbers. */
+  private evalArith(s: string): number {
+    const tokens = s.match(/\d+(?:\.\d+)?|[+\-*/]/g);
+    if (!tokens) return NaN;
+    const out: number[] = [];
+    const ops: string[] = [];
+    const prec: Record<string, number> = { '+': 1, '-': 1, '*': 2, '/': 2 };
+    const apply = (): void => {
+      const op = ops.pop()!; const b = out.pop()!; const a = out.pop()!;
+      out.push(op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : a / b);
+    };
+    let expectNum = true;
+    for (const t of tokens) {
+      if (/^\d/.test(t)) { out.push(Number(t)); expectNum = false; }
+      else {
+        if (expectNum) return NaN;
+        while (ops.length && prec[ops[ops.length - 1]] >= prec[t]) apply();
+        ops.push(t); expectNum = true;
+      }
+    }
+    while (ops.length) apply();
+    return out.length === 1 ? out[0] : NaN;
   }
   back(): void {
     this.router.navigateByUrl('/home');
@@ -227,10 +338,10 @@ export class AddTransactionComponent implements OnInit {
     });
   }
 
-  remove(): void {
+  async remove(): Promise<void> {
     const id = this.editId();
     if (!id || this.busy()) return;
-    if (!confirm('លុបប្រតិបត្តិការនេះ?')) return;
+    if (!(await this.tg.confirm('លុបប្រតិបត្តិការនេះ?'))) return;
     this.busy.set(true);
     this.api.deleteTransaction(id).subscribe({
       next: () => { this.tg.haptic(); this.router.navigateByUrl('/home'); },

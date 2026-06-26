@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { CurrencySummary, Currency, MonthlySummary, TransactionDto } from '../../core/models';
+import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto } from '../../core/models';
 import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
@@ -15,8 +15,11 @@ import { categoryIconSvg } from '../../core/category-icon';
         <div class="head__hello">សួស្ដី</div>
         <div class="head__name">{{ auth.user()?.displayName || 'អ្នកប្រើ' }}</div>
       </div>
-      <button class="icon-btn head__bell" type="button" (click)="openNotifications()" aria-label="ការជូនដំណឹង">
+      <button class="icon-btn head__bell" type="button" (click)="toggleNotifications()" aria-label="ការជូនដំណឹង">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+        @if (unreadCount() > 0) {
+          <span class="bell-badge"></span>
+        }
       </button>
     </header>
 
@@ -53,6 +56,24 @@ import { categoryIconSvg } from '../../core/category-icon';
           </div>
         </div>
       </div>
+      
+      @if (safeToSpend() > 0) {
+        <div class="safe-banner">
+          <div class="safe-banner__icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M9.94 14.06A2 2 0 008.5 12.63l-6.14-1.58a.5.5 0 010-.96L8.5 8.5a2 2 0 001.44-1.44l1.58-6.13a.5.5 0 01.96 0L14.06 7.06A2 2 0 0015.5 8.5l6.13 1.58a.5.5 0 010 .96L15.5 12.63a2 2 0 00-1.44 1.43l-1.58 6.14a.5.5 0 01-.96 0z"/></svg>
+          </div>
+          <div class="safe-banner__text">
+            អ្នកអាចចាយបាន <strong class="money money--income">{{ fmt(safeToSpend()) }}</strong> ក្នុងមួយថ្ងៃ
+          </div>
+        </div>
+      }
+
+      @if (projectedExpense() > 0) {
+        <div class="forecast">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>
+          <span>តាមនិន្នាការ ខែនេះអ្នកនឹងចាយ ~<strong class="money money--expense">{{ fmt(projectedExpense()) }}</strong></span>
+        </div>
+      }
     </section>
 
     <section class="quick">
@@ -68,11 +89,17 @@ import { categoryIconSvg } from '../../core/category-icon';
         </span>
         <span class="qa__label">ទារលុយ</span>
       </button>
-      <button class="qa" type="button" (click)="go('/debts/new')">
+      <button class="qa" type="button" (click)="go('/scan')">
         <span class="qa__icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01M21 21v.01M17 21h4v-4"/></svg>
         </span>
-        <span class="qa__label">ស្កេន</span>
+        <span class="qa__label">ស្កេន AI</span>
+      </button>
+      <button class="qa" type="button" (click)="go('/goals')">
+        <span class="qa__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+        </span>
+        <span class="qa__label">គោលដៅ</span>
       </button>
     </section>
 
@@ -112,6 +139,45 @@ import { categoryIconSvg } from '../../core/category-icon';
         </div>
       }
     </section>
+
+    @if (showNotifications()) {
+      <div class="notif-panel">
+        <div class="notif-panel__backdrop" (click)="toggleNotifications()"></div>
+        <div class="notif-panel__content">
+          <header class="notif-header">
+            <h3 class="notif-header__title">ការជូនដំណឹង</h3>
+            <button class="icon-btn notif-header__close" (click)="toggleNotifications()" aria-label="close">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </header>
+          
+          <div class="notif-list">
+            @if (notifications().length === 0) {
+              <div class="notif-empty">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="36" height="36"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+                <p>គ្មានការជូនដំណឹងថ្មីៗទេ</p>
+              </div>
+            } @else {
+              @for (n of notifications(); track n.id) {
+                <div class="notif-item" [class.notif-item--unread]="!n.isRead" (click)="clickNotification(n)">
+                  <div class="notif-item__dot"></div>
+                  <div class="notif-item__main">
+                    <div class="notif-item__title">{{ n.title }}</div>
+                    <div class="notif-item__message">{{ n.message }}</div>
+                    <div class="notif-item__time">{{ formatTimeago(n.createdAt) }}</div>
+                  </div>
+                  @if (!n.isRead) {
+                    <button class="notif-item__read" (click)="markRead($event, n)" aria-label="mark read">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+                  }
+                </div>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); }
@@ -124,9 +190,13 @@ import { categoryIconSvg } from '../../core/category-icon';
 
     /* Hero balance card */
     .hero {
-      background:var(--surface); border:0.5px solid var(--hairline);
-      border-radius:var(--radius-lg); padding:var(--space-5);
-      margin-bottom:var(--space-4);
+      background: rgba(var(--surface-rgb, 255, 255, 255), 0.7);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 0.5px solid rgba(255,255,255,0.1);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.04);
+      border-radius: var(--radius-lg); padding: var(--space-5);
+      margin-bottom: var(--space-4);
     }
     .hero__top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); margin-bottom:6px; }
     .hero__label { color:var(--text-muted); font-size:12px; font-weight:400; letter-spacing:0.02em; }
@@ -135,14 +205,18 @@ import { categoryIconSvg } from '../../core/category-icon';
     /* Balance: 34px / 600, tabular (per CLAUDE.md). */
     .hero__balance { font-size:34px; font-weight:600; margin-bottom:var(--space-4); line-height:1.15; }
     .hero__row {
-      display:flex; align-items:stretch;
+      display:flex; flex-wrap:wrap; align-items:stretch;
       background:var(--bg); border-radius:var(--radius-md); overflow:hidden;
     }
     .pill {
-      flex:1; display:flex; align-items:center; gap:var(--space-2);
+      flex:1 1 120px; display:flex; align-items:center; gap:var(--space-2);
       padding:var(--space-3) var(--space-3);
     }
     .pill__divider { width:0.5px; background:var(--hairline); }
+    @media (max-width:340px) {
+      .pill__divider { display:none; }
+      .pill { flex:1 1 100%; }
+    }
     .pill__icon {
       width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center;
       flex-shrink:0;
@@ -152,18 +226,50 @@ import { categoryIconSvg } from '../../core/category-icon';
     .pill__label { font-size:11px; color:var(--text-muted); font-weight:400; }
     .pill__amount { font-size:14px; font-weight:600; }
 
+    /* Safe to Spend Banner */
+    .safe-banner {
+      margin-top:var(--space-4);
+      background: linear-gradient(135deg, rgba(30,158,106,0.1), rgba(30,158,106,0.02));
+      border: 1px solid rgba(30,158,106,0.2);
+      border-radius: var(--radius-md);
+      padding: var(--space-3);
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+    .safe-banner__icon {
+      display: flex; align-items: center; justify-content: center;
+      color: var(--success); flex-shrink: 0;
+    }
+    .safe-banner__text {
+      font-size: 13px;
+      color: var(--text);
+    }
+    .safe-banner .money--income {
+      font-size: 14.5px;
+    }
+
+    /* Run-rate forecast line */
+    .forecast {
+      margin-top: var(--space-3);
+      display: flex; align-items: center; gap: var(--space-2);
+      font-size: 12.5px; color: var(--text-muted); line-height: 1.6;
+    }
+    .forecast svg { color: var(--danger); flex-shrink: 0; }
+    .forecast .money--expense { font-size: 13px; }
+
     /* Quick-action tiles */
-    .quick { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-3); margin-bottom:var(--space-5); }
+    .quick { display:grid; grid-template-columns:repeat(4, 1fr); gap:var(--space-2); margin-bottom:var(--space-5); }
     .qa {
       display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-2);
       background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);
-      padding:var(--space-4) var(--space-2); min-height:84px; cursor:pointer;
+      padding:var(--space-3) var(--space-2); min-height:76px; cursor:pointer;
       font-family:var(--font-app); color:var(--text);
       transition:background .15s ease, transform .12s ease;
     }
     .qa:active { transform:scale(0.97); background:var(--bg); }
     .qa__icon {
-      width:42px; height:42px; border-radius:var(--radius-md);
+      width:38px; height:38px; border-radius:var(--radius-md);
       display:flex; align-items:center; justify-content:center;
       background:var(--accent-soft); color:var(--accent);
     }
@@ -208,6 +314,42 @@ import { categoryIconSvg } from '../../core/category-icon';
       background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md);
     }
     .empty__cta { width:auto; padding:11px 18px; min-height:42px; margin-top:var(--space-1); font-size:14px; }
+
+    /* Notifications Panel */
+    .notif-panel { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; justify-content:flex-end; }
+    .notif-panel__backdrop { position:absolute; inset:0; background:rgba(0,0,0,0.4); backdrop-filter:blur(3px); }
+    .notif-panel__content {
+      position:relative; background: rgba(var(--surface-rgb, 255, 255, 255), 0.85); 
+      backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+      border-radius:24px 24px 0 0; border-top: 1px solid rgba(255,255,255,0.1);
+      max-height:80vh; min-height:40vh; display:flex; flex-direction:column;
+      box-shadow: 0 -8px 30px rgba(0,0,0,0.15);
+      animation: slideUp 0.28s var(--ease-out);
+      padding-bottom: var(--safe-bottom);
+    }
+    @keyframes slideUp { from { transform:translateY(100%); } to { transform:translateY(0); } }
+    
+    .notif-header { display:flex; align-items:center; justify-content:space-between; padding:var(--space-4) var(--space-5); border-bottom:0.5px solid var(--hairline); }
+    .notif-header__title { font-size:16px; font-weight:600; color:var(--text); }
+    .notif-header__close { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+    
+    .notif-list { flex:1; overflow-y:auto; padding:var(--space-2) 0; }
+    .notif-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-2); padding:var(--space-6) 0; color:var(--text-muted); font-size:13px; }
+    
+    .notif-item { display:flex; align-items:flex-start; gap:var(--space-3); padding:14px var(--space-5); border-bottom:0.5px solid var(--hairline); cursor:pointer; position:relative; }
+    .notif-item:active { background:var(--bg); }
+    .notif-item--unread { background:var(--accent-soft); }
+    .notif-item__dot { width:6px; height:6px; border-radius:50%; background:transparent; margin-top: 8px; flex-shrink:0; }
+    .notif-item--unread .notif-item__dot { background:var(--accent); }
+    .notif-item__main { flex:1; min-width:0; text-align:left; }
+    .notif-item__title { font-size:14px; font-weight:600; line-height:1.3; color:var(--text); }
+    .notif-item__message { font-size:12.5px; color:var(--text-muted); margin-top:2px; line-height:1.45; }
+    .notif-item__time { font-size:11px; color:var(--text-muted); margin-top:4px; }
+    .notif-item__read { background:none; border:none; color:var(--text-muted); cursor:pointer; padding:6px; margin-top:2px; border-radius:4px; display:flex; align-items:center; justify-content:center; }
+    .notif-item__read:active { background:var(--hairline); }
+    
+    .head__bell { position:relative; }
+    .bell-badge { position:absolute; top:4px; right:4px; width:8px; height:8px; border-radius:50%; background:var(--accent); border:1.5px solid var(--surface); }
   `],
 })
 export class HomeComponent implements OnInit {
@@ -224,6 +366,10 @@ export class HomeComponent implements OnInit {
   protected txs = signal<TransactionDto[]>([]);
   private sum = signal<MonthlySummary | null>(null);
 
+  protected showNotifications = signal(false);
+  protected notifications = signal<NotificationDto[]>([]);
+  protected unreadCount = computed(() => this.notifications().filter(n => !n.isRead).length);
+
   protected formatMoney = formatMoney;
   protected fmt = (minor: number) => formatMinor(minor, this.currency());
 
@@ -231,6 +377,33 @@ export class HomeComponent implements OnInit {
     const cur = this.currency();
     return this.sum()?.currencies.find((c) => c.currency === cur)
       ?? { currency: cur, incomeMinor: 0, expenseMinor: 0, balanceMinor: 0 };
+  });
+
+  protected safeToSpend = computed<number>(() => {
+    const balance = this.active().balanceMinor;
+    if (balance <= 0) return 0;
+
+    const now = new Date();
+    const isCurrentMonth = this.month === now.toISOString().slice(0, 7);
+    let remainingDays = 1;
+    
+    if (isCurrentMonth) {
+      const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      remainingDays = lastDayOfMonth - now.getDate() + 1;
+    }
+
+    return Math.floor(balance / remainingDays);
+  });
+
+  /** Run-rate projection: spend-so-far ÷ days-elapsed × days-in-month. Current month only. No AI — just a ratio. */
+  protected projectedExpense = computed<number>(() => {
+    const now = new Date();
+    if (this.month !== now.toISOString().slice(0, 7)) return 0;
+    const expense = this.active().expenseMinor;
+    const dayOfMonth = now.getDate();
+    if (expense <= 0 || dayOfMonth < 3) return 0; // too early in the month to be meaningful
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return Math.round((expense / dayOfMonth) * daysInMonth);
   });
 
   // bypassSecurityTrustHtml so Angular doesn't strip our inline <svg> markup.
@@ -243,9 +416,59 @@ export class HomeComponent implements OnInit {
     this.router.navigateByUrl(path);
   }
 
-  openNotifications(): void {
-    // No dedicated notifications screen yet — reminders live in settings.
-    this.router.navigateByUrl('/settings');
+  toggleNotifications(): void {
+    const show = !this.showNotifications();
+    this.showNotifications.set(show);
+    if (show) {
+      this.loadNotifications();
+    }
+  }
+
+  protected loadNotifications(): void {
+    this.api.listNotifications().subscribe((list) => this.notifications.set(list));
+  }
+
+  clickNotification(n: NotificationDto): void {
+    if (!n.isRead) {
+      this.api.markNotificationRead(n.id).subscribe(() => {
+        this.notifications.update((list) =>
+          list.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
+        );
+      });
+    }
+    this.showNotifications.set(false);
+    if (n.actionUrl) {
+      this.router.navigateByUrl(n.actionUrl);
+    }
+  }
+
+  markRead(event: Event, n: NotificationDto): void {
+    event.stopPropagation();
+    this.api.markNotificationRead(n.id).subscribe(() => {
+      this.notifications.update((list) =>
+        list.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
+      );
+    });
+  }
+
+  protected formatTimeago(dateStr?: string | null): string {
+    if (!dateStr) return '';
+    try {
+      const date = new Date(dateStr);
+      const now = new Date();
+      const diffMs = now.getTime() - date.getTime();
+      const diffSec = Math.floor(diffMs / 1000);
+      const diffMin = Math.floor(diffSec / 60);
+      const diffHr = Math.floor(diffMin / 60);
+      const diffDay = Math.floor(diffHr / 24);
+
+      if (diffSec < 60) return 'មុននេះបន្តិច';
+      if (diffMin < 60) return `មុននេះ ${diffMin} នាទី`;
+      if (diffHr < 24) return `មុននេះ ${diffHr} ម៉ោង`;
+      return `មុននេះ ${diffDay} ថ្ងៃ`;
+    } catch {
+      return '';
+    }
   }
 
   edit(t: TransactionDto): void {
@@ -262,5 +485,6 @@ export class HomeComponent implements OnInit {
       this.txs.set(t);
       this.loading.set(false);
     });
+    this.loadNotifications();
   }
 }
