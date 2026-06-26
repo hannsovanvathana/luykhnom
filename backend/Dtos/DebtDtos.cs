@@ -31,7 +31,9 @@ public record DebtDto(
     DateTime? DueDate,
     DebtStatus Status,
     string? Note,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    DateTime? LastRemindedAt,
+    bool DebtorLinked);
 
 public record DebtDetailDto(
     DebtDto Debt,

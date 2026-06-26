@@ -43,6 +43,13 @@ import { formatMoney } from '../../core/money';
               <div class="row__sub">
                 @if (d.dueDate) { <span>ផុត {{ d.dueDate | date:'d MMM' }}</span><span class="dot">·</span> }
                 <span class="status status--{{ d.status.toLowerCase() }}">{{ statusKh(d.status) }}</span>
+                @if (dir() === 'Receivable' && d.debtorLinked) {
+                  <span class="dot">·</span>
+                  <span class="auto-badge">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+                    ស្វ័យរំលឹក
+                  </span>
+                }
               </div>
             </div>
             <div class="row__right">
@@ -120,6 +127,8 @@ import { formatMoney } from '../../core/money';
     .status--paid { color:var(--success); }
     .status--partial { color:var(--accent); }
     .status--pending { color:var(--text-muted); }
+    .auto-badge { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:500; color:var(--accent); }
+    .auto-badge svg { color:var(--accent); }
 
     .row__right { display:flex; align-items:center; gap:4px; }
     .row__amt { font-size:15px; font-weight:600; }

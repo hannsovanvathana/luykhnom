@@ -11,6 +11,7 @@ public interface IDebtService
     Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status);
     Task<DebtDetailDto?> GetAsync(long userId, long id);
     Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto);
+    Task<DebtDetailDto?> DeletePaymentAsync(long userId, long debtId, long paymentId);
     Task<DebtDetailDto?> UpdateAsync(long userId, long id, UpdateDebtDto dto);
     Task<bool> DeleteAsync(long userId, long id);
 }
@@ -46,7 +47,7 @@ public class DebtService : IDebtService
         _db.Debts.Add(debt);
         await _db.SaveChangesAsync();
 
-        return MapDebt(debt, person.Name, 0);
+        return MapDebt(debt, person.Name, 0, person.TelegramUserId != null);
     }
 
     public async Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status)
@@ -62,11 +63,12 @@ public class DebtService : IDebtService
             {
                 Debt = d,
                 PersonName = d.Person.Name,
+                PersonLinked = d.Person.TelegramUserId != null,
                 Paid = d.Payments.Sum(p => (long?)p.AmountMinor) ?? 0
             })
             .ToListAsync();
 
-        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid)).ToList();
+        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid, r.PersonLinked)).ToList();
     }
 
     public async Task<DebtDetailDto?> GetAsync(long userId, long id)
@@ -83,7 +85,7 @@ public class DebtService : IDebtService
             .Select(p => new DebtPaymentDto(p.Id, new Money(p.AmountMinor, p.Currency), p.KhqrMd5, p.PaidAt, p.Note))
             .ToList();
 
-        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid), payments);
+        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid, debt.Person.TelegramUserId != null), payments);
     }
 
     public async Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto)
@@ -113,6 +115,32 @@ public class DebtService : IDebtService
 
         // Recompute status from the new running total.
         var paid = debt.Payments.Sum(p => p.AmountMinor) + payment.AmountMinor;
+        debt.Status = paid <= 0
+            ? DebtStatus.Pending
+            : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
+
+        await _db.SaveChangesAsync();
+        return await GetAsync(userId, debtId);
+    }
+
+    public async Task<DebtDetailDto?> DeletePaymentAsync(long userId, long debtId, long paymentId)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
+        if (debt is null) return null;
+
+        var payment = debt.Payments.FirstOrDefault(p => p.Id == paymentId);
+        if (payment is null) return null;
+
+        if (!string.IsNullOrEmpty(payment.KhqrMd5))
+            throw new InvalidOperationException("Cannot delete auto-confirmed KHQR payments");
+
+        _db.DebtPayments.Remove(payment);
+
+        // Recompute status from the remaining payments.
+        var paid = debt.Payments.Where(p => p.Id != paymentId).Sum(p => p.AmountMinor);
         debt.Status = paid <= 0
             ? DebtStatus.Pending
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
@@ -153,13 +181,16 @@ public class DebtService : IDebtService
             .FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId);
         if (debt is null) return false;
 
+        var invoices = await _db.KhqrInvoices.Where(x => x.DebtId == id).ToListAsync();
+        _db.KhqrInvoices.RemoveRange(invoices);
+
         _db.DebtPayments.RemoveRange(debt.Payments);
         _db.Debts.Remove(debt);
         await _db.SaveChangesAsync();
         return true;
     }
 
-    private static DebtDto MapDebt(Debt d, string personName, long paid)
+    private static DebtDto MapDebt(Debt d, string personName, long paid, bool debtorLinked)
     {
         var remaining = Math.Max(0, d.PrincipalMinor - paid);
         return new DebtDto(
@@ -167,6 +198,7 @@ public class DebtService : IDebtService
             new Money(d.PrincipalMinor, d.Currency),
             new Money(paid, d.Currency),
             new Money(remaining, d.Currency),
-            d.DueDate, d.Status, d.Note, d.CreatedAt);
+            d.DueDate, d.Status, d.Note, d.CreatedAt, d.LastRemindedAt,
+            debtorLinked);
     }
 }

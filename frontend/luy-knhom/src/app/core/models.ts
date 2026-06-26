@@ -84,6 +84,16 @@ export interface DebtDto {
   status: DebtStatus;
   note?: string | null;
   createdAt: string;
+  lastRemindedAt?: string | null;
+  debtorLinked?: boolean;
+}
+
+export interface ReminderResult {
+  channel: 'DebtorTelegram' | 'OwnerShare' | 'Skipped';
+  message: string;
+  shareUrl?: string | null;
+  khqrPngBase64?: string | null;
+  lastRemindedAt?: string | null;
 }
 
 export interface DebtPaymentDto {
@@ -107,4 +117,37 @@ export interface KhqrResult {
   amount: Money;
   personName: string;
   expiresAt: string;
+}
+
+export interface NotificationDto {
+  id: number;
+  title: string;
+  message: string;
+  actionUrl?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface GoalDto {
+  id: number;
+  title: string;
+  targetAmountMinor: number;
+  currentAmountMinor: number;
+  currency: Currency;
+  createdAt: string;
+  targetDate?: string | null;
+}
+
+export interface CreateGoalDto {
+  title: string;
+  targetAmountMinor: number;
+  currency: Currency;
+  targetDate?: string | null;
+}
+
+export interface UpdateGoalDto {
+  title: string;
+  targetAmountMinor: number;
+  currentAmountMinor: number;
+  targetDate?: string | null;
 }
