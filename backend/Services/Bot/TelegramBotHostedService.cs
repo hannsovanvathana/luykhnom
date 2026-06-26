@@ -144,7 +144,7 @@ public class TelegramBotHostedService : BackgroundService
                 switch (cmd)
                 {
                     case "/start":
-                        response = await HandleStartAsync(msg.Chat.Id, rest, ct);
+                        response = await HandleStartAsync(msg.Chat.Id, fromId, rest, ct);
                         break;
                     case "/help":
                         response = await SendHelpAsync(msg.Chat.Id, ct);
@@ -204,11 +204,14 @@ public class TelegramBotHostedService : BackgroundService
 
     // ---- Command handlers ------------------------------------------------
 
-    private async Task<Message?> HandleStartAsync(long chatId, string payload, CancellationToken ct)
+    private async Task<Message?> HandleStartAsync(long chatId, long fromId, string payload, CancellationToken ct)
     {
         payload = payload.Trim();
         if (payload.StartsWith("debt_") && long.TryParse(payload[5..], out var debtId))
         {
+            // The debtor just opened the owner's share link — remember their Telegram id
+            // on the Person so future automated reminders DM them directly (auto-collect).
+            await TryLinkDebtorAsync(debtId, fromId, ct);
             return await SendKhqrForDebtAsync(chatId, debtId, ct);
         }
 
@@ -224,6 +227,36 @@ public class TelegramBotHostedService : BackgroundService
             "• /debts — បំណុលគេជំពាក់ខ្ញុំ\n" +
             "• /help — ជំនួយ";
         return await SendTextWithAppButtonAsync(chatId, welcome, ct);
+    }
+
+    /// <summary>
+    /// Links a debtor's Telegram id onto the Person the first time they open the
+    /// owner's "debt_{id}" share link, so the daily reminder job can DM them directly.
+    /// Never overwrites an existing link and never links the owner to their own contact.
+    /// </summary>
+    private async Task TryLinkDebtorAsync(long debtId, long openerTelegramId, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var debt = await db.Debts
+                .Include(d => d.Person)
+                .Include(d => d.User)
+                .FirstOrDefaultAsync(d => d.Id == debtId, ct);
+            if (debt is null) return;
+            if (debt.User.TelegramUserId == openerTelegramId) return;   // opener is the owner
+            if (debt.Person.TelegramUserId is not null) return;         // already linked
+
+            debt.Person.TelegramUserId = openerTelegramId;
+            await db.SaveChangesAsync(ct);
+            _log.LogInformation("Linked debtor person {PersonId} to telegram {Tg} via debt {DebtId} deep link",
+                debt.Person.Id, openerTelegramId, debtId);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Auto-link debtor failed for debt {DebtId}", debtId);
+        }
     }
 
     private Task<Message?> SendHelpAsync(long chatId, CancellationToken ct)
