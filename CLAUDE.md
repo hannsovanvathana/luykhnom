@@ -52,7 +52,7 @@ Crypto/web3, social feed, AI chatbot gimmicks, in-app chat (Telegram is the chat
 - Frontend (in `/frontend/luy-knhom`): `npm start` (ng serve on `:4200`), `npm run build`. Drop the woff2 fonts into `public/assets/fonts/` (see README there). Dev `apiBase` → `http://localhost:5023/api`.
 
 ## Status (built)
-Phases 0.1–6 are implemented & committed: EF data layer + migration, Telegram initData→JWT auth, Transactions, Debts/Persons/Payments, Bakong KHQR generation+share, the full Angular PWA UI, and the Telegram bot + Hangfire daily debt reminders. `.NET 10` / `Angular 22`. Deferred (per hard rule 6): Bakong payment polling (KH-hosted).
+Phases 0.1–8 are implemented & committed: EF data layer + migration, Telegram initData→JWT auth, Transactions, Debts/Persons/Payments, Bakong KHQR generation+share, the full Angular PWA UI, the Telegram bot + Hangfire daily debt reminders, manual debt reminders, and real-time in-app notification center. .NET 10 / Angular 22. Deferred (per hard rule 6): Bakong payment polling (KH-hosted).
 
 ## Workflow
 Build one phase at a time (see `claude-code-build-prompts.md`). After each phase: build, run, test the happy path, then commit with a clear message. Keep this file updated when a decision changes.

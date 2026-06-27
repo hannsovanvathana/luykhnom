@@ -1,0 +1,45 @@
+# start-dev.ps1 — launches the whole លុយខ្ញុំ dev stack and prints the public URL.
+# Run from the project root:   .\start-dev.ps1
+# It opens 3 windows (backend, frontend, tunnel) and prints the URL to paste into BotFather.
+
+$ErrorActionPreference = "Stop"
+$root = $PSScriptRoot
+$cloudflared = "C:\Program Files (x86)\cloudflared\cloudflared.exe"
+
+Write-Host "`n=== Starting លុយខ្ញុំ dev stack ===" -ForegroundColor Cyan
+
+# 1) Backend (ASP.NET Core) on http://localhost:5023
+Write-Host "1/3  Backend  -> http://localhost:5023"
+Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$root\backend'; dotnet run" | Out-Null
+
+# 2) Frontend (Angular dev server) on http://localhost:4200
+Write-Host "2/3  Frontend -> http://localhost:4200"
+Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$root\frontend\luy-knhom'; npm start" | Out-Null
+
+# 3) Cloudflare quick tunnel -> :4200, capture the public URL
+Write-Host "3/3  Tunnel   -> cloudflared (capturing public URL...)"
+$log = Join-Path $env:TEMP "luyknhom-tunnel.log"
+if (Test-Path $log) { Remove-Item $log -Force }
+Start-Process $cloudflared -ArgumentList "tunnel","--url","http://localhost:4200" -RedirectStandardError $log -RedirectStandardOutput "$log.out" -WindowStyle Hidden | Out-Null
+
+# Wait for the URL to appear in the log (quick tunnels print it within ~10s)
+$publicUrl = $null
+for ($i = 0; $i -lt 30; $i++) {
+  Start-Sleep -Seconds 1
+  if (Test-Path $log) {
+    $m = Select-String -Path $log -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($m) { $publicUrl = $m.Matches[0].Value; break }
+  }
+}
+
+Write-Host "`n=========================================================" -ForegroundColor Green
+if ($publicUrl) {
+  Write-Host " PUBLIC URL (paste into BotFather Mini App URL):" -ForegroundColor Green
+  Write-Host "   $publicUrl" -ForegroundColor Yellow
+} else {
+  Write-Host " Tunnel URL not captured yet. Check the tunnel window/log:" -ForegroundColor Red
+  Write-Host "   $log"
+}
+Write-Host "=========================================================" -ForegroundColor Green
+Write-Host "`nBackend may take ~10-20s and frontend ~10s to finish compiling."
+Write-Host "Keep all windows open while testing in Telegram.`n"
