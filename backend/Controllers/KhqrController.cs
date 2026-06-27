@@ -48,4 +48,17 @@ public class KhqrController : ControllerBase
         var status = await _settlement.CheckAndSettleAsync(invoiceId, User.GetUserId());
         return status is null ? NotFound() : Ok(new KhqrStatusDto(invoiceId, status.Value.ToString()));
     }
+
+    /// <summary>
+    /// Owner manually confirms they received the payment. The fallback when Bakong
+    /// auto-confirm isn't available (per hard rule 6 it only works KH-hosted).
+    /// </summary>
+    [HttpPost("api/khqr/{invoiceId:long}/confirm")]
+    public async Task<ActionResult<KhqrStatusDto>> Confirm(long invoiceId)
+    {
+        var status = await _settlement.ConfirmManuallyAsync(invoiceId, User.GetUserId());
+        return status is null
+            ? NotFound(new { error = "Invoice not found." })
+            : Ok(new KhqrStatusDto(invoiceId, status.Value.ToString()));
+    }
 }

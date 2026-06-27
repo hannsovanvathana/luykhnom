@@ -123,6 +123,11 @@ export class ApiService {
     return this.http.get<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }>(
       `${this.base}/khqr/${invoiceId}/status`);
   }
+  /** Owner manually confirms a KHQR payment was received (fallback to Bakong auto-confirm). */
+  confirmKhqr(invoiceId: number): Observable<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }> {
+    return this.http.post<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }>(
+      `${this.base}/khqr/${invoiceId}/confirm`, {});
+  }
 
   // ---- Notifications ----
   listNotifications(): Observable<NotificationDto[]> {

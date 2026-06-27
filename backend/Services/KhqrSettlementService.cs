@@ -17,6 +17,13 @@ public interface IKhqrSettlementService
     /// <summary>Check one invoice (owner-scoped when userId given). Returns its status, or null if not found.</summary>
     Task<KhqrStatus?> CheckAndSettleAsync(long invoiceId, long? userId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Owner manually marks a pending invoice as paid (records the debt payment + flips
+    /// to Paid). The fallback when Bakong auto-confirm isn't available (non-KH hosting).
+    /// Idempotent on the invoice md5. Returns the resulting status, or null if not found.
+    /// </summary>
+    Task<KhqrStatus?> ConfirmManuallyAsync(long invoiceId, long userId, CancellationToken ct = default);
+
     /// <summary>Poll every open invoice (used by the Hangfire job).</summary>
     Task PollAllOpenAsync(CancellationToken ct = default);
 }
@@ -47,6 +54,37 @@ public class KhqrSettlementService : IKhqrSettlementService
 
         await TrySettleAsync(inv, ct);
         await _db.SaveChangesAsync(ct);
+        return inv.Status;
+    }
+
+    public async Task<KhqrStatus?> ConfirmManuallyAsync(long invoiceId, long userId, CancellationToken ct = default)
+    {
+        var inv = await _db.KhqrInvoices
+            .FirstOrDefaultAsync(i => i.Id == invoiceId && i.UserId == userId, ct);
+        if (inv is null) return null;
+        if (inv.Status != KhqrStatus.Pending) return inv.Status;   // already Paid/Expired — no-op
+
+        if (inv.DebtId is { } debtId)
+        {
+            // Same idempotency guard as auto-confirm: never double-record the same QR.
+            var already = await _db.DebtPayments.AnyAsync(p => p.KhqrMd5 == inv.Md5, ct);
+            DebtDetailDto? detail = null;
+            if (!already)
+                detail = await _debts.RecordPaymentAsync(inv.UserId, debtId,
+                    new RecordPaymentDto(inv.AmountMinor, inv.Currency, " បញ្ជាក់ដោយដៃ (manual confirm)", inv.Md5));
+
+            inv.Status = KhqrStatus.Paid;
+            await _db.SaveChangesAsync(ct);
+            await NotifyOwnerAsync(inv, detail, ct);
+        }
+        else
+        {
+            inv.Status = KhqrStatus.Paid;
+            await _db.SaveChangesAsync(ct);
+        }
+
+        _log.LogInformation("KHQR invoice {Id} manually confirmed by owner {UserId} ({Amount} {Cur}).",
+            inv.Id, userId, inv.AmountMinor, inv.Currency);
         return inv.Status;
     }
 

@@ -161,7 +161,13 @@ import { formatMoney, toMinor } from '../../core/money';
             </div>
             <div class="qr__who">ទារពី {{ q.personName }}</div>
             <div class="qr__waiting"><span class="qr__dot"></span> កំពុងរង់ចាំការទូទាត់…</div>
-            <button class="act act--accent" (click)="share(q)">ចែករំលែក</button>
+            <div class="qr__actions">
+              <button class="act act--accent" (click)="share(q)">ចែករំលែក</button>
+              <button class="act act--ok" (click)="confirmKhqr(q)" [disabled]="confirmBusy()">
+                {{ confirmBusy() ? 'កំពុង…' : '✓ បានទទួលប្រាក់ហើយ' }}
+              </button>
+            </div>
+            <p class="qr__hint">បើទទួលប្រាក់ដោយផ្ទាល់រួចហើយ ចុច «បានទទួលប្រាក់ហើយ» ដើម្បីកត់ត្រា។</p>
           }
         </section>
       }
@@ -248,6 +254,10 @@ import { formatMoney, toMinor } from '../../core/money';
     .act { flex:1; padding:13px; border-radius:var(--radius-md); border:0.5px solid var(--hairline);
       background:var(--surface); color:var(--text); font-weight:500; cursor:pointer; font-family:var(--font-app); }
     .act--accent { background:var(--accent); color:var(--accent-text); border-color:transparent; }
+    .act--ok { background:var(--success); color:#fff; border-color:transparent; }
+    .act:disabled { opacity:.55; cursor:default; }
+    .qr__actions { display:flex; gap:var(--space-2); }
+    .qr__hint { color:var(--text-muted); font-size:12px; line-height:1.7; margin-top:var(--space-2); }
     .pay { display:flex; flex-direction:column; gap:var(--space-2); margin-bottom:var(--space-3); }
     .field { flex:1; background:var(--surface); border:0.5px solid var(--hairline);
       border-radius:var(--radius-md); padding:12px; font-size:16px; font-family:var(--font-app); color:var(--text); }
@@ -419,6 +429,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   protected khqr = signal<KhqrResult | null>(null);
   protected khqrBusy = signal(false);
   protected khqrPaid = signal(false);
+  protected confirmBusy = signal(false);
   protected remindBusy = signal(false);
   private poll?: Subscription;
   protected busy = signal(false);
@@ -650,6 +661,31 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
           this.poll?.unsubscribe();
         }
       });
+  }
+
+  /**
+   * Owner manually marks the payment received — the fallback to Bakong auto-confirm,
+   * which only works KH-hosted. Records the payment, stops polling, shows the success modal.
+   */
+  async confirmKhqr(q: KhqrResult): Promise<void> {
+    if (this.confirmBusy()) return;
+    if (!(await this.tg.confirm(`បញ្ជាក់ថាបានទទួលប្រាក់ ${formatMoney(q.amount)} ហើយ?`))) return;
+    this.confirmBusy.set(true);
+    this.err.set(null);
+    this.api.confirmKhqr(q.invoiceId).subscribe({
+      next: () => {
+        this.confirmBusy.set(false);
+        this.poll?.unsubscribe();
+        this.khqrPaid.set(true);
+        this.tg.haptic();
+        this.load(); // refresh remaining + payment history
+        setTimeout(() => this.initConfetti(), 100);
+      },
+      error: (e) => {
+        this.confirmBusy.set(false);
+        this.err.set(e?.error?.error || 'បញ្ជាក់ការទូទាត់មិនបាន');
+      },
+    });
   }
 
   /** Vector math canvas confetti particle physics loop */
