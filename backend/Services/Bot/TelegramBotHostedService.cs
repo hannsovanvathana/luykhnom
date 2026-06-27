@@ -292,7 +292,9 @@ public class TelegramBotHostedService : BackgroundService
             "កត់ត្រារហ័សដោយផ្ញើសារ៖\n" +
             "• \"កាហ្វេ 5000\" — ចំណាយ\n" +
             "• \"+50000 ប្រាក់ខែ\" — ចំណូល (ដាក់ + ពីមុខ)\n" +
-            "• \"$3.50 អាហារ\" — ប្រាក់ដុល្លារ (ដាក់ $)\n\n" +
+            "• \"$3.50 អាហារ\" — ប្រាក់ដុល្លារ (ដាក់ $)\n" +
+            "• និយាយធម្មតាក៏បាន (AI យល់) ឧ. \"ម្សិលមិញទិញសៀវភៅ ៣ម៉ឺន\"\n" +
+            "• ផ្ញើ 🎤 សារសំឡេង ឬ 📷 រូបវិក្កយបត្រ ក៏បាន\n\n" +
             "• /app — បើកកម្មវិធី\n" +
             "• /balance — សមតុល្យខែនេះ\n" +
             "• /today — ប្រតិបត្តិការថ្ងៃនេះ\n" +
@@ -347,6 +349,8 @@ public class TelegramBotHostedService : BackgroundService
             "• \"អាហារ 6500\" — ចំណាយ\n" +
             "• \"+50000 ប្រាក់ខែ\" — ចំណូល (+ ពីមុខ)\n" +
             "• \"$3.50 lunch\" — ដុល្លារ ($)\n" +
+            "• និយាយធម្មតា (ខ្មែរ/English) AI យល់ ឧ. \"spent 20 bucks on lunch\"\n" +
+            "• ផ្ញើ 🎤 សារសំឡេង ឬ 📷 រូបវិក្កយបត្រ ➜ AI កត់ត្រាឲ្យ\n" +
             "បន្ទាប់មកអាចចុច មិនយក ដើម្បីលុបវិញ។";
         return SendTextWithAppButtonAsync(chatId, help, ct);
     }
@@ -606,7 +610,23 @@ public class TelegramBotHostedService : BackgroundService
 
     private async Task HandleQuickAddAsync(long chatId, long telegramUserId, string text, int userMessageId, CancellationToken ct)
     {
+        // Fast path: the rule-based parser handles "កាហ្វេ 5000", "$3.50 lunch" etc.
         var parsed = QuickAddParser.Parse(text);
+
+        // Smart fallback: free-form natural language ("ម្សិលមិញទិញសៀវភៅ ៣ម៉ឺន",
+        // "spent 20 bucks on lunch with Dara") goes to the AI parser (Khmer/English only).
+        if (parsed is null)
+        {
+            using var aiScope = _scopes.CreateScope();
+            var ai = aiScope.ServiceProvider.GetRequiredService<IAiService>();
+            if (ai.IsEnabled)
+            {
+                if (_sender.Client is not null)
+                    await _sender.Client.SendChatAction(chatId, ChatAction.Typing, cancellationToken: ct);
+                parsed = await ai.ParseTextAsync(text, ct);
+            }
+        }
+
         if (parsed is null)
         {
             if (_sender.Client is not null)

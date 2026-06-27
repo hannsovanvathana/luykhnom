@@ -8,7 +8,10 @@ namespace LuyKnhom.Api.Services;
 
 public interface IAiService
 {
+    /// <summary>True when an API key is configured; lets callers skip AI work entirely.</summary>
+    bool IsEnabled { get; }
     Task<QuickAdd?> TranscribeAndParseAsync(byte[] audioData, string fileName, CancellationToken ct);
+    Task<QuickAdd?> ParseTextAsync(string text, CancellationToken ct);
     Task<QuickAdd?> ParseReceiptAsync(string base64Image, CancellationToken ct);
     Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, CancellationToken ct);
     Task<string?> AnalyzeDebtExcuseAsync(string excuse, CancellationToken ct);
@@ -17,153 +20,221 @@ public interface IAiService
 public class OpenAiService : IAiService
 {
     private readonly string _apiKey;
+    private readonly string _model;
+    private readonly ILogger<OpenAiService> _log;
 
-    public OpenAiService(IConfiguration config)
+    public OpenAiService(IConfiguration config, ILogger<OpenAiService> log)
     {
         _apiKey = config["OpenAI:ApiKey"] ?? "";
+        // Model is configurable so we can move to gpt-4o-mini (cheaper) without code changes.
+        _model = string.IsNullOrWhiteSpace(config["OpenAI:Model"]) ? "gpt-4o" : config["OpenAI:Model"]!;
+        _log = log;
     }
+
+    public bool IsEnabled => !string.IsNullOrWhiteSpace(_apiKey);
+
+    // Hard rule shared by every prompt: this app supports ONLY Khmer and English.
+    private const string LanguageRule =
+        "CRITICAL: This finance app supports ONLY Khmer (ភាសាខ្មែរ) and English. " +
+        "If the user's content is in any other language, return exactly {} (empty JSON). " +
+        "Never translate into a third language; keep Khmer as Khmer and English as English.";
+
+    // JSON shape + amount/currency rules reused by the text and voice parsers.
+    private const string QuickAddSchema =
+        "Parse the message into JSON:\n" +
+        "{\n" +
+        "  \"keyword\": \"concise item/merchant in Khmer or English, filler words removed\",\n" +
+        "  \"amountMinor\": number (KHR = the whole number as-is; USD = multiply by 100 to get cents, e.g. $3.50 -> 350),\n" +
+        "  \"currency\": \"KHR\" or \"USD\",\n" +
+        "  \"type\": \"Expense\" or \"Income\",\n" +
+        "  \"sharedWith\": [\"person names if the user splits a bill / lends, else empty\"]\n" +
+        "}\n" +
+        "Examples:\n" +
+        "1. 'ទិញកាហ្វេ ៥០០០ រៀល' -> {\"keyword\":\"កាហ្វេ\",\"amountMinor\":5000,\"currency\":\"KHR\",\"type\":\"Expense\",\"sharedWith\":[]}\n" +
+        "2. 'Got my salary 500 dollars' -> {\"keyword\":\"Salary\",\"amountMinor\":50000,\"currency\":\"USD\",\"type\":\"Income\",\"sharedWith\":[]}\n" +
+        "3. 'ញ៉ាំអីជុំគ្នា ២ម៉ឺន ជាមួយ វឌ្ឍនា' -> {\"keyword\":\"ញ៉ាំអី\",\"amountMinor\":20000,\"currency\":\"KHR\",\"type\":\"Expense\",\"sharedWith\":[\"វឌ្ឍនា\"]}\n" +
+        "Return ONLY the raw JSON. No markdown, no explanation.";
 
     public async Task<QuickAdd?> TranscribeAndParseAsync(byte[] audioData, string fileName, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_apiKey)) return null;
+        if (!IsEnabled) return null;
+        try
+        {
+            var audioClient = new AudioClient("whisper-1", _apiKey);
 
-        var audioClient = new AudioClient("whisper-1", _apiKey);
-        var chatClient = new ChatClient("gpt-4o", _apiKey);
+            using var audioStream = new MemoryStream(audioData);
+            var transcriptionOptions = new AudioTranscriptionOptions { ResponseFormat = AudioTranscriptionFormat.Text };
+            var transcriptionResult = await audioClient.TranscribeAudioAsync(audioStream, fileName, transcriptionOptions, ct);
+            var transcript = transcriptionResult.Value.Text;
+            if (string.IsNullOrWhiteSpace(transcript)) return null;
 
-        // 1. Transcribe with Whisper
-        var audioStream = new MemoryStream(audioData);
-        var transcriptionOptions = new AudioTranscriptionOptions { ResponseFormat = AudioTranscriptionFormat.Text };
-        var transcriptionResult = await audioClient.TranscribeAudioAsync(audioStream, fileName, transcriptionOptions, ct);
-        var transcript = transcriptionResult.Value.Text;
-        if (string.IsNullOrWhiteSpace(transcript)) return null;
+            return await ParseTextAsync(transcript, ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Voice transcription/parse failed");
+            return null;
+        }
+    }
 
-        // 2. Parse Intent with GPT-4o
-        var prompt = "You are an advanced AI transaction parser for a Cambodian finance app. " +
-            "CRITICAL: You must STRICTLY support ONLY Khmer and English. If the user speaks another language, return an empty JSON. " +
-            "Parse the user's message into JSON:\n" +
-            "{\n" +
-            "  \"keyword\": \"string (A concise summary of the item/merchant in Khmer or English. Clean filler words)\",\n" +
-            "  \"amountMinor\": number (KHR goes directly to number ignoring decimals. USD is multiplied by 100 to get cents),\n" +
-            "  \"currency\": \"KHR\" or \"USD\",\n" +
-            "  \"type\": \"Expense\" or \"Income\",\n" +
-            "  \"sharedWith\": [\"array of person names if they mention splitting the bill or owing someone, else empty\"]\n" +
-            "}\n" +
-            "Examples:\n" +
-            "1. 'ទិញកាហ្វេ ៥០០០ រៀល' -> keyword: 'កាហ្វេ', amountMinor: 5000, currency: 'KHR', type: 'Expense'\n" +
-            "2. 'Got my salary 500 dollars' -> keyword: 'Salary', amountMinor: 50000, currency: 'USD', type: 'Income'\n" +
-            "3. 'ញ៉ាំអីជុំគ្នា ២ម៉ឺន ជាមួយ វឌ្ឍនា' -> keyword: 'ញ៉ាំអី', amountMinor: 20000, currency: 'KHR', type: 'Expense', sharedWith: ['វឌ្ឍនា']\n" +
-            "Return ONLY the JSON string. Do not use markdown blocks.";
-            
-        var chatMessages = new List<ChatMessage>
+    public async Task<QuickAdd?> ParseTextAsync(string text, CancellationToken ct)
+    {
+        if (!IsEnabled || string.IsNullOrWhiteSpace(text)) return null;
+
+        var prompt =
+            "You are an advanced AI transaction parser for a Cambodian finance app. " +
+            LanguageRule + "\n" + QuickAddSchema;
+
+        var messages = new List<ChatMessage>
         {
             new SystemChatMessage(prompt),
-            new UserChatMessage(transcript)
+            new UserChatMessage(text)
         };
-        
-        var chatResult = await chatClient.CompleteChatAsync(chatMessages, cancellationToken: ct);
-        var json = chatResult.Value.Content[0].Text.Trim();
-        if (json.StartsWith("```json")) json = json.Substring(7, json.Length - 10).Trim();
 
-        try 
+        try
         {
-            var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (parsed is null || parsed.AmountMinor <= 0) return null;
-            return new QuickAdd(parsed.Keyword, parsed.AmountMinor, parsed.Currency, Enum.Parse<TransactionType>(parsed.Type), parsed.SharedWith.Count > 0 ? parsed.SharedWith : null);
+            var chatClient = new ChatClient(_model, _apiKey);
+            var chatResult = await chatClient.CompleteChatAsync(messages, cancellationToken: ct);
+            return ToQuickAdd(chatResult.Value.Content[0].Text);
         }
-        catch 
+        catch (Exception ex)
         {
+            _log.LogWarning(ex, "AI text parse failed");
             return null;
         }
     }
 
     public async Task<QuickAdd?> ParseReceiptAsync(string base64Image, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_apiKey)) return null;
-        var chatClient = new ChatClient("gpt-4o", _apiKey);
-        
-        var prompt = "You are an advanced AI Cambodian finance receipt parser. " +
-            "CRITICAL: You must STRICTLY support ONLY Khmer and English text. If the receipt is in another language, return an empty JSON. " +
-            "Read the receipt image. Extract the Merchant Name, the Total Amount (in KHR or USD), and Categorize it. " +
+        if (!IsEnabled || string.IsNullOrWhiteSpace(base64Image)) return null;
+
+        var prompt =
+            "You are an advanced AI Cambodian finance receipt parser. " + LanguageRule + "\n" +
+            "Read the receipt image. Extract the Merchant Name, the Total Amount (KHR or USD), and categorize it. " +
             "Return JSON:\n" +
             "{\n" +
-            "  \"keyword\": \"string (Exact Merchant Name or main items, in Khmer or English)\",\n" +
-            "  \"amountMinor\": number (KHR exact number. For USD multiply the total by 100 to get cents. e.g. $10.50 -> 1050),\n" +
+            "  \"keyword\": \"exact merchant name or main items, in Khmer or English\",\n" +
+            "  \"amountMinor\": number (KHR = whole number; USD = total*100, e.g. $10.50 -> 1050),\n" +
             "  \"currency\": \"KHR\" or \"USD\",\n" +
             "  \"type\": \"Expense\"\n" +
             "}\n" +
-            "Return ONLY the JSON string. Do not use markdown blocks.";
+            "Return ONLY the raw JSON. No markdown.";
 
-        var messages = new List<ChatMessage>
+        try
         {
-            new SystemChatMessage(prompt),
-            new UserChatMessage(ChatMessageContentPart.CreateImagePart(BinaryData.FromBytes(Convert.FromBase64String(base64Image)), "image/jpeg"))
-        };
+            var chatClient = new ChatClient(_model, _apiKey);
+            var messages = new List<ChatMessage>
+            {
+                new SystemChatMessage(prompt),
+                new UserChatMessage(ChatMessageContentPart.CreateImagePart(
+                    BinaryData.FromBytes(Convert.FromBase64String(base64Image)), "image/jpeg"))
+            };
 
-        try 
-        {
             var chatResult = await chatClient.CompleteChatAsync(messages, cancellationToken: ct);
-            var json = chatResult.Value.Content[0].Text.Trim();
-            if (json.StartsWith("```json")) json = json.Substring(7, json.Length - 10).Trim();
-
-            var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (parsed is null || parsed.AmountMinor <= 0) return null;
-            return new QuickAdd(parsed.Keyword, parsed.AmountMinor, parsed.Currency, Enum.Parse<TransactionType>(parsed.Type), null);
+            return ToQuickAdd(chatResult.Value.Content[0].Text);
         }
-        catch 
+        catch (Exception ex)
         {
+            _log.LogWarning(ex, "AI receipt parse failed");
             return null;
         }
     }
 
     public async Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_apiKey)) return null;
-        var chatClient = new ChatClient("gpt-4o", _apiKey);
+        if (!IsEnabled) return null;
 
-        var persona = isRoast 
-            ? "You are a brutally honest, savage, and funny financial AI roast master. You roast the user for their bad spending habits in Khmer. Use emojis. Keep it under 4 sentences. Make it punchy and playful."
-            : "You are a highly supportive and wise financial AI coach. You encourage the user to save money and give polite, constructive feedback based on their spending. Write in beautiful, natural Khmer. Use emojis. Keep it under 4 sentences.";
+        var persona = isRoast
+            ? "You are a brutally honest, savage, and funny financial AI roast master. You roast the user for their bad spending habits. Use emojis. Keep it under 4 sentences. Make it punchy and playful."
+            : "You are a highly supportive and wise financial AI coach. You encourage the user to save money and give polite, constructive feedback based on their spending. Use emojis. Keep it under 4 sentences.";
 
-        var prompt = $"{persona}\n\nHere are the user's weekly spending stats in JSON:\n{jsonStats}\n\nAnalyze this and generate your response directly (no markdown blocks, just the text):";
+        var prompt =
+            $"{persona}\n{LanguageRule}\n" +
+            "Write your reply in natural, beautiful Khmer (the app's default language).\n\n" +
+            $"User's weekly spending stats (JSON):\n{jsonStats}\n\nGenerate the response text directly (no markdown):";
 
-        var messages = new List<ChatMessage> { new SystemChatMessage(prompt) };
-
-        try 
+        try
         {
-            var chatResult = await chatClient.CompleteChatAsync(messages, cancellationToken: ct);
+            var chatClient = new ChatClient(_model, _apiKey);
+            var chatResult = await chatClient.CompleteChatAsync(
+                new List<ChatMessage> { new SystemChatMessage(prompt) }, cancellationToken: ct);
             return chatResult.Value.Content[0].Text.Trim();
         }
-        catch 
+        catch (Exception ex)
         {
+            _log.LogWarning(ex, "AI insight generation failed");
             return null;
         }
     }
 
     public async Task<string?> AnalyzeDebtExcuseAsync(string excuse, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_apiKey)) return null;
-        var chatClient = new ChatClient("gpt-4o", _apiKey);
+        if (!IsEnabled || string.IsNullOrWhiteSpace(excuse)) return null;
 
-        var prompt = "You are a witty, smart, and somewhat sarcastic AI Debt Analyzer. " +
-                     "A debtor just gave the following excuse for why they can't pay back the money they owe: " +
-                     $"\"{excuse}\"\n\n" +
-                     "Analyze their excuse. If it sounds fake or lame, roast it playfully. If it sounds genuine, be mildly empathetic but firm that they still need to pay. " +
-                     "Write your response in Khmer. Keep it under 3 sentences.";
+        var prompt =
+            "You are a witty, smart, and somewhat sarcastic AI Debt Analyzer. " + LanguageRule + "\n" +
+            "A debtor gave this excuse for not repaying money they owe: " +
+            $"\"{excuse}\"\n\n" +
+            "Analyze it. If it sounds fake or lame, roast it playfully. If it sounds genuine, be mildly empathetic but firm that they still must pay. " +
+            "Write your reply in Khmer, under 3 sentences.";
 
-        var messages = new List<ChatMessage> { new SystemChatMessage(prompt) };
-        try 
+        try
         {
-            var chatResult = await chatClient.CompleteChatAsync(messages, cancellationToken: ct);
+            var chatClient = new ChatClient(_model, _apiKey);
+            var chatResult = await chatClient.CompleteChatAsync(
+                new List<ChatMessage> { new SystemChatMessage(prompt) }, cancellationToken: ct);
             return chatResult.Value.Content[0].Text.Trim();
         }
-        catch 
+        catch (Exception ex)
         {
+            _log.LogWarning(ex, "AI debt-excuse analysis failed");
             return null;
         }
     }
+
+    /// <summary>Deserialize a model reply into a validated QuickAdd, or null if unusable.</summary>
+    private QuickAdd? ToQuickAdd(string? raw)
+    {
+        var json = ExtractJson(raw);
+        if (json is null) return null;
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(
+                json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (parsed is null || parsed.AmountMinor <= 0) return null;
+
+            var currency = parsed.Currency?.Trim().ToUpperInvariant() == "USD" ? "USD" : "KHR";
+            var type = string.Equals(parsed.Type?.Trim(), "Income", StringComparison.OrdinalIgnoreCase)
+                ? TransactionType.Income : TransactionType.Expense;
+            var shared = parsed.SharedWith?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+
+            return new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor, currency, type,
+                shared is { Count: > 0 } ? shared : null);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Failed to deserialize AI JSON: {Raw}", raw);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Pulls the first JSON object out of a model reply, tolerating ```json fences,
+    /// stray prose, or an empty {} "unsupported language" sentinel (returns null).
+    /// </summary>
+    private static string? ExtractJson(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var start = raw.IndexOf('{');
+        var end = raw.LastIndexOf('}');
+        if (start < 0 || end <= start) return null;
+        var json = raw.Substring(start, end - start + 1).Trim();
+        return json == "{}" ? null : json;
+    }
 }
 
-public class AiQuickAddResult 
+public class AiQuickAddResult
 {
     public string Keyword { get; set; } = "";
     public long AmountMinor { get; set; }

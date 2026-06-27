@@ -149,7 +149,7 @@ export class BudgetsComponent implements OnInit {
     this.loading.set(true);
     
     // Load expense categories
-    this.http.get<Category[]>(`${environment.apiBase}/api/categories`).subscribe(cats => {
+    this.http.get<Category[]>(`${environment.apiBase}/categories`).subscribe(cats => {
       this.categories.set(cats.filter(c => c.type === 'Expense'));
     });
 
@@ -157,7 +157,7 @@ export class BudgetsComponent implements OnInit {
     const now = new Date();
     const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
 
-    this.http.get<Budget[]>(`${environment.apiBase}/api/budgets?month=${monthStr}`).subscribe({
+    this.http.get<Budget[]>(`${environment.apiBase}/budgets?month=${monthStr}`).subscribe({
       next: (data) => {
         this.budgets.set(data);
         this.loading.set(false);
@@ -180,7 +180,7 @@ export class BudgetsComponent implements OnInit {
       month: monthStr
     };
 
-    this.http.post(`${environment.apiBase}/api/budgets`, payload).subscribe({
+    this.http.post(`${environment.apiBase}/budgets`, payload).subscribe({
       next: () => {
         this.newBudgetCateId = '0';
         this.newBudgetAmount = '';
