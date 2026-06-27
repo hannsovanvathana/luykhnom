@@ -25,7 +25,7 @@ import { TelegramService } from '../../core/telegram.service';
   `,
   styles: [`
     .login { display:flex; flex-direction:column; align-items:center; justify-content:center;
-      min-height:100vh; padding:var(--space-5); text-align:center; gap:var(--space-3); }
+      min-height:var(--app-height); padding:var(--space-5); text-align:center; gap:var(--space-3); }
     .login__brand { font-size:34px; font-weight:600; }
     .login__tag { color:var(--text-muted); max-width:28ch; }
     .login__hint { color:var(--text-muted); max-width:30ch; }

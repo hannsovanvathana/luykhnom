@@ -1,9 +1,9 @@
 export const environment = {
   production: false,
-  // Dev calls the backend tunnel DIRECTLY (cross-origin; the backend allows any
-  // origin via CORS). This avoids the dev-server /api proxy, which only reloads
-  // its target on a full `ng serve` restart and otherwise 500s every API call.
-  // Editing this file hot-reloads automatically — no restart needed.
-  // When the backend tunnel URL changes, update it here.
-  apiBase: 'https://behind-accent-pathology-plane.trycloudflare.com/api',
+  // SAME-ORIGIN: the Mini App calls `/api/...` on whatever host served it (the
+  // frontend tunnel). The dev-server proxy (proxy.conf.json) forwards `/api` to
+  // the LOCAL backend at http://localhost:5023, which never changes. This means
+  // there is NO separate, ephemeral backend tunnel URL to keep in sync — when the
+  // frontend tunnel restarts you only update BotFather's Mini App URL, nothing here.
+  apiBase: '/api',
 };

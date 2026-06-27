@@ -98,6 +98,21 @@ export class ApiService {
   remindDebt(debtId: number): Observable<ReminderResult> {
     return this.http.post<ReminderResult>(`${this.base}/debts/${debtId}/remind`, {});
   }
+  collectAllDebts(): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${this.base}/debts/collect-all`, {});
+  }
+  getDebtDashboard(): Observable<import('./models').DebtDashboardDto> {
+    return this.http.get<import('./models').DebtDashboardDto>(`${this.base}/debts/dashboard`);
+  }
+  submitProof(debtId: number, dto: { amountMinor: number; currency: string; receiptImageBase64: string; note?: string | null }): Observable<DebtDetail> {
+    return this.http.post<DebtDetail>(`${this.base}/debts/${debtId}/proofs`, dto);
+  }
+  verifyPayment(debtId: number, paymentId: number, dto: { status: import('./models').PaymentVerificationStatus }): Observable<DebtDetail> {
+    return this.http.put<DebtDetail>(`${this.base}/debts/${debtId}/payments/${paymentId}/verify`, dto);
+  }
+  createInstallments(debtId: number, dto: { count: number; intervalDays: number }): Observable<import('./models').DebtDto[]> {
+    return this.http.post<import('./models').DebtDto[]>(`${this.base}/debts/${debtId}/installments`, dto);
+  }
 
   // ---- KHQR ----
   generateKhqr(debtId: number): Observable<KhqrResult> {

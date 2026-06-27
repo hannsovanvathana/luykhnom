@@ -37,6 +37,17 @@ import { formatMoney, toMinor } from '../../core/money';
           នៅសល់ពី {{ formatMoney(det.debt.principal) }} · សងរួច {{ formatMoney(det.debt.paid) }}
         </div>
         @if (det.debt.note) { <div class="card__note">{{ det.debt.note }}</div> }
+        
+        <div class="trust-section">
+          <div class="trust-badge" [class.trust-badge--good]="det.debt.trustScore >= 800" [class.trust-badge--warn]="det.debt.trustScore < 800 && det.debt.trustScore >= 500" [class.trust-badge--bad]="det.debt.trustScore < 500">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            ពិន្ទុទុកចិត្ត: {{ det.debt.trustScore }}
+          </div>
+          <button class="share-trust-btn" (click)="shareTrustCard(det.debt)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            ចែករំលែក
+          </button>
+        </div>
       </section>
 
       @if (showEdit()) {
@@ -60,7 +71,8 @@ import { formatMoney, toMinor } from '../../core/money';
 
       <div class="actions">
         @if (det.debt.remaining.amountMinor > 0) {
-          <button class="act" (click)="showPay.set(!showPay())">កត់ត្រាការសង</button>
+          <button class="act" (click)="showPay.set(!showPay()); showInst.set(false)">កត់ត្រាការសង</button>
+          <button class="act" (click)="showInst.set(!showInst()); showPay.set(false)">បង់រំលស់</button>
           @if (det.debt.direction === 'Receivable') {
             <button class="act" (click)="remind(det)" [disabled]="remindBusy()">
               {{ remindBusy() ? 'កំពុងរំលឹក…' : 'ផ្ញើការរំលឹក' }}
@@ -82,9 +94,32 @@ import { formatMoney, toMinor } from '../../core/money';
         <section class="pay">
           <input class="field money" type="number" inputmode="decimal" [(ngModel)]="payAmount"
             [placeholder]="'ចំនួនទឹកប្រាក់ (' + det.debt.remaining.currency + ')'" />
-          <button class="field-btn" (click)="pay(det)" [disabled]="payAmount <= 0 || payBusy()">បញ្ជាក់</button>
+          
+          <label class="editp__l" style="margin-bottom: 4px;">ភ្ជាប់វិក្កយបត្រ (មិនបង្ខំ)</label>
+          <input class="field file-field" type="file" accept="image/*" (change)="onFileSelected($event)" />
+          
+          <button class="field-btn" (click)="pay(det)" [disabled]="payAmount <= 0 || payBusy()">បញ្ជាក់ការសង</button>
         </section>
       }
+      
+      @if (showInst()) {
+        <section class="editp card card--pad" style="margin-bottom: 16px;">
+          <h3 style="margin: 0; font-size: 15px;">បំបែកជាការបង់រំលស់</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin: 4px 0 12px;">បំណុលនេះនឹងត្រូវបំបែកជាបំណុលតូចៗ (Installments)។</p>
+          
+          <label class="editp__l">ចំនួនដង (ឧ. 4)</label>
+          <input class="field" type="number" [(ngModel)]="instCount" />
+          
+          <label class="editp__l">គម្លាតថ្ងៃពីមួយទៅមួយ (ឧ. 7 សម្រាប់មួយសប្ដាហ៍)</label>
+          <input class="field" type="number" [(ngModel)]="instInterval" />
+          
+          <div class="editp__btns">
+            <button class="act" (click)="showInst.set(false)">បោះបង់</button>
+            <button class="act act--accent" (click)="createInstallments()" [disabled]="instCount <= 1 || instInterval <= 0 || busy()">បង្កើត</button>
+          </div>
+        </section>
+      }
+
       @if (err()) { <p class="err">{{ err() }}</p> }
 
       @if (khqr(); as q) {
@@ -141,9 +176,22 @@ import { formatMoney, toMinor } from '../../core/money';
               <div class="prow__left">
                 <div class="prow__amt money money--income">{{ formatMoney(p.amount) }}</div>
                 <div class="prow__date">{{ p.paidAt | date:'d MMM y, HH:mm' }}</div>
+                <div class="prow__status" [class]="'vs--' + p.verificationStatus.toLowerCase()">
+                  {{ vsKh(p.verificationStatus) }}
+                </div>
                 @if (p.note) { <div class="prow__note">{{ p.note }}</div> }
+                @if (p.receiptImage) {
+                  <img [src]="'data:image/jpeg;base64,' + p.receiptImage" class="prow__receipt" alt="Receipt" />
+                }
+                
+                @if (p.verificationStatus === 'Pending') {
+                  <div class="prow__verify">
+                    <button class="v-btn v-btn--appr" (click)="verify(det, p.id, 'Approved')">ទទួលយក</button>
+                    <button class="v-btn v-btn--rej" (click)="verify(det, p.id, 'Rejected')">បដិសេធ</button>
+                  </div>
+                }
               </div>
-              @if (!p.khqrMd5) {
+              @if (!p.khqrMd5 && p.verificationStatus !== 'Approved') {
                 <button class="prow__del" (click)="deletePay(det, p.id)" [disabled]="busy()" aria-label="delete payment">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                 </button>
@@ -187,14 +235,24 @@ import { formatMoney, toMinor } from '../../core/money';
     .card__rem { font-size:32px; font-weight:600; margin:var(--space-2) 0; text-align: center; font-variant-numeric: tabular-nums; }
     .card__meta { color:var(--text-muted); font-size:12px; }
     .card__note { margin-top:var(--space-2); font-size:13px; }
+    
+    .trust-section { margin-top: var(--space-4); display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+    .trust-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 99px; }
+    .trust-badge--good { background: rgba(30,158,106,0.1); color: var(--success); }
+    .trust-badge--warn { background: rgba(240,165,0,0.1); color: #d97706; }
+    .trust-badge--bad { background: rgba(210,85,63,0.1); color: var(--danger); }
+    
+    .share-trust-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; background: var(--bg); color: var(--text); border: 0.5px solid var(--hairline); padding: 6px 10px; border-radius: 99px; cursor: pointer; font-family: var(--font-app); }
+    
     .actions { display:flex; gap:var(--space-2); margin:var(--space-4) 0; }
     .act { flex:1; padding:13px; border-radius:var(--radius-md); border:0.5px solid var(--hairline);
       background:var(--surface); color:var(--text); font-weight:500; cursor:pointer; font-family:var(--font-app); }
     .act--accent { background:var(--accent); color:var(--accent-text); border-color:transparent; }
-    .pay { display:flex; gap:var(--space-2); margin-bottom:var(--space-3); }
+    .pay { display:flex; flex-direction:column; gap:var(--space-2); margin-bottom:var(--space-3); }
     .field { flex:1; background:var(--surface); border:0.5px solid var(--hairline);
       border-radius:var(--radius-md); padding:12px; font-size:16px; font-family:var(--font-app); color:var(--text); }
-    .field-btn { padding:0 var(--space-4); border:none; border-radius:var(--radius-md);
+    .file-field { font-size: 14px; padding: 10px; }
+    .field-btn { padding:14px; border:none; border-radius:var(--radius-md);
       background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .qr { background:var(--surface); border-radius:var(--radius-lg); padding:var(--space-5);
       text-align:center; margin-bottom:var(--space-4); }
@@ -320,7 +378,17 @@ import { formatMoney, toMinor } from '../../core/money';
     .prow__left { flex:1; display:flex; flex-direction:column; align-items:flex-start; text-align:left; }
     .prow__amt { font-weight:500; }
     .prow__date { color:var(--text-muted); font-size:12px; }
-    .prow__note { color:var(--text-muted); font-size:12px; margin-top:2px; }
+    .prow__status { font-size: 11px; font-weight: 600; display: inline-block; padding: 2px 6px; border-radius: 4px; margin-top: 4px; }
+    .vs--pending { background: rgba(240,165,0,0.15); color: #d97706; }
+    .vs--approved { background: rgba(30,158,106,0.15); color: var(--success); }
+    .vs--rejected { background: rgba(210,85,63,0.15); color: var(--danger); }
+    .prow__note { color:var(--text-muted); font-size:12px; margin-top:4px; }
+    .prow__receipt { margin-top: 8px; max-width: 100%; border-radius: 6px; border: 1px solid var(--hairline); }
+    .prow__verify { margin-top: 8px; display: flex; gap: 8px; }
+    .v-btn { border: none; font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: #fff; }
+    .v-btn--appr { background: var(--success); }
+    .v-btn--rej { background: var(--danger); }
+
     .prow__del { display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; background:transparent; color:var(--text-muted); cursor:pointer; transition:color .12s ease; margin-left:var(--space-2); }
     .prow__del:active { color:var(--danger); }
     .prow__locked { display:flex; align-items:center; justify-content:center; width:32px; height:32px; color:var(--text-muted); opacity:0.45; margin-left:var(--space-2); }
@@ -364,6 +432,33 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   protected editAmount = 0;
   protected editDue = '';
   protected editNote = '';
+  
+  protected showInst = signal(false);
+  protected instCount = 2;
+  protected instInterval = 7;
+  
+  protected receiptBase64 = '';
+
+  vsKh(s: string): string {
+    if (s === 'Approved') return 'បានទទួលយក';
+    if (s === 'Rejected') return 'បដិសេធ';
+    return 'រង់ចាំការផ្ទៀងផ្ទាត់';
+  }
+
+  onFileSelected(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = reader.result as string;
+        this.receiptBase64 = res.split(',')[1];
+      };
+      reader.readAsDataURL(file);
+    } else {
+      this.receiptBase64 = '';
+    }
+  }
 
   ngOnInit(): void {
     this.id = Number(this.route.snapshot.paramMap.get('id'));
@@ -425,14 +520,23 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     if (this.payAmount <= 0) return;
     this.payBusy.set(true);
     this.err.set(null);
-    this.api.recordPayment(this.id, {
+    
+    const requestPayload = {
       amountMinor: toMinor(this.payAmount, det.debt.remaining.currency),
       currency: det.debt.remaining.currency,
-    }).subscribe({
+      note: 'សងប្រាក់'
+    };
+
+    const request$ = this.receiptBase64 
+      ? this.api.submitProof(this.id, { ...requestPayload, receiptImageBase64: this.receiptBase64 })
+      : this.api.recordPayment(this.id, requestPayload);
+
+    request$.subscribe({
       next: (d) => {
         this.detail.set(d);
         this.showPay.set(false);
         this.payAmount = 0;
+        this.receiptBase64 = '';
         this.payBusy.set(false);
         this.tg.haptic();
       },
@@ -440,6 +544,23 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
         this.payBusy.set(false);
         this.err.set(e?.error?.error || 'កត់ត្រាមិនបាន');
       },
+    });
+  }
+
+  verify(det: DebtDetail, paymentId: number, status: import('../../core/models').PaymentVerificationStatus): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.err.set(null);
+    this.api.verifyPayment(this.id, paymentId, { status }).subscribe({
+      next: (d) => {
+        this.detail.set(d);
+        this.busy.set(false);
+        this.tg.haptic();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.err.set(e?.error?.error || 'បរាជ័យ');
+      }
     });
   }
 
@@ -451,6 +572,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     this.api.deletePayment(this.id, paymentId).subscribe({
       next: (d) => {
         this.detail.set(d);
+        this.showEdit.set(false);
         this.busy.set(false);
         this.tg.haptic();
       },
@@ -458,6 +580,29 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
         this.busy.set(false);
         this.err.set(e?.error?.error || 'លុបការកត់ត្រាសងប្រាក់មិនបាន');
       },
+    });
+  }
+
+  createInstallments(): void {
+    if (this.busy() || this.instCount <= 1 || this.instInterval <= 0) return;
+    this.busy.set(true);
+    this.err.set(null);
+    this.api.createInstallments(this.id, {
+      count: this.instCount,
+      intervalDays: this.instInterval
+    }).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.tg.haptic();
+        // The original debt is cancelled. The new ones are created.
+        // It's best to go back to the list so they see all the new installments.
+        alert('បានបំបែកជាការបង់រំលស់ជោគជ័យ។');
+        this.router.navigateByUrl('/debts');
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.err.set(e?.error?.error || 'បរាជ័យ');
+      }
     });
   }
 
@@ -620,6 +765,18 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     } else {
       alert(text);
     }
+  }
+
+  shareTrustCard(debt: import('../../core/models').DebtDto): void {
+    let msg = ``;
+    if (debt.trustScore >= 800) {
+      msg = `🏆 ${debt.personName} មានពិន្ទុទុកចិត្ត ${debt.trustScore}/1000 ល្អណាស់! គាត់តែងតែសងប្រាក់ទាន់ពេលវេលា។`;
+    } else if (debt.trustScore >= 500) {
+      msg = `⚠️ ${debt.personName} មានពិន្ទុទុកចិត្តត្រឹមតែ ${debt.trustScore}/1000 ប៉ុណ្ណោះ។`;
+    } else {
+      msg = `☠️ បញ្ជីខ្មៅ: ${debt.personName} មានពិន្ទុទុកចិត្តទាបបំផុត ${debt.trustScore}/1000! សូមប្រយ័ត្នពេលឱ្យខ្ចីប្រាក់។`;
+    }
+    this.shareTextAndPng(msg);
   }
 
   protected formatTimeago(dateStr?: string | null): string {

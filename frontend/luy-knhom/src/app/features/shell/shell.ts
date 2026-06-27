@@ -42,20 +42,55 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
   styles: [`
     /* Webview-safe height: --app-height is driven from Telegram's
        viewportStableHeight (TelegramService), falling back to 100dvh. Never 100vh. */
-    .shell { min-height:var(--app-height); display:flex; flex-direction:column; }
+    .shell {
+      min-height: var(--app-height);
+      display: flex;
+      flex-direction: column;
+      max-width: 500px;
+      margin: 0 auto;
+      width: 100%;
+      position: relative;
+    }
+    @media (min-width: 501px) {
+      .shell {
+        border-left: 0.5px solid var(--hairline);
+        border-right: 0.5px solid var(--hairline);
+        box-shadow: 0 0 32px rgba(0, 0, 0, 0.02);
+        background: var(--surface);
+      }
+    }
     .shell__content {
       flex:1;
-      padding-top:env(safe-area-inset-top, 0px);   /* clear the notch */
-      padding-bottom:calc(84px + env(safe-area-inset-bottom, 0px));
+      /* Clear Telegram's header / the notch at the top, and the fixed tab bar
+         (64px) + the home indicator at the bottom. Uses Telegram-aware insets. */
+      padding-top:var(--safe-top);
+      padding-bottom:calc(64px + var(--space-5) + var(--safe-bottom));
     }
     .tabbar {
-      position:fixed; left:0; right:0; bottom:0; height:64px;
-      display:flex; align-items:center; justify-content:space-around;
-      background:color-mix(in srgb, var(--surface) 82%, transparent);
-      border-top:0.5px solid var(--hairline);
-      padding-bottom:env(safe-area-inset-bottom);
-      backdrop-filter:saturate(180%) blur(18px);
-      -webkit-backdrop-filter:saturate(180%) blur(18px);
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 500px;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      /* Solid background — a translucent backdrop-filter blur here janks scrolling
+         badly on mobile webviews. The hairline keeps the separation clean. */
+      background: var(--surface);
+      border-top: 0.5px solid var(--hairline);
+      /* Bar content sits in a fixed 64px row; padding-bottom lifts it above the
+         home indicator without shrinking the tap targets. */
+      min-height: 64px;
+      padding-bottom: var(--safe-bottom);
+      z-index: 100;
+    }
+    @media (min-width: 501px) {
+      .tabbar {
+        border-left: 0.5px solid var(--hairline);
+        border-right: 0.5px solid var(--hairline);
+      }
     }
     .tab {
       display:flex; flex-direction:column; align-items:center; gap:3px;

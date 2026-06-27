@@ -101,6 +101,12 @@ import { categoryIconSvg } from '../../core/category-icon';
         </span>
         <span class="qa__label">គោលដៅ</span>
       </button>
+      <button class="qa" type="button" (click)="go('/budgets')">
+        <span class="qa__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        </span>
+        <span class="qa__label">កញ្ចប់លុយ</span>
+      </button>
     </section>
 
     <section class="recent">

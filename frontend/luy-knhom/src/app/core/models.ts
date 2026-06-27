@@ -1,7 +1,9 @@
 export type Currency = 'KHR' | 'USD';
 export type TxType = 'Income' | 'Expense';
 export type DebtDirection = 'Receivable' | 'Payable';
-export type DebtStatus = 'Pending' | 'Partial' | 'Paid';
+export type DebtStatus = 'Pending' | 'Partial' | 'Paid' | 'Overdue' | 'Cancelled';
+export type RiskLevel = 'Low' | 'Medium' | 'High';
+export type PaymentVerificationStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export interface Money {
   amountMinor: number;
@@ -109,6 +111,20 @@ export interface DebtDto {
   createdAt: string;
   lastRemindedAt?: string | null;
   debtorLinked?: boolean;
+  risk: RiskLevel;
+  trustScore: number;
+  penaltyRate: number;
+  isInstallment: boolean;
+}
+
+export interface DebtDashboardDto {
+  totalPeopleOweMe: Money;
+  totalIOweOthers: Money;
+  collectedThisMonth: Money;
+  outstandingBalance: Money;
+  overdueDebts: Money;
+  totalIncomeFromDebtCollection: Money;
+  totalExpenseFromDebtRepayment: Money;
 }
 
 export interface ReminderResult {
@@ -125,6 +141,8 @@ export interface DebtPaymentDto {
   khqrMd5?: string | null;
   paidAt: string;
   note?: string | null;
+  receiptImage?: string | null;
+  verificationStatus: PaymentVerificationStatus;
 }
 
 export interface DebtDetail {

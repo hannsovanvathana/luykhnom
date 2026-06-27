@@ -112,9 +112,11 @@
      TelegramService; falls back to dynamic viewport height (never 100vh). */
   --app-height: 100dvh;
 
-  /* Safe areas (notch + home indicator). */
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Safe areas (notch + home indicator). Prefer Telegram's reported insets
+     (--tg-safe-*, set by TelegramService) because CSS env() is unreliable inside
+     the Telegram webview; fall back to env() for the browser PWA. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom, 0px));
 }
 
 * { box-sizing: border-box; }
@@ -339,3 +341,110 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 2px;
 }
 .tab:focus-visible { outline-offset: -4px; border-radius: 6px; }
+
+/* ============================================================
+   Bakong Success Payment Confirmation Modal & Animations
+   ============================================================ */
+.payment-modal {
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; align-items: center; justify-items: center;
+  width: 100vw; height: 100vh; padding: 18px; overflow: hidden;
+}
+.payment-modal-backdrop {
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 38%, rgba(95, 227, 154, 0.1), transparent 26%), rgba(17, 24, 39, 0.24);
+  backdrop-filter: blur(2px);
+  animation: modalBackdropIn 220ms ease-out both;
+}
+.payment-modal-card {
+  position: relative; z-index: 1;
+  width: min(100%, 318px); padding: 24px 18px 18px; overflow: hidden;
+  border: 1px solid rgba(66, 216, 132, 0.12); border-radius: 24px;
+  background: radial-gradient(circle at 50% 0%, rgba(66, 216, 132, 0.11), transparent 31%), linear-gradient(180deg, #ffffff, #fafafa), #ffffff;
+  text-align: center;
+  box-shadow: 0 22px 58px rgba(17, 24, 39, 0.22);
+  transform-origin: center;
+  animation: modalCardIn 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.payment-modal-card::before {
+  content: ""; position: absolute; inset: -64px 54px auto; height: 118px; border-radius: 999px;
+  background: rgba(66, 216, 132, 0.14); filter: blur(24px);
+  animation: successGlow 3.4s ease-in-out 420ms infinite;
+}
+.payment-modal-icon {
+  position: relative; width: 58px; height: 58px; margin: 0 auto 12px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: linear-gradient(145deg, #73eaa7 0%, #42d884 48%, #18aa67 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 22px rgba(24, 170, 103, 0.18), 0 0 0 8px rgba(66, 216, 132, 0.13);
+  animation: modalIconPop 720ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both, paidIconLoop 3.2s ease-in-out 980ms infinite;
+}
+.payment-checkmark { width: 34px; height: 34px; }
+.payment-checkmark-path {
+  fill: none; stroke: #ffffff; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 48; stroke-dashoffset: 48;
+  animation: drawCheckmarkLoop 3.2s cubic-bezier(0.22, 1, 0.36, 1) 420ms infinite;
+}
+.payment-modal-card h2 { font-size: 20px; font-weight: 700; color: #1c1c1e; margin-bottom: 8px; animation: modalContentIn 620ms var(--ease-soft) 230ms both; }
+.payment-modal-amount {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 46px;
+  margin: 8px 0; padding: 0 18px; border-radius: 999px;
+  background: var(--success-soft); color: var(--success);
+  font-size: 28px; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: modalAmountIn 680ms var(--ease-soft) 320ms both;
+}
+.payment-modal-text {
+  max-width: 240px; margin: 8px auto 16px; color: var(--text-muted); font-size: 13px; line-height: 1.45;
+  animation: modalContentIn 620ms var(--ease-soft) 430ms both;
+}
+.payment-modal-button {
+  width: 100%; min-height: 44px; border: none; border-radius: var(--radius-md);
+  background: var(--accent); color: var(--accent-text); font-weight: 600; cursor: pointer;
+  font-family: var(--font-app); font-size: 15px;
+  animation: modalContentIn 620ms var(--ease-soft) 520ms both;
+  transition: background 180ms ease, transform 120ms ease;
+}
+.payment-modal-button:active { transform: scale(0.98); }
+
+@keyframes modalBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes successGlow { 0%, 100% { opacity: 0.75; transform: scaleX(0.92); } 50% { opacity: 1; transform: scaleX(1.05); } }
+@keyframes modalIconPop {
+  0% { opacity: 0; transform: scale(0.72) rotate(-4deg); }
+  70% { opacity: 1; transform: scale(1.045) rotate(1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes successRing {
+  0% { opacity: 0; transform: scale(0.88); }
+  18% { opacity: 0.42; transform: scale(0.98); }
+  72%, 100% { opacity: 0; transform: scale(1.22); }
+}
+@keyframes paidIconLoop {
+  0%, 100% { transform: scale(1); box-shadow: 0 12px 22px rgba(18, 132, 73, 0.24), 0 0 0 8px rgba(18, 132, 73, 0.08); }
+  50% { transform: scale(1.025); box-shadow: 0 14px 26px rgba(18, 132, 73, 0.28), 0 0 0 12px rgba(18, 132, 73, 0.045); }
+}
+@keyframes drawCheckmarkLoop {
+  0%, 18% { stroke-dashoffset: 48; opacity: 0; }
+  36%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0.95; }
+}
+@keyframes modalContentIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes modalAmountIn {
+  0% { opacity: 0; transform: translateY(7px) scale(0.96); }
+  72% { opacity: 1; transform: translateY(0) scale(1.012); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes modalCardIn {
+  0% { opacity: 0; transform: translateY(16px) scale(0.96); }
+  72% { opacity: 1; transform: translateY(-1px) scale(1.006); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+#confetti-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}

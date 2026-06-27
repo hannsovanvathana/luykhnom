@@ -3,17 +3,25 @@ import { Injectable } from '@angular/core';
 /** Minimal typings for the Telegram WebApp object we use. */
 interface TelegramWebApp {
   initData: string;
-  initDataUnsafe?: { user?: { id: number; first_name?: string } };
+  initDataUnsafe?: { user?: { id: number; first_name?: string }; start_param?: string };
   colorScheme?: 'light' | 'dark';
   themeParams?: Record<string, string>;
   viewportHeight?: number;
   viewportStableHeight?: number;
+  // Bot API 8.0 safe areas. Device notch insets + the area Telegram's own UI
+  // (header) covers inside the webview. Often the ONLY reliable insets on mobile —
+  // CSS env(safe-area-inset-*) frequently reports 0 inside the Telegram webview.
+  safeAreaInset?: { top: number; right: number; bottom: number; left: number };
+  contentSafeAreaInset?: { top: number; right: number; bottom: number; left: number };
   ready(): void;
   expand(): void;
   onEvent?(event: string, cb: () => void): void;
   setHeaderColor?(color: string): void;
+  setBackgroundColor?(color: string): void;
+  disableVerticalSwipes?(): void;
   openTelegramLink?(url: string): void;
   shareMessage?(msgId: string, cb?: (ok: boolean) => void): void;
+  showConfirm?(message: string, cb: (confirmed: boolean) => void): void;
   HapticFeedback?: { impactOccurred(style: string): void };
 }
 
@@ -36,6 +44,10 @@ export class TelegramService {
     return this.wa?.initData ?? '';
   }
 
+  get startParam(): string {
+    return this.wa?.initDataUnsafe?.start_param ?? '';
+  }
+
   get isDark(): boolean {
     return this.wa?.colorScheme === 'dark';
   }
@@ -46,13 +58,55 @@ export class TelegramService {
     try {
       this.wa.ready();
       this.wa.expand();
+      // Stop an accidental swipe-down from minimising/closing the Mini App while
+      // the user is scrolling a list (Bot API 7.7+; no-op on older clients).
+      this.wa.disableVerticalSwipes?.();
+      // Match the Telegram header/background to the app surfaces so there is no
+      // colour seam at the top. Keyword args follow the user's light/dark theme.
+      this.wa.setHeaderColor?.('secondary_bg_color');
+      this.wa.setBackgroundColor?.('secondary_bg_color');
       // Webview-safe height: never trust 100vh inside the Telegram container.
       // Drive --app-height from viewportStableHeight and keep it in sync.
       this.syncViewportHeight();
       this.wa.onEvent?.('viewportChanged', () => this.syncViewportHeight());
+      // Safe areas: feed Telegram's insets into CSS vars so headers clear the
+      // Telegram bar / notch and the tab bar clears the home indicator. These
+      // change on rotate / fullscreen toggles, so keep them in sync.
+      this.applySafeAreas();
+      this.wa.onEvent?.('safeAreaChanged', () => this.applySafeAreas());
+      this.wa.onEvent?.('contentSafeAreaChanged', () => this.applySafeAreas());
     } catch {
       /* ignore — not in Telegram */
     }
+  }
+
+  /** Total top/bottom inset = device notch + Telegram's own UI overlap. */
+  private applySafeAreas(): void {
+    const sa = this.wa?.safeAreaInset;
+    const ca = this.wa?.contentSafeAreaInset;
+    const top = (sa?.top ?? 0) + (ca?.top ?? 0);
+    const bottom = (sa?.bottom ?? 0) + (ca?.bottom ?? 0);
+    const root = document.documentElement.style;
+    root.setProperty('--tg-safe-top', `${top}px`);
+    root.setProperty('--tg-safe-bottom', `${bottom}px`);
+  }
+
+  /**
+   * Native confirm dialog. Inside Telegram uses WebApp.showConfirm (the browser
+   * `confirm()` is unreliable / blocked in some Telegram webviews); falls back to
+   * the browser dialog elsewhere. Returns a Promise<boolean> either way.
+   */
+  confirm(message: string): Promise<boolean> {
+    if (this.wa?.showConfirm) {
+      return new Promise<boolean>((resolve) => {
+        try {
+          this.wa!.showConfirm!(message, (ok) => resolve(!!ok));
+        } catch {
+          resolve(window.confirm(message));
+        }
+      });
+    }
+    return Promise.resolve(window.confirm(message));
   }
 
   /** Mirror Telegram's stable viewport height into the --app-height CSS var. */

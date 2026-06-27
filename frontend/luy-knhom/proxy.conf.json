@@ -1,6 +1,6 @@
 {
   "/api": {
-    "target": "https://behind-accent-pathology-plane.trycloudflare.com",
+    "target": "http://localhost:5023",
     "secure": false,
     "changeOrigin": true
   }
