@@ -12,8 +12,26 @@ namespace LuyKnhom.Api.Controllers;
 public class TransactionsController : ControllerBase
 {
     private readonly ITransactionService _service;
+    private readonly IAiService _ai;
 
-    public TransactionsController(ITransactionService service) => _service = service;
+    public TransactionsController(ITransactionService service, IAiService ai) 
+    {
+        _service = service;
+        _ai = ai;
+    }
+
+    public class ScanRequest { public string Base64Image { get; set; } = ""; }
+
+    [HttpPost("scan")]
+    public async Task<ActionResult<CreateTransactionDto>> Scan([FromBody] ScanRequest req)
+    {
+        var parsed = await _ai.ParseReceiptAsync(req.Base64Image, HttpContext.RequestAborted);
+        if (parsed is null) return BadRequest(new { error = "Could not parse receipt." });
+        
+        return Ok(new CreateTransactionDto(
+            parsed.Type, parsed.AmountMinor, parsed.Currency, null, parsed.Keyword, DateTime.UtcNow, null
+        ));
+    }
 
     [HttpPost]
     public async Task<ActionResult<TransactionDto>> Create([FromBody] CreateTransactionDto dto)

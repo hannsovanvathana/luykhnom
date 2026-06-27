@@ -12,7 +12,8 @@ public class AppDbContext : DbContext
     public DbSet<Transaction> Transactions { get; set; } = null!;
     public DbSet<Person> Persons { get; set; } = null!;
     public DbSet<Debt> Debts { get; set; } = null!;
-    public DbSet<DebtPayment> DebtPayments { get; set; } = null!;
+    public DbSet<DebtPayment> DebtPayments => Set<DebtPayment>();
+    public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<Goal> Goals { get; set; } = null!;
     public DbSet<Tontine> Tontines { get; set; } = null!;
     public DbSet<TontineMember> TontineMembers { get; set; } = null!;
@@ -175,6 +176,17 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.UserId, x.IsRead });
             e.HasOne(x => x.User).WithMany()
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        // ----- Budget -----
+        b.Entity<Budget>(e =>
+        {
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.CategoryId);
+            e.HasIndex(x => new { x.UserId, x.Month });
+            e.HasOne(x => x.User).WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Category).WithMany()
+                .HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.NoAction);
         });
     }
 }

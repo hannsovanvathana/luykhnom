@@ -11,7 +11,12 @@ namespace LuyKnhom.Api.Controllers;
 public class KhqrController : ControllerBase
 {
     private readonly IKhqrService _service;
-    public KhqrController(IKhqrService service) => _service = service;
+    private readonly IKhqrSettlementService _settlement;
+    public KhqrController(IKhqrService service, IKhqrSettlementService settlement)
+    {
+        _service = service;
+        _settlement = settlement;
+    }
 
     /// <summary>Generate a KHQR invoice for a debt's remaining amount.</summary>
     [HttpPost("api/debts/{id:long}/khqr")]
@@ -31,5 +36,16 @@ public class KhqrController : ControllerBase
     {
         var png = await _service.GetImageAsync(User.GetUserId(), invoiceId);
         return png is null ? NotFound() : File(png, "image/png");
+    }
+
+    /// <summary>
+    /// Live invoice status. Does an on-demand Bakong check and settles if paid, so the
+    /// app sees "Paid" the moment the debtor pays (the polling job is the background safety net).
+    /// </summary>
+    [HttpGet("api/khqr/{invoiceId:long}/status")]
+    public async Task<ActionResult<KhqrStatusDto>> Status(long invoiceId)
+    {
+        var status = await _settlement.CheckAndSettleAsync(invoiceId, User.GetUserId());
+        return status is null ? NotFound() : Ok(new KhqrStatusDto(invoiceId, status.Value.ToString()));
     }
 }

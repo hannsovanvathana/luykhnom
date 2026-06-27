@@ -22,5 +22,8 @@ public class Person
     /// <summary>Optional Bakong account id (name@bank) for collecting from this person.</summary>
     public string? BakongAccountId { get; set; }
 
+    /// <summary>Trust score from 0-1000. 1000 is perfect.</summary>
+    public int TrustScore { get; set; } = 1000;
+
     public ICollection<Debt> Debts { get; set; } = new List<Debt>();
 }

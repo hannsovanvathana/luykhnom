@@ -15,6 +15,10 @@ public class TelegramOptions
 
     /// <summary>Max allowed age of initData auth_date, in seconds.</summary>
     public int AuthDateMaxAgeSeconds { get; set; } = 86400; // 24h
+
+    /// <summary>USD→KHR rate snapshot stored on bot quick-add USD entries.
+    /// Matches the frontend default; override in appsettings if needed.</summary>
+    public decimal UsdToKhrRate { get; set; } = 4100m;
 }
 
 public class JwtOptions

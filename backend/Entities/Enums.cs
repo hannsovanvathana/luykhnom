@@ -21,7 +21,16 @@ public enum DebtStatus
 {
     Pending,
     Partial,
-    Paid
+    Paid,
+    Overdue,
+    Cancelled
+}
+
+public enum PaymentVerificationStatus
+{
+    Pending,
+    Approved,
+    Rejected
 }
 
 /// <summary>Lifecycle of a generated KHQR invoice.</summary>

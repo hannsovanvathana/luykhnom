@@ -135,6 +135,42 @@ public class TelegramBotHostedService : BackgroundService
             return;
         }
 
+        // Photo Message handling (Receipt OCR)
+        if (msg.Photo is not null && msg.Photo.Length > 0)
+        {
+            if (_sender.Client is null) return;
+            try
+            {
+                var photo = msg.Photo.Last();
+                var file = await _sender.Client.GetFile(photo.FileId, ct);
+                using var ms = new MemoryStream();
+                await _sender.Client.DownloadFile(file.FilePath!, ms, ct);
+                var imageBytes = ms.ToArray();
+                var base64Image = Convert.ToBase64String(imageBytes);
+
+                using var scope = _scopes.CreateScope();
+                var ai = scope.ServiceProvider.GetRequiredService<IAiService>();
+                
+                // Show typing indicator
+                await _sender.Client.SendChatAction(msg.Chat.Id, ChatAction.Typing, cancellationToken: ct);
+                
+                var parsed = await ai.ParseReceiptAsync(base64Image, ct);
+                if (parsed is null)
+                {
+                    var errReply = await _sender.Client.SendMessage(msg.Chat.Id, "សុំទោស ខ្ញុំមើលវិក្កយបត្រនេះមិនយល់ទេ។", cancellationToken: ct);
+                    ScheduleMessagesDeletion(msg.Chat.Id, new List<int> { msg.MessageId, errReply.MessageId }, 15);
+                    return;
+                }
+                
+                await HandleParsedQuickAddAsync(msg.Chat.Id, fromId, parsed, msg.MessageId, ct);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Failed to process photo message");
+            }
+            return;
+        }
+
         var text = msg.Text?.Trim();
         if (string.IsNullOrWhiteSpace(text)) return;
 
@@ -177,6 +213,9 @@ public class TelegramBotHostedService : BackgroundService
                     case "/collect":
                         await SendCollectAsync(msg.Chat.Id, fromId, ct);
                         return;
+                    case "/roast":
+                        response = await HandleRoastToggleAsync(msg.Chat.Id, fromId, ct);
+                        break;
                     case "/export":
                         response = await SendExportAsync(msg.Chat.Id, fromId, ct);
                         break;
@@ -204,6 +243,24 @@ public class TelegramBotHostedService : BackgroundService
         {
             _log.LogError(ex, "Bot update handling failed");
         }
+    }
+
+    private async Task<Message?> HandleRoastToggleAsync(long chatId, long fromId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == fromId, ct);
+        if (user is null) return await _sender.Client.SendMessage(chatId, "សូមចុច /start ជាមុនសិន។", cancellationToken: ct);
+
+        user.RoastMode = !user.RoastMode;
+        await db.SaveChangesAsync(ct);
+
+        var text = user.RoastMode 
+            ? "🔥 <b>AI Roast Mode បានបើក!</b>\nAI នឹងតាមដានការចាយវាយរបស់អ្នក ហើយវានឹង Roast អ្នកនៅពេលអ្នកចាយលុយខ្ជះខ្ជាយពេក!" 
+            : "🛡️ <b>AI Coach Mode បានបើក!</b>\nAI នឹងជួយណែនាំអ្នកដោយសុភាពរាបសារវិញ។";
+            
+        return await _sender.Client.SendMessage(chatId, text, Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: ct);
     }
 
     /// <summary>"/help@bot_name arg1 arg2" → ("/help", "arg1 arg2").</summary>
@@ -438,17 +495,16 @@ public class TelegramBotHostedService : BackgroundService
 
         var now = DateTime.UtcNow;
         var debts = await debtService.ListAsync(user.Id, DebtDirection.Receivable, null);
-        var overdue = debts.Where(d => d.Status != DebtStatus.Paid && d.Remaining.AmountMinor > 0
-                                       && d.DueDate != null && d.DueDate < now).ToList();
-        if (overdue.Count == 0)
+        var unpaid = debts.Where(d => d.Status != DebtStatus.Paid && d.Remaining.AmountMinor > 0).ToList();
+        if (unpaid.Count == 0)
         {
-            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលហួសកំណត់ទេ។ 🎉", cancellationToken: ct);
+            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលដែលត្រូវទារទេ។ 🎉", cancellationToken: ct);
             return;
         }
 
         var dmCount = 0;
         var shareLines = new List<string>();
-        foreach (var d in overdue)
+        foreach (var d in unpaid)
         {
             try
             {
@@ -456,13 +512,16 @@ public class TelegramBotHostedService : BackgroundService
                 if (r.Channel == Services.Bot.ReminderChannel.DebtorTelegram) dmCount++;
                 else if (r.Channel == Services.Bot.ReminderChannel.OwnerShare && !string.IsNullOrWhiteSpace(r.ShareUrl))
                     shareLines.Add($"• {d.PersonName} ({FormatMinor(d.Remaining.AmountMinor, d.Remaining.Currency)})៖ {r.ShareUrl}");
+                
+                // Add a small delay to avoid Telegram flood limits
+                await Task.Delay(1000, ct);
             }
             catch (Exception ex) { _log.LogWarning(ex, "Collect reminder failed for debt {DebtId}", d.Id); }
         }
 
         var lines = new List<string>
         {
-            $"បានដំណើរការបំណុលហួសកំណត់ {overdue.Count} ករណី៖",
+            $"បានដំណើរការបំណុលសរុប {unpaid.Count} ករណី៖",
             $"• ផ្ញើរំលឹកដោយផ្ទាល់ទៅ {dmCount} នាក់",
         };
         if (shareLines.Count > 0)
@@ -731,6 +790,52 @@ public class TelegramBotHostedService : BackgroundService
     private async Task HandleCallbackQueryAsync(ITelegramBotClient bot, CallbackQuery cq, CancellationToken ct)
     {
         var data = cq.Data ?? string.Empty;
+        
+        if (data == "sub_ignore")
+        {
+            await bot.AnswerCallbackQuery(cq.Id, "មិនបានកត់ត្រាទេ", cancellationToken: ct);
+            if (cq.Message is { } msgIgnore)
+            {
+                try { await bot.EditMessageText(msgIgnore.Chat.Id, msgIgnore.MessageId, "✅ បានបដិសេធមិនកត់ត្រាការចំណាយនេះ។", cancellationToken: ct); } catch { }
+            }
+            return;
+        }
+
+        if (data.StartsWith("sub_log_"))
+        {
+            var parts = data.Split('_', 6); // sub_log_amount_curr_catId_name
+            if (parts.Length == 6 && long.TryParse(parts[2], out var amountMinor))
+            {
+                var currency = parts[3];
+                var catId = long.TryParse(parts[4], out var c) ? c : (long?)null;
+                var name = System.Net.WebUtility.UrlDecode(parts[5]);
+                
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var txService = scope.ServiceProvider.GetRequiredService<ITransactionService>();
+                
+                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+                if (user is not null)
+                {
+                    var rate = currency == "USD" ? _options.UsdToKhrRate : 1m;
+                    await txService.CreateAsync(user.Id, new CreateTransactionDto(
+                        TransactionType.Expense, amountMinor, currency, catId, name, DateTime.UtcNow, rate));
+                        
+                    await bot.AnswerCallbackQuery(cq.Id, "បានកត់ត្រារួចរាល់", cancellationToken: ct);
+                    if (cq.Message is { } msgLog)
+                    {
+                        var amtStr = currency == "USD" ? $"${amountMinor/100m:N2}" : $"{amountMinor}៛";
+                        try { await bot.EditMessageText(msgLog.Chat.Id, msgLog.MessageId, $"✅ បានកត់ត្រាការចំណាយ {amtStr} សម្រាប់ {name} រួចរាល់។", cancellationToken: ct); } catch { }
+                    }
+                }
+                else
+                {
+                    await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញគណនី", cancellationToken: ct);
+                }
+            }
+            return;
+        }
+
         if (data.StartsWith("qa_undo_") && long.TryParse(data["qa_undo_".Length..], out var txId))
         {
             using var scope = _scopes.CreateScope();

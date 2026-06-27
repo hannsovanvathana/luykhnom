@@ -147,18 +147,22 @@ if (app.Environment.IsDevelopment())
 {
     app.UseHangfireDashboard("/hangfire");
 }
-RecurringJob.AddOrUpdate<LuyKnhom.Api.Services.Bot.DebtReminderJob>(
-    "debt-reminders", job => job.RunAsync(), "0 8 * * *");
-RecurringJob.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyInsightsJob>(
-    "daily-insights", job => job.RunAsync(), "0 9 * * *");
-RecurringJob.AddOrUpdate<LuyKnhom.Api.Services.Bot.SubscriptionDetectorJob>(
-    "subscription-alerts", job => job.RunAsync(), "0 10 * * *");
-RecurringJob.AddOrUpdate<WeeklyInsightJob>(
-    "weekly-insights", job => job.RunAsync(), "0 18 * * 0"); // Every Sunday at 6 PM UTC
+{
+    using var scope = app.Services.CreateScope();
+    var recurringJobManager = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
 
-// Auto-confirm: poll open KHQR invoices against Bakong every minute (the QR screen
-// also checks on-demand for instant feedback). No-op until Bakong:ApiToken is set.
-RecurringJob.AddOrUpdate<KhqrPollingJob>(
-    "khqr-poll", job => job.RunAsync(), Cron.Minutely);
+    recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DebtReminderJob>(
+        "debt-reminders", job => job.RunAsync(), "0 8 * * *", new RecurringJobOptions());
+    recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyInsightsJob>(
+        "daily-insights", job => job.RunAsync(), "0 9 * * *", new RecurringJobOptions());
+    recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.SubscriptionDetectorJob>(
+        "subscription-alerts", job => job.RunAsync(), "0 10 * * *", new RecurringJobOptions());
+    recurringJobManager.AddOrUpdate<WeeklyInsightJob>(
+        "weekly-insights", job => job.RunAsync(), "0 18 * * 0", new RecurringJobOptions()); // Every Sunday at 6 PM UTC
+
+    // Auto-confirm: poll open KHQR invoices against Bakong every minute
+    recurringJobManager.AddOrUpdate<KhqrPollingJob>(
+        "khqr-poll", job => job.RunAsync(), Cron.Minutely, new RecurringJobOptions());
+}
 
 app.Run();

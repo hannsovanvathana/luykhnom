@@ -18,7 +18,10 @@ public record UpdateDebtDto(
 
 public record RecordPaymentDto(long AmountMinor, string Currency, string? Note, string? KhqrMd5);
 
-public record DebtPaymentDto(long Id, Money Amount, string? KhqrMd5, DateTime PaidAt, string? Note);
+public record SubmitProofDto(long AmountMinor, string Currency, string ReceiptImageBase64, string? Note);
+public record VerifyPaymentDto(PaymentVerificationStatus Status);
+
+public record DebtPaymentDto(long Id, Money Amount, string? KhqrMd5, DateTime PaidAt, string? Note, PaymentVerificationStatus VerificationStatus, string? ReceiptImage);
 
 public record DebtDto(
     long Id,
@@ -33,8 +36,27 @@ public record DebtDto(
     string? Note,
     DateTime CreatedAt,
     DateTime? LastRemindedAt,
-    bool DebtorLinked);
+    bool DebtorLinked,
+    RiskLevel Risk,
+    int TrustScore,
+    decimal PenaltyRate,
+    bool IsInstallment);
 
 public record DebtDetailDto(
     DebtDto Debt,
     IReadOnlyList<DebtPaymentDto> Payments);
+
+public record CreateInstallmentDto(
+    int Count,
+    int IntervalDays);
+
+public enum RiskLevel { Low, Medium, High }
+
+public record DebtDashboardDto(
+    Money TotalPeopleOweMe,
+    Money TotalIOweOthers,
+    Money CollectedThisMonth,
+    Money OutstandingBalance,
+    Money OverdueDebts,
+    Money TotalIncomeFromDebtCollection,
+    Money TotalExpenseFromDebtRepayment);

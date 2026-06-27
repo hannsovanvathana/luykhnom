@@ -22,4 +22,8 @@ public class DebtPayment
     /// <summary>The income/expense Transaction this payment posted (so deleting the
     /// payment also reverses it). Null for legacy payments made before this linkage.</summary>
     public long? TransactionId { get; set; }
+
+    public string? ReceiptImage { get; set; }
+    public PaymentVerificationStatus VerificationStatus { get; set; } = PaymentVerificationStatus.Approved;
+    public DateTime? VerifiedAt { get; set; }
 }

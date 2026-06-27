@@ -23,6 +23,14 @@ public class Debt
     public DateTime? DueDate { get; set; }
     public DebtStatus Status { get; set; } = DebtStatus.Pending;
     public string? Note { get; set; }
+    public DateTime? LastRemindedAt { get; set; }
+    
+    /// <summary>Percentage penalty per week if overdue (e.g. 0.05 for 5%)</summary>
+    public decimal PenaltyRate { get; set; } = 0;
+    
+    /// <summary>True if this debt is an installment chunk</summary>
+    public bool IsInstallment { get; set; } = false;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<DebtPayment> Payments { get; set; } = new List<DebtPayment>();

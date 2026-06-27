@@ -1,6 +1,7 @@
 using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Entities;
+using LuyKnhom.Api.Services.Bot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LuyKnhom.Api.Services;
@@ -10,16 +11,28 @@ public interface IDebtService
     Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto);
     Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status);
     Task<DebtDetailDto?> GetAsync(long userId, long id);
+    Task<DebtDashboardDto> GetDashboardAsync(long userId);
     Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto);
+    Task<DebtDetailDto?> SubmitProofAsync(long userId, long debtId, SubmitProofDto dto);
+    Task<DebtDetailDto?> VerifyPaymentAsync(long userId, long debtId, long paymentId, VerifyPaymentDto dto);
     Task<DebtDetailDto?> DeletePaymentAsync(long userId, long debtId, long paymentId);
     Task<DebtDetailDto?> UpdateAsync(long userId, long id, UpdateDebtDto dto);
+    Task<IReadOnlyList<DebtDto>?> CreateInstallmentsAsync(long userId, long debtId, CreateInstallmentDto dto);
     Task<bool> DeleteAsync(long userId, long id);
 }
 
 public class DebtService : IDebtService
 {
     private readonly AppDbContext _db;
-    public DebtService(AppDbContext db) => _db = db;
+    private readonly IKhqrService _khqr;
+    private readonly ITelegramSender _sender;
+
+    public DebtService(AppDbContext db, IKhqrService khqr, ITelegramSender sender)
+    {
+        _db = db;
+        _khqr = khqr;
+        _sender = sender;
+    }
 
     public async Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto)
     {
@@ -47,7 +60,20 @@ public class DebtService : IDebtService
         _db.Debts.Add(debt);
         await _db.SaveChangesAsync();
 
-        return MapDebt(debt, person.Name, 0, person.TelegramUserId != null);
+        if (debt.Direction == DebtDirection.Receivable)
+        {
+            try 
+            {
+                // Auto-generate KHQR upon creation as requested
+                await _khqr.GenerateForDebtAsync(userId, debt.Id);
+            }
+            catch (Exception)
+            {
+                // Ignore if user has no Bakong account configured
+            }
+        }
+
+        return MapDebt(debt, person.Name, 0, person.TelegramUserId != null, person.TrustScore);
     }
 
     public async Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status)
@@ -64,11 +90,12 @@ public class DebtService : IDebtService
                 Debt = d,
                 PersonName = d.Person.Name,
                 PersonLinked = d.Person.TelegramUserId != null,
-                Paid = d.Payments.Sum(p => (long?)p.AmountMinor) ?? 0
+                TrustScore = d.Person.TrustScore,
+                Paid = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => (long?)p.AmountMinor) ?? 0
             })
             .ToListAsync();
 
-        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid, r.PersonLinked)).ToList();
+        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid, r.PersonLinked, r.TrustScore)).ToList();
     }
 
     public async Task<DebtDetailDto?> GetAsync(long userId, long id)
@@ -79,13 +106,76 @@ public class DebtService : IDebtService
             .FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId);
         if (debt is null) return null;
 
-        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var paid = debt.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
         var payments = debt.Payments
             .OrderByDescending(p => p.PaidAt).ThenByDescending(p => p.Id)
-            .Select(p => new DebtPaymentDto(p.Id, new Money(p.AmountMinor, p.Currency), p.KhqrMd5, p.PaidAt, p.Note))
+            .Select(p => new DebtPaymentDto(p.Id, new Money(p.AmountMinor, p.Currency), p.KhqrMd5, p.PaidAt, p.Note, p.VerificationStatus, p.ReceiptImage))
             .ToList();
 
-        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid, debt.Person.TelegramUserId != null), payments);
+        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid, debt.Person.TelegramUserId != null, debt.Person.TrustScore), payments);
+    }
+
+    public async Task<DebtDashboardDto> GetDashboardAsync(long userId)
+    {
+        var allDebts = await _db.Debts
+            .Include(d => d.Payments)
+            .Where(d => d.UserId == userId)
+            .ToListAsync();
+
+        long receivableRemaining = 0;
+        long payableRemaining = 0;
+        long collectedThisMonth = 0;
+        long outstandingTotal = 0;
+        long overdueTotal = 0;
+        long incomeFromCollection = 0;
+        long expenseFromRepayment = 0;
+
+        var now = DateTime.UtcNow;
+        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        foreach (var d in allDebts)
+        {
+            var approvedPaid = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
+            var remaining = Math.Max(0, d.PrincipalMinor - approvedPaid);
+
+            if (d.Direction == DebtDirection.Receivable)
+            {
+                if (d.Status != DebtStatus.Paid && d.Status != DebtStatus.Cancelled)
+                {
+                    receivableRemaining += remaining;
+                    outstandingTotal += remaining;
+                    if (d.DueDate.HasValue && d.DueDate.Value.Date < now.Date)
+                        overdueTotal += remaining;
+                }
+                
+                var collectedThisMonthMinor = d.Payments
+                    .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved && p.PaidAt >= startOfMonth)
+                    .Sum(p => p.AmountMinor);
+                collectedThisMonth += collectedThisMonthMinor;
+                incomeFromCollection += approvedPaid;
+            }
+            else
+            {
+                if (d.Status != DebtStatus.Paid && d.Status != DebtStatus.Cancelled)
+                {
+                    payableRemaining += remaining;
+                }
+                expenseFromRepayment += approvedPaid;
+            }
+        }
+
+        // Hardcoding to KHR for dashboard summary for now. In a real app, currency conversion to a base currency is required.
+        string baseCurrency = "KHR";
+
+        return new DebtDashboardDto(
+            new Money(receivableRemaining, baseCurrency),
+            new Money(payableRemaining, baseCurrency),
+            new Money(collectedThisMonth, baseCurrency),
+            new Money(outstandingTotal, baseCurrency),
+            new Money(overdueTotal, baseCurrency),
+            new Money(incomeFromCollection, baseCurrency),
+            new Money(expenseFromRepayment, baseCurrency)
+        );
     }
 
     public async Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto)
@@ -127,17 +217,111 @@ public class DebtService : IDebtService
             KhqrMd5 = dto.KhqrMd5,
             Note = dto.Note,
             PaidAt = DateTime.UtcNow,
-            TransactionId = txn.Id
+            TransactionId = txn.Id,
+            VerificationStatus = PaymentVerificationStatus.Approved,
+            VerifiedAt = DateTime.UtcNow
         };
         _db.DebtPayments.Add(payment);
 
+        if (debt.DueDate.HasValue && debt.DueDate.Value.Date < DateTime.UtcNow.Date)
+            debt.Person.TrustScore = Math.Max(0, debt.Person.TrustScore - 10);
+        else
+            debt.Person.TrustScore = Math.Min(1000, debt.Person.TrustScore + 15);
+
         // Recompute status from the new running total.
-        var paid = debt.Payments.Sum(p => p.AmountMinor) + payment.AmountMinor;
+        var paid = debt.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor) + payment.AmountMinor;
         debt.Status = paid <= 0
             ? DebtStatus.Pending
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
 
         await _db.SaveChangesAsync();
+        return await GetAsync(userId, debtId);
+    }
+
+    public async Task<DebtDetailDto?> SubmitProofAsync(long userId, long debtId, SubmitProofDto dto)
+    {
+        var debt = await _db.Debts.FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
+        if (debt is null) return null;
+
+        var currency = CurrencyRules.Normalize(dto.Currency);
+        if (currency != debt.Currency)
+            throw new ArgumentException($"Payment currency must match debt currency ({debt.Currency})");
+
+        var payment = new DebtPayment
+        {
+            DebtId = debt.Id,
+            AmountMinor = dto.AmountMinor,
+            Currency = currency,
+            ReceiptImage = dto.ReceiptImageBase64, // Assume base64 string or URL
+            Note = dto.Note,
+            PaidAt = DateTime.UtcNow,
+            VerificationStatus = PaymentVerificationStatus.Pending
+        };
+        _db.DebtPayments.Add(payment);
+        await _db.SaveChangesAsync();
+        return await GetAsync(userId, debtId);
+    }
+
+    public async Task<DebtDetailDto?> VerifyPaymentAsync(long userId, long debtId, long paymentId, VerifyPaymentDto dto)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
+        if (debt is null) return null;
+
+        var payment = debt.Payments.FirstOrDefault(p => p.Id == paymentId);
+        if (payment is null) return null;
+
+        if (payment.VerificationStatus != PaymentVerificationStatus.Pending)
+            throw new InvalidOperationException("Payment is already verified");
+
+        payment.VerificationStatus = dto.Status;
+        payment.VerifiedAt = DateTime.UtcNow;
+
+        if (dto.Status == PaymentVerificationStatus.Approved)
+        {
+            var txnType = debt.Direction == DebtDirection.Receivable ? TransactionType.Income : TransactionType.Expense;
+            var txn = new Transaction
+            {
+                UserId = debt.UserId,
+                Type = txnType,
+                AmountMinor = payment.AmountMinor,
+                Currency = payment.Currency,
+                RateSnapshot = payment.Currency == "USD" ? 4100m : 1m,
+                Note = (debt.Direction == DebtDirection.Receivable ? "សងបំណុលពី " : "សងបំណុលឱ្យ ") + debt.Person.Name,
+                OccurredAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.Transactions.Add(txn);
+            await _db.SaveChangesAsync();
+            payment.TransactionId = txn.Id;
+            
+            if (debt.DueDate.HasValue && debt.DueDate.Value.Date < DateTime.UtcNow.Date)
+                debt.Person.TrustScore = Math.Max(0, debt.Person.TrustScore - 10);
+            else
+                debt.Person.TrustScore = Math.Min(1000, debt.Person.TrustScore + 15);
+        }
+
+        var paid = debt.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
+        debt.Status = paid <= 0
+            ? DebtStatus.Pending
+            : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
+
+        await _db.SaveChangesAsync();
+
+        if (dto.Status == PaymentVerificationStatus.Approved && debt.Person.TelegramUserId.HasValue && _sender.IsEnabled)
+        {
+            var remaining = Math.Max(0, debt.PrincipalMinor - paid);
+            var currencySymbol = debt.Currency == "USD" ? "$" : "៛";
+            // Rough format just for the thank you message
+            var amountStr = debt.Currency == "USD" ? $"${payment.AmountMinor / 100m:N2}" : $"{payment.AmountMinor:N0}៛";
+            var remainStr = debt.Currency == "USD" ? $"${remaining / 100m:N2}" : $"{remaining:N0}៛";
+            
+            var message = $"ការទូទាត់របស់អ្នកត្រូវបានទទួលយក (Approved)។\n\nចំនួនទឹកប្រាក់: {amountStr}\nលេខកូដបំណុល: D-{debt.Id:D4}\nនៅខ្វះ: {remainStr}\n\nសូមអរគុណសម្រាប់ការទូទាត់!";
+            await _sender.SendTextAsync(debt.Person.TelegramUserId.Value, message);
+        }
+
         return await GetAsync(userId, debtId);
     }
 
@@ -165,7 +349,7 @@ public class DebtService : IDebtService
         _db.DebtPayments.Remove(payment);
 
         // Recompute status from the remaining payments.
-        var paid = debt.Payments.Where(p => p.Id != paymentId).Sum(p => p.AmountMinor);
+        var paid = debt.Payments.Where(p => p.Id != paymentId && p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
         debt.Status = paid <= 0
             ? DebtStatus.Pending
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
@@ -190,13 +374,67 @@ public class DebtService : IDebtService
         debt.Note = dto.Note;
 
         // Principal may now be ≤ what's already paid — recompute status accordingly.
-        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var paid = debt.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
         debt.Status = paid <= 0
             ? DebtStatus.Pending
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
 
         await _db.SaveChangesAsync();
         return await GetAsync(userId, id);
+    }
+
+    public async Task<IReadOnlyList<DebtDto>?> CreateInstallmentsAsync(long userId, long debtId, CreateInstallmentDto dto)
+    {
+        if (dto.Count <= 1 || dto.IntervalDays <= 0) throw new ArgumentException("Invalid installment params");
+
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
+            
+        if (debt is null || debt.Status == DebtStatus.Paid || debt.Status == DebtStatus.Cancelled) 
+            return null;
+
+        var paid = debt.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
+        var remaining = Math.Max(0, debt.PrincipalMinor - paid);
+        if (remaining <= 0) return null;
+
+        debt.Status = DebtStatus.Cancelled;
+        debt.Note = (debt.Note + " [Converted to Installments]").Trim();
+
+        var newDebts = new List<Debt>();
+        var partAmount = remaining / dto.Count;
+        var remainder = remaining % dto.Count;
+        
+        var baseDate = debt.DueDate ?? DateTime.UtcNow;
+
+        for (int i = 0; i < dto.Count; i++)
+        {
+            var amt = partAmount + (i == 0 ? remainder : 0);
+            var nd = new Debt
+            {
+                UserId = userId,
+                PersonId = debt.PersonId,
+                Direction = debt.Direction,
+                PrincipalMinor = amt,
+                Currency = debt.Currency,
+                DueDate = baseDate.AddDays(dto.IntervalDays * (i + 1)),
+                Note = $"បង់រំលស់ {i + 1}/{dto.Count}",
+                IsInstallment = true,
+                CreatedAt = DateTime.UtcNow
+            };
+            newDebts.Add(nd);
+            _db.Debts.Add(nd);
+        }
+
+        await _db.SaveChangesAsync();
+
+        var result = new List<DebtDto>();
+        foreach (var nd in newDebts)
+        {
+            result.Add(MapDebt(nd, debt.Person.Name, 0, debt.Person.TelegramUserId != null, debt.Person.TrustScore));
+        }
+        return result;
     }
 
     public async Task<bool> DeleteAsync(long userId, long id)
@@ -215,15 +453,27 @@ public class DebtService : IDebtService
         return true;
     }
 
-    private static DebtDto MapDebt(Debt d, string personName, long paid, bool debtorLinked)
+    private static DebtDto MapDebt(Debt d, string personName, long paid, bool debtorLinked, int trustScore)
     {
         var remaining = Math.Max(0, d.PrincipalMinor - paid);
+        
+        RiskLevel risk = RiskLevel.Low;
+        if (d.Status != DebtStatus.Paid && d.Status != DebtStatus.Cancelled)
+        {
+            if (d.DueDate.HasValue)
+            {
+                var diffDays = (d.DueDate.Value.Date - DateTime.UtcNow.Date).TotalDays;
+                if (diffDays < 0) risk = RiskLevel.High;
+                else if (diffDays <= 3) risk = RiskLevel.Medium;
+            }
+        }
+
         return new DebtDto(
             d.Id, d.PersonId, personName, d.Direction,
             new Money(d.PrincipalMinor, d.Currency),
             new Money(paid, d.Currency),
             new Money(remaining, d.Currency),
             d.DueDate, d.Status, d.Note, d.CreatedAt, d.LastRemindedAt,
-            debtorLinked);
+            debtorLinked, risk, trustScore, d.PenaltyRate, d.IsInstallment);
     }
 }

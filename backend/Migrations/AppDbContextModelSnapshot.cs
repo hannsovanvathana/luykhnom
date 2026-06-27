@@ -22,6 +22,41 @@ namespace LuyKnhom.Api.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("LuyKnhom.Api.Entities.Budget", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CategoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("Month")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "Month");
+
+                    b.ToTable("Budgets");
+                });
+
             modelBuilder.Entity("LuyKnhom.Api.Entities.Category", b =>
                 {
                     b.Property<long>("Id")
@@ -82,12 +117,18 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<DateTime?>("DueDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("IsInstallment")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("LastRemindedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("PenaltyRate")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<long>("PersonId")
                         .HasColumnType("bigint");
@@ -141,8 +182,17 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<DateTime>("PaidAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ReceiptImage")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<long?>("TransactionId")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("VerificationStatus")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
@@ -314,6 +364,9 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<string>("TelegramUsername")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("TrustScore")
+                        .HasColumnType("int");
 
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
@@ -510,6 +563,9 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("DefaultCurrency")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -518,6 +574,9 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<string>("LanguageCode")
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
+
+                    b.Property<bool>("RoastMode")
+                        .HasColumnType("bit");
 
                     b.Property<long?>("TelegramUserId")
                         .HasColumnType("bigint");
@@ -564,6 +623,25 @@ namespace LuyKnhom.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Wallets");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.Budget", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("LuyKnhom.Api.Entities.Category", b =>

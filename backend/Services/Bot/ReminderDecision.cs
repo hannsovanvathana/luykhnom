@@ -23,7 +23,8 @@ public static class ReminderDecision
             return (false, ReminderChannel.Skipped, "បំណុលនេះបានសងរួចរាល់ហើយ");
         }
 
-        if (manual && lastRemindedAt.HasValue && currentUtc - lastRemindedAt.Value < cooldown)
+        // If manual is true, we bypass the cooldown entirely (as requested: "it not have limit").
+        if (!manual && lastRemindedAt.HasValue && currentUtc - lastRemindedAt.Value < cooldown)
         {
             var waitTime = cooldown - (currentUtc - lastRemindedAt.Value);
             var mins = (int)Math.Ceiling(waitTime.TotalMinutes);
