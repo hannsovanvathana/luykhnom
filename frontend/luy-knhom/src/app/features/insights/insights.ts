@@ -1,8 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { ApiService } from '../../core/api.service';
-import { Currency, TransactionDto, TxType } from '../../core/models';
+import { Currency, SubscriptionDto, TransactionDto, TxType } from '../../core/models';
 import { formatMinor } from '../../core/money';
 
 interface Slice {
@@ -21,7 +22,7 @@ const C = 2 * Math.PI * 42; // circumference for r=42
 
 @Component({
   selector: 'app-insights',
-  imports: [DatePipe],
+  imports: [DatePipe, FormsModule],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">ស្ថិតិ</span>
@@ -40,6 +41,26 @@ const C = 2 * Math.PI * 42; // circumference for r=42
     <div class="seg cur">
       <button class="seg__b" [class.seg__b--on]="currency() === 'KHR'" (click)="currency.set('KHR')">KHR</button>
       <button class="seg__b" [class.seg__b--on]="currency() === 'USD'" (click)="currency.set('USD')">USD</button>
+    </div>
+
+    <!-- AI assistant -->
+    <div class="ai card card--pad">
+      <div class="ai__head">
+        <span class="ai__title">✨ ជំនួយការ AI</span>
+        <button class="ai__gen" (click)="genSummary()" [disabled]="aiBusy()">
+          {{ aiBusy() ? 'កំពុងវិភាគ…' : 'វិភាគចំណាយ' }}
+        </button>
+      </div>
+      @if (aiSummary()) { <p class="ai__text">{{ aiSummary() }}</p> }
+      <div class="ai__ask">
+        <input class="ai__input" [(ngModel)]="question" (keyup.enter)="ask()"
+          placeholder="សួរ AI… ឧ. ខែនេះខ្ញុំចាយលើអ្វីច្រើន?" />
+        <button class="ai__send" (click)="ask()" [disabled]="askBusy() || !question.trim()">
+          {{ askBusy() ? '…' : 'សួរ' }}
+        </button>
+      </div>
+      @if (answer()) { <p class="ai__answer">{{ answer() }}</p> }
+      @if (aiError()) { <p class="ai__err">{{ aiError() }}</p> }
     </div>
 
     @if (loading()) {
@@ -111,6 +132,23 @@ const C = 2 * Math.PI * 42; // circumference for r=42
         }
       </div>
     }
+
+    @if (subscriptions().length > 0) {
+      <h2 class="section-title">ការបង់ប្រចាំខែ (រកឃើញដោយ AI)</h2>
+      <div class="list card">
+        @for (s of subscriptions(); track s.name + s.amountMinor + s.currency) {
+          <div class="brow">
+            <div class="brow__main">
+              <div class="brow__top">
+                <span class="brow__name">{{ s.name }}</span>
+                <span class="money brow__amt">{{ fmtCur(s.amountMinor, s.currency) }}</span>
+              </div>
+              <div class="sub__meta">ចុងក្រោយ {{ s.lastPaidAt | date:'d MMM' }} · បានឃើញ {{ s.timesSeen }} ដង</div>
+            </div>
+          </div>
+        }
+      </div>
+    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); }
@@ -149,6 +187,21 @@ const C = 2 * Math.PI * 42; // circumference for r=42
     .brow__bar { height:6px; background:var(--bg); border-radius:99px; overflow:hidden; }
     .brow__bar span { display:block; height:100%; border-radius:99px; transition:width .4s ease; }
     .brow__pct { font-size:12px; color:var(--text-muted); width:34px; text-align:right; flex-shrink:0; }
+
+    /* AI assistant */
+    .ai { margin-bottom:var(--space-4); }
+    .ai__head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); }
+    .ai__title { font-size:14px; font-weight:600; }
+    .ai__gen { border:0.5px solid var(--accent); background:var(--accent-soft); color:var(--accent); font-family:var(--font-app); font-size:12.5px; font-weight:500; padding:8px 12px; border-radius:99px; cursor:pointer; }
+    .ai__gen:disabled { opacity:.55; }
+    .ai__text, .ai__answer { font-size:13.5px; line-height:1.7; margin:var(--space-3) 0 0; color:var(--text); white-space:pre-wrap; }
+    .ai__answer { padding:var(--space-3); background:var(--bg); border-radius:var(--radius-md); }
+    .ai__err { color:var(--danger); font-size:12.5px; margin:var(--space-2) 0 0; }
+    .ai__ask { display:flex; gap:var(--space-2); margin-top:var(--space-3); }
+    .ai__input { flex:1; min-width:0; background:var(--bg); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:11px 12px; font-family:var(--font-app); font-size:16px; line-height:1.7; color:var(--text); }
+    .ai__send { flex-shrink:0; border:none; background:var(--accent); color:var(--accent-text); font-family:var(--font-app); font-weight:500; padding:0 16px; border-radius:var(--radius-md); cursor:pointer; }
+    .ai__send:disabled { opacity:.55; }
+    .sub__meta { font-size:12px; color:var(--text-muted); margin-top:3px; }
   `],
 })
 export class InsightsComponent implements OnInit {
@@ -165,6 +218,16 @@ export class InsightsComponent implements OnInit {
   protected atCurrentMonth = computed(() => this.monthStr() >= new Date().toISOString().slice(0, 7));
 
   protected fmt = (minor: number) => formatMinor(minor, this.currency());
+  protected fmtCur = (minor: number, cur: Currency) => formatMinor(minor, cur);
+
+  // AI assistant state
+  protected aiSummary = signal<string | null>(null);
+  protected aiBusy = signal(false);
+  protected aiError = signal<string | null>(null);
+  protected question = '';
+  protected answer = signal<string | null>(null);
+  protected askBusy = signal(false);
+  protected subscriptions = signal<SubscriptionDto[]>([]);
 
   private inCur = computed(() => this.txs().filter((t) => t.amount.currency === this.currency()));
   protected income = computed(() => this.sumOf('Income'));
@@ -205,7 +268,42 @@ export class InsightsComponent implements OnInit {
     return this.inCur().filter((t) => t.type === type).reduce((s, t) => s + t.amount.amountMinor, 0);
   }
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    this.load();
+    this.api.listSubscriptions().subscribe({
+      next: (s) => this.subscriptions.set(s),
+      error: () => { /* non-fatal */ },
+    });
+  }
+
+  genSummary(): void {
+    if (this.aiBusy()) return;
+    this.aiBusy.set(true);
+    this.aiError.set(null);
+    this.api.aiSummary().subscribe({
+      next: (r) => {
+        this.aiBusy.set(false);
+        if (!r.aiEnabled) { this.aiError.set('AI មិនទាន់បានកំណត់ (OpenAI key)។'); return; }
+        this.aiSummary.set(r.summary || 'គ្មានទិន្នន័យគ្រប់គ្រាន់ដើម្បីវិភាគ។');
+      },
+      error: () => { this.aiBusy.set(false); this.aiError.set('វិភាគមិនបាន។ សូមព្យាយាមម្ដងទៀត។'); },
+    });
+  }
+
+  ask(): void {
+    const q = this.question.trim();
+    if (!q || this.askBusy()) return;
+    this.askBusy.set(true);
+    this.aiError.set(null);
+    this.api.askAi(q).subscribe({
+      next: (r) => {
+        this.askBusy.set(false);
+        if (!r.aiEnabled) { this.aiError.set('AI មិនទាន់បានកំណត់ (OpenAI key)។'); return; }
+        this.answer.set(r.answer || 'ខ្ញុំមិនអាចឆ្លើយសំណួរនេះពីទិន្នន័យដែលមានទេ។');
+      },
+      error: () => { this.askBusy.set(false); this.aiError.set('សួរ AI មិនបាន។ សូមព្យាយាមម្ដងទៀត។'); },
+    });
+  }
 
   private load(): void {
     this.loading.set(true);

@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
-  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer
+  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer, SubscriptionDto
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -127,6 +127,17 @@ export class ApiService {
   confirmKhqr(invoiceId: number): Observable<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }> {
     return this.http.post<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }>(
       `${this.base}/khqr/${invoiceId}/confirm`, {});
+  }
+
+  // ---- AI insights ----
+  aiSummary(): Observable<{ summary: string | null; aiEnabled: boolean }> {
+    return this.http.get<{ summary: string | null; aiEnabled: boolean }>(`${this.base}/insights/ai-summary`);
+  }
+  askAi(question: string): Observable<{ answer: string | null; aiEnabled: boolean }> {
+    return this.http.post<{ answer: string | null; aiEnabled: boolean }>(`${this.base}/insights/ask`, { question });
+  }
+  listSubscriptions(): Observable<SubscriptionDto[]> {
+    return this.http.get<SubscriptionDto[]>(`${this.base}/insights/subscriptions`);
   }
 
   // ---- Notifications ----

@@ -14,6 +14,7 @@ public interface IAiService
     Task<QuickAdd?> ParseTextAsync(string text, CancellationToken ct);
     Task<QuickAdd?> ParseReceiptAsync(string base64Image, CancellationToken ct);
     Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, CancellationToken ct);
+    Task<string?> AnswerQuestionAsync(string question, string jsonStats, CancellationToken ct);
     Task<string?> AnalyzeDebtExcuseAsync(string excuse, CancellationToken ct);
 }
 
@@ -163,6 +164,35 @@ public class OpenAiService : IAiService
         catch (Exception ex)
         {
             _log.LogWarning(ex, "AI insight generation failed");
+            return null;
+        }
+    }
+
+    public async Task<string?> AnswerQuestionAsync(string question, string jsonStats, CancellationToken ct)
+    {
+        if (!IsEnabled || string.IsNullOrWhiteSpace(question)) return null;
+
+        var prompt =
+            "You are a helpful, friendly personal-finance assistant for a Cambodian app. " + LanguageRule + "\n" +
+            "Answer the user's question using ONLY the JSON data provided below — do not invent numbers. " +
+            "If the data can't answer it, say so politely. Reply in the SAME language the user asked in " +
+            "(Khmer question → Khmer answer; English → English). Keep it concise and friendly. " +
+            "Amounts are in minor units: KHR = riel as-is, USD = cents (divide by 100). Format money nicely.\n\n" +
+            $"User's finance data (JSON):\n{jsonStats}";
+
+        try
+        {
+            var chatClient = new ChatClient(_model, _apiKey);
+            var chatResult = await chatClient.CompleteChatAsync(new List<ChatMessage>
+            {
+                new SystemChatMessage(prompt),
+                new UserChatMessage(question)
+            }, cancellationToken: ct);
+            return chatResult.Value.Content[0].Text.Trim();
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "AI question answering failed");
             return null;
         }
     }

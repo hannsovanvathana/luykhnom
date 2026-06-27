@@ -97,6 +97,15 @@ export interface PersonDto {
   telegramUsername?: string | null;
 }
 
+export interface SubscriptionDto {
+  name: string;
+  amountMinor: number;
+  currency: Currency;
+  categoryId?: number | null;
+  lastPaidAt: string;
+  timesSeen: number;
+}
+
 export interface DebtDto {
   id: number;
   personId: number;
