@@ -40,6 +40,13 @@ public class OpenAiService : IAiService
         "If the user's content is in any other language, return exactly {} (empty JSON). " +
         "Never translate into a third language; keep Khmer as Khmer and English as English.";
 
+    // Quality bar for any Khmer prose the model produces (insights, answers, roasts).
+    private const string KhmerStyle =
+        "When you write Khmer, write natural, polite, modern Khmer the way an educated native speaker writes: " +
+        "correct spelling and proper word-spacing, NO romanized/transliterated Khmer, never mix in Thai or Lao " +
+        "characters, use a warm polite tone (សូម / បាន / ណាស់ / ស្រួល), and format money clearly " +
+        "(riel as «1,000៛», dollars as «$1.00»). Avoid stiff machine-translated phrasing.";
+
     // JSON shape + amount/currency rules reused by the text and voice parsers.
     private const string QuickAddSchema =
         "Parse the message into JSON:\n" +
@@ -150,7 +157,7 @@ public class OpenAiService : IAiService
             : "You are a highly supportive and wise financial AI coach. You encourage the user to save money and give polite, constructive feedback based on their spending. Use emojis. Keep it under 4 sentences.";
 
         var prompt =
-            $"{persona}\n{LanguageRule}\n" +
+            $"{persona}\n{LanguageRule}\n{KhmerStyle}\n" +
             "Write your reply in natural, beautiful Khmer (the app's default language).\n\n" +
             $"User's weekly spending stats (JSON):\n{jsonStats}\n\nGenerate the response text directly (no markdown):";
 
@@ -177,6 +184,7 @@ public class OpenAiService : IAiService
             "Answer the user's question using ONLY the JSON data provided below — do not invent numbers. " +
             "If the data can't answer it, say so politely. Reply in the SAME language the user asked in " +
             "(Khmer question → Khmer answer; English → English). Keep it concise and friendly. " +
+            "If you reply in Khmer: " + KhmerStyle + " " +
             "Amounts are in minor units: KHR = riel as-is, USD = cents (divide by 100). Format money nicely.\n\n" +
             $"User's finance data (JSON):\n{jsonStats}";
 
@@ -206,7 +214,7 @@ public class OpenAiService : IAiService
             "A debtor gave this excuse for not repaying money they owe: " +
             $"\"{excuse}\"\n\n" +
             "Analyze it. If it sounds fake or lame, roast it playfully. If it sounds genuine, be mildly empathetic but firm that they still must pay. " +
-            "Write your reply in Khmer, under 3 sentences.";
+            "Write your reply in Khmer, under 3 sentences. " + KhmerStyle;
 
         try
         {

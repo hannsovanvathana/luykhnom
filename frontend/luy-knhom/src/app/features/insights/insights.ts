@@ -46,7 +46,10 @@ const C = 2 * Math.PI * 42; // circumference for r=42
     <!-- AI assistant -->
     <div class="ai card card--pad">
       <div class="ai__head">
-        <span class="ai__title">✨ ជំនួយការ AI</span>
+        <span class="ai__title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5 10.1 10.9 5.5 9l4.6-1.4z"/><path d="M19 14l.7 1.7L21.5 16l-1.8.6L19 18.5l-.7-1.9L16.5 16l1.8-.3z"/></svg>
+          ជំនួយការ AI
+        </span>
         <button class="ai__gen" (click)="genSummary()" [disabled]="aiBusy()">
           {{ aiBusy() ? 'កំពុងវិភាគ…' : 'វិភាគចំណាយ' }}
         </button>
@@ -191,7 +194,7 @@ const C = 2 * Math.PI * 42; // circumference for r=42
     /* AI assistant */
     .ai { margin-bottom:var(--space-4); }
     .ai__head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); }
-    .ai__title { font-size:14px; font-weight:600; }
+    .ai__title { display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:var(--accent); }
     .ai__gen { border:0.5px solid var(--accent); background:var(--accent-soft); color:var(--accent); font-family:var(--font-app); font-size:12.5px; font-weight:500; padding:8px 12px; border-radius:99px; cursor:pointer; }
     .ai__gen:disabled { opacity:.55; }
     .ai__text, .ai__answer { font-size:13.5px; line-height:1.7; margin:var(--space-3) 0 0; color:var(--text); white-space:pre-wrap; }

@@ -75,10 +75,20 @@ import { formatMoney, toMinor } from '../../core/money';
           <button class="act" (click)="showInst.set(!showInst()); showPay.set(false)">បង់រំលស់</button>
           @if (det.debt.direction === 'Receivable') {
             <button class="act" (click)="remind(det)" [disabled]="remindBusy()">
-              {{ remindBusy() ? 'កំពុង…' : (det.debt.debtorLinked ? 'ផ្ញើការរំលឹក' : '📨 អញ្ជើញឱ្យភ្ជាប់') }}
+              @if (remindBusy()) { <span>កំពុង…</span> }
+              @else if (det.debt.debtorLinked) {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+                <span>ផ្ញើការរំលឹក</span>
+              } @else {
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <span>អញ្ជើញឱ្យភ្ជាប់</span>
+              }
             </button>
             @if (det.debt.personPhone && !det.debt.debtorLinked) {
-              <button class="act" (click)="smsRemind(det)">📱 រំលឹកតាម SMS</button>
+              <button class="act" (click)="smsRemind(det)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span>រំលឹកតាម SMS</span>
+              </button>
             }
           }
           <button class="act act--accent" (click)="genKhqr()" [disabled]="khqrBusy()">
@@ -167,7 +177,11 @@ import { formatMoney, toMinor } from '../../core/money';
             <div class="qr__actions">
               <button class="act act--accent" (click)="share(q)">ចែករំលែក</button>
               <button class="act act--ok" (click)="confirmKhqr(q)" [disabled]="confirmBusy()">
-                {{ confirmBusy() ? 'កំពុង…' : '✓ បានទទួលប្រាក់ហើយ' }}
+                @if (confirmBusy()) { <span>កំពុង…</span> }
+                @else {
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>បានទទួលប្រាក់ហើយ</span>
+                }
               </button>
             </div>
             <p class="qr__hint">បើទទួលប្រាក់ដោយផ្ទាល់រួចហើយ ចុច «បានទទួលប្រាក់ហើយ» ដើម្បីកត់ត្រា។</p>
@@ -254,8 +268,10 @@ import { formatMoney, toMinor } from '../../core/money';
     .share-trust-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; background: var(--bg); color: var(--text); border: 0.5px solid var(--hairline); padding: 6px 10px; border-radius: 99px; cursor: pointer; font-family: var(--font-app); }
     
     .actions { display:flex; gap:var(--space-2); margin:var(--space-4) 0; }
-    .act { flex:1; padding:13px; border-radius:var(--radius-md); border:0.5px solid var(--hairline);
-      background:var(--surface); color:var(--text); font-weight:500; cursor:pointer; font-family:var(--font-app); }
+    .act { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      padding:13px; border-radius:var(--radius-md); border:0.5px solid var(--hairline);
+      background:var(--surface); color:var(--text); font-weight:500; font-size:14px; cursor:pointer; font-family:var(--font-app); }
+    .act svg { flex-shrink:0; }
     .act--accent { background:var(--accent); color:var(--accent-text); border-color:transparent; }
     .act--ok { background:var(--success); color:#fff; border-color:transparent; }
     .act:disabled { opacity:.55; cursor:default; }
@@ -823,11 +839,11 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   shareTrustCard(debt: import('../../core/models').DebtDto): void {
     let msg = ``;
     if (debt.trustScore >= 800) {
-      msg = `🏆 ${debt.personName} មានពិន្ទុទុកចិត្ត ${debt.trustScore}/1000 ល្អណាស់! គាត់តែងតែសងប្រាក់ទាន់ពេលវេលា។`;
+      msg = `${debt.personName} មានពិន្ទុទុកចិត្ត ${debt.trustScore}/1000 ល្អណាស់! គាត់តែងតែសងប្រាក់ទាន់ពេលវេលា។`;
     } else if (debt.trustScore >= 500) {
-      msg = `⚠️ ${debt.personName} មានពិន្ទុទុកចិត្តត្រឹមតែ ${debt.trustScore}/1000 ប៉ុណ្ណោះ។`;
+      msg = `${debt.personName} មានពិន្ទុទុកចិត្តត្រឹមតែ ${debt.trustScore}/1000 ប៉ុណ្ណោះ។`;
     } else {
-      msg = `☠️ បញ្ជីខ្មៅ: ${debt.personName} មានពិន្ទុទុកចិត្តទាបបំផុត ${debt.trustScore}/1000! សូមប្រយ័ត្នពេលឱ្យខ្ចីប្រាក់។`;
+      msg = `បញ្ជីខ្មៅ៖ ${debt.personName} មានពិន្ទុទុកចិត្តទាបបំផុត ${debt.trustScore}/1000! សូមប្រយ័ត្នពេលឱ្យខ្ចីប្រាក់។`;
     }
     this.shareTextAndPng(msg);
   }

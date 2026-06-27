@@ -66,7 +66,7 @@ import { TelegramService } from '../../core/telegram.service';
     } @else if (filtered().length === 0) {
       <div class="empty">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="40" height="40"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        <p>{{ dir() === 'Shame' ? 'គ្មាននរណាម្នាក់ចូលបញ្ជីខ្មៅទេ 🎉' : 'មិនទាន់មានទិន្នន័យ' }}</p>
+        <p>{{ dir() === 'Shame' ? 'គ្មាននរណាម្នាក់ចូលបញ្ជីខ្មៅទេ' : 'មិនទាន់មានទិន្នន័យ' }}</p>
         @if (dir() !== 'Shame') {
           <button class="btn btn--primary empty__cta" (click)="add()">+ បង្កើតបំណុល</button>
         }
@@ -87,34 +87,25 @@ import { TelegramService } from '../../core/telegram.service';
                 </span>
               </div>
               <div class="row__sub">
-                @if (d.dueDate) { <span>ផុត {{ d.dueDate | date:'d MMM' }}</span><span class="dot">·</span> }
                 <span class="status status--{{ d.status.toLowerCase() }}">{{ statusKh(d.status) }}</span>
+                @if (d.dueDate) { <span class="dot">·</span><span>ផុត {{ d.dueDate | date:'d MMM' }}</span> }
                 @if (d.risk === 'High') {
                   <span class="dot">·</span>
                   <span class="risk risk--high">ហានិភ័យខ្ពស់</span>
-                } @else if (d.risk === 'Medium') {
-                  <span class="dot">·</span>
-                  <span class="risk risk--medium">ហានិភ័យមធ្យម</span>
                 }
-                @if (dir() === 'Receivable' && d.debtorLinked) {
+                @if (dir() === 'Receivable' && d.remaining.amountMinor > 0) {
                   <span class="dot">·</span>
-                  <span class="auto-badge">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
-                    ស្វ័យរំលឹក
-                  </span>
-                } @else if (dir() === 'Receivable') {
-                  <span class="dot">·</span>
-                  <span class="auto-badge unlinked-badge clickable-badge" (click)="remind(d, $event)" title="ផ្ញើតំណភ្ជាប់ ➜ បន្ទាប់រំលឹកដោយស្វ័យប្រវត្តិ">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                    ភ្ជាប់ដើម្បីរំលឹក
-                  </span>
-                }
-                @if (d.lastRemindedAt) {
-                  <span class="dot">·</span>
-                  <span class="auto-badge clickable-badge" style="color:var(--success)" (click)="remind(d, $event)">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><polyline points="20 6 9 17 4 12"/></svg>
-                    បានរំលឹករួចហើយ
-                  </span>
+                  @if (d.debtorLinked) {
+                    <span class="conn conn--on">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+                      ស្វ័យរំលឹក
+                    </span>
+                  } @else {
+                    <span class="conn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                      មិនបានភ្ជាប់
+                    </span>
+                  }
                 }
               </div>
             </div>
@@ -152,12 +143,12 @@ import { TelegramService } from '../../core/telegram.service';
 
     .dash { margin-bottom:var(--space-4); }
     .dash__grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-3); }
-    .dash__card { background:var(--surface); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:4px; }
+    .dash__card { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-3) var(--space-4); display:flex; flex-direction:column; gap:4px; }
     .dash__card--income .dash__val { color:var(--success); }
     .dash__card--expense .dash__val { color:var(--danger); }
     .dash__card--danger .dash__val { color:var(--danger); }
     .dash__lbl { font-size:12px; color:var(--text-muted); font-weight:500; font-family:var(--font-app); }
-    .dash__val { font-size:16px; font-weight:700; font-family:var(--font-mono); }
+    .dash__val { font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }
 
     .seg {
       display:flex; background:var(--surface); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px;
@@ -215,25 +206,22 @@ import { TelegramService } from '../../core/telegram.service';
     .status--overdue { color:var(--danger); }
     .status--cancelled { color:var(--text-muted); text-decoration:line-through; }
     
-    .risk { font-size:11px; font-weight:600; border-radius:4px; padding:2px 4px; }
-    .risk--high { background:rgba(210,85,63,0.15); color:var(--danger); }
-    .risk--medium { background:rgba(240,165,0,0.15); color:#d97706; }
+    .risk { font-size:11px; font-weight:500; border-radius:4px; padding:1px 5px; }
+    .risk--high { background:rgba(210,85,63,0.12); color:var(--danger); }
+
+    /* Single connection-state chip (replaces the old stack of reminder badges). */
+    .conn { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:500; color:var(--text-tertiary); }
+    .conn--on { color:var(--success); }
 
     .trust-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 5px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
     .trust-badge--good { background: rgba(30,158,106,0.1); color: var(--success); }
     .trust-badge--warn { background: rgba(240,165,0,0.1); color: #d97706; }
     .trust-badge--bad { background: rgba(210,85,63,0.1); color: var(--danger); }
 
-    .auto-badge { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:500; color:var(--accent); }
-    .auto-badge svg { color:var(--accent); }
-
     .row__right { display:flex; align-items:center; gap:4px; }
     .row__amt { font-size:15px; font-weight:600; }
     .money--shame { color:var(--danger); }
     .row__chevron { color:var(--text-muted); opacity:0.5; }
-    .clickable-badge { cursor:pointer; padding: 2px 4px; border-radius: 4px; transition: background 0.15s; }
-    .clickable-badge:active { background: rgba(30,158,106,0.15); }
-    .unlinked-badge, .unlinked-badge svg { color: var(--warning); }
 
     /* Inline "new debt" pill — replaces the floating FAB so it never overlaps content. */
     .new-btn {

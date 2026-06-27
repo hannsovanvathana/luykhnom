@@ -15,7 +15,10 @@ import { categoryIconSvg } from '../../core/category-icon';
         <div class="head__hello">សួស្ដី</div>
         <div class="head__name">{{ auth.user()?.displayName || 'អ្នកប្រើ' }}</div>
         @if (streak() >= 2) {
-          <div class="streak">🔥 កត់ត្រា {{ streak() }} ថ្ងៃជាប់គ្នា</div>
+          <div class="streak">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M12 2c1 3 4 4 4 8a4 4 0 0 1-8 0c0-1 .5-2 1-2.5C9 9 9 6 12 2z"/><path d="M12 22a6 6 0 0 0 6-6c0-2-1.5-3.5-3-5 0 2-1 3-3 3.5"/></svg>
+            កត់ត្រា {{ streak() }} ថ្ងៃជាប់គ្នា
+          </div>
         }
       </div>
       <button class="icon-btn head__bell" type="button" (click)="toggleNotifications()" aria-label="ការជូនដំណឹង">
@@ -195,7 +198,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     .head { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:var(--space-4); }
     .head__hello { color:var(--text-muted); font-size:12.5px; font-weight:400; letter-spacing:0.01em; }
     .head__name { font-size:20px; font-weight:600; line-height:1.3; }
-    .streak { display:inline-block; margin-top:5px; font-size:12px; font-weight:500; color:#d9921a; background:rgba(217,146,26,0.12); padding:3px 9px; border-radius:99px; }
+    .streak { display:inline-flex; align-items:center; gap:4px; margin-top:5px; font-size:12px; font-weight:500; color:#d9921a; background:rgba(217,146,26,0.12); padding:3px 9px; border-radius:99px; }
     .head__bell { width:40px; height:40px; }
 
     /* Hero balance card */
