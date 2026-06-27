@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
-  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer, SubscriptionDto
+  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -138,6 +138,9 @@ export class ApiService {
   }
   listSubscriptions(): Observable<SubscriptionDto[]> {
     return this.http.get<SubscriptionDto[]>(`${this.base}/insights/subscriptions`);
+  }
+  financialReport(): Observable<FinancialReportDto> {
+    return this.http.get<FinancialReportDto>(`${this.base}/insights/financial-report`);
   }
 
   // ---- Notifications ----

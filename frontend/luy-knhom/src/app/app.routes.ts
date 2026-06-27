@@ -17,6 +17,7 @@ export const routes: Routes = [
       { path: 'edit/:id', loadComponent: () => import('./features/add-transaction/add-transaction').then((m) => m.AddTransactionComponent) },
       { path: 'history', loadComponent: () => import('./features/history/history').then((m) => m.HistoryComponent) },
       { path: 'insights', loadComponent: () => import('./features/insights/insights').then((m) => m.InsightsComponent) },
+      { path: 'report', loadComponent: () => import('./features/report/report').then((m) => m.ReportComponent) },
       { path: 'debts', loadComponent: () => import('./features/debts/debts').then((m) => m.DebtsComponent) },
       { path: 'debts/new', loadComponent: () => import('./features/debts/debt-new').then((m) => m.DebtNewComponent) },
       { path: 'debts/:id', loadComponent: () => import('./features/debt-detail/debt-detail').then((m) => m.DebtDetailComponent) },

@@ -59,6 +59,7 @@ public class TelegramBotHostedService : BackgroundService
                 new() { Command = "start",   Description = "ចាប់ផ្ដើម / Welcome" },
                 new() { Command = "app",     Description = "បើកកម្មវិធី លុយខ្ញុំ" },
                 new() { Command = "balance", Description = "សមតុល្យខែនេះ" },
+                new() { Command = "report",  Description = "របាយការណ៍ហិរញ្ញវត្ថុ (Net worth · AR/AP)" },
                 new() { Command = "today",   Description = "ប្រតិបត្តិការថ្ងៃនេះ" },
                 new() { Command = "debts",   Description = "បំណុលគេជំពាក់ខ្ញុំ" },
                 new() { Command = "help",    Description = "ជំនួយ" },
@@ -203,6 +204,9 @@ public class TelegramBotHostedService : BackgroundService
                     case "/balance":
                         response = await SendBalanceAsync(msg.Chat.Id, fromId, ct);
                         break;
+                    case "/report":
+                        response = await SendReportAsync(msg.Chat.Id, fromId, ct);
+                        break;
                     case "/today":
                         response = await SendTodayAsync(msg.Chat.Id, fromId, ct);
                         break;
@@ -340,6 +344,7 @@ public class TelegramBotHostedService : BackgroundService
             "/start — ចាប់ផ្ដើម\n" +
             "/app — បើកកម្មវិធី លុយខ្ញុំ\n" +
             "/balance — សមតុល្យខែនេះ\n" +
+            "/report — របាយការណ៍ហិរញ្ញវត្ថុ (ទ្រព្យសុទ្ធ · AR/AP · P&L)\n" +
             "/today — ប្រតិបត្តិការថ្ងៃនេះ\n" +
             "/debts — បំណុលគេជំពាក់ខ្ញុំ (រំលឹក · KHQR · សងហើយ)\n" +
             "/collect — រំលឹកអ្នកជំពាក់ហួសកំណត់ទាំងអស់ម្ដង\n" +
@@ -396,6 +401,60 @@ public class TelegramBotHostedService : BackgroundService
             lines.Add($"  ចំណាយ: {FormatMinor(exp, cur)}");
             lines.Add($"  សមតុល្យ: {FormatMinor(inc - exp, cur)}");
         }
+        return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+    }
+
+    /// <summary>Accountant-style snapshot: net worth (cash + AR − AP), receivables/payables with overdue, and this month's P&amp;L — per currency.</summary>
+    private async Task<Message?> SendReportAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var txs = await db.Transactions.Where(t => t.UserId == user.Id)
+            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt }).ToListAsync(ct);
+        var debts = await db.Debts.Include(d => d.Payments)
+            .Where(d => d.UserId == user.Id && d.Status != DebtStatus.Cancelled).ToListAsync(ct);
+
+        var currencies = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var t in txs) currencies.Add(t.Currency);
+        foreach (var d in debts) currencies.Add(d.Currency);
+        if (currencies.Count == 0) currencies.Add("KHR");
+
+        var lines = new List<string> { $"របាយការណ៍ហិរញ្ញវត្ថុ ({now:yyyy-MM-dd})" };
+        foreach (var cur in currencies)
+        {
+            var income = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
+            var expense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense).Sum(t => t.AmountMinor);
+            var monthInc = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthExp = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var cash = income - expense;
+
+            long receivable = 0, payable = 0, arOverdue = 0, apOverdue = 0;
+            foreach (var d in debts.Where(d => d.Currency == cur))
+            {
+                var approved = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
+                var remaining = Math.Max(0, d.PrincipalMinor - approved);
+                if (remaining <= 0 || d.Status == DebtStatus.Paid) continue;
+                var overdue = d.DueDate is { } due && due.Date < now.Date;
+                if (d.Direction == DebtDirection.Receivable) { receivable += remaining; if (overdue) arOverdue += remaining; }
+                else { payable += remaining; if (overdue) apOverdue += remaining; }
+            }
+
+            lines.Add($"\n— {cur} —");
+            lines.Add($"ទ្រព្យសម្បត្តិសុទ្ធ (Net worth): {FormatMinor(cash + receivable - payable, cur)}");
+            lines.Add($"  សាច់ប្រាក់: {FormatMinor(cash, cur)}");
+            lines.Add($"  គេជំពាក់ខ្ញុំ (AR): {FormatMinor(receivable, cur)}" + (arOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(arOverdue, cur)})" : ""));
+            lines.Add($"  ខ្ញុំជំពាក់គេ (AP): {FormatMinor(payable, cur)}" + (apOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(apOverdue, cur)})" : ""));
+            lines.Add($"ខែនេះ៖ ចំណូល {FormatMinor(monthInc, cur)} · ចំណាយ {FormatMinor(monthExp, cur)} · សុទ្ធ {FormatMinor(monthInc - monthExp, cur)}");
+        }
+
         return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
     }
 

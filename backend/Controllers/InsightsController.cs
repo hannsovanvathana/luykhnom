@@ -79,6 +79,84 @@ public class InsightsController : ControllerBase
         return Ok(subs);
     }
 
+    public record AgingDto(long CurrentMinor, long Days1to30Minor, long Days31to60Minor, long Days61to90Minor, long Days90PlusMinor);
+    public record CurrencyReportDto(
+        string Currency,
+        long CashMinor, long ReceivableMinor, long PayableMinor, long NetWorthMinor,
+        AgingDto ReceivableAging, AgingDto PayableAging,
+        long MonthIncomeMinor, long MonthExpenseMinor, long MonthNetMinor);
+    public record FinancialReportDto(IReadOnlyList<CurrencyReportDto> Currencies, DateTime GeneratedAt);
+
+    /// <summary>
+    /// Accountant-grade snapshot per currency (no FX conversion, per the money rule):
+    /// net worth = cash (all-time income − expense) + accounts receivable − accounts payable;
+    /// AR/AP aging buckets by days past due; and this month's income statement (P&amp;L).
+    /// </summary>
+    [HttpGet("financial-report")]
+    public async Task<ActionResult<FinancialReportDto>> FinancialReport(CancellationToken ct)
+    {
+        var userId = GetUserId();
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var txs = await _db.Transactions
+            .Where(t => t.UserId == userId)
+            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt })
+            .ToListAsync(ct);
+
+        var debts = await _db.Debts
+            .Include(d => d.Payments)
+            .Where(d => d.UserId == userId && d.Status != DebtStatus.Cancelled)
+            .ToListAsync(ct);
+
+        var currencies = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var t in txs) currencies.Add(t.Currency);
+        foreach (var d in debts) currencies.Add(d.Currency);
+        if (currencies.Count == 0) currencies.Add("KHR");
+
+        var blocks = new List<CurrencyReportDto>();
+        foreach (var cur in currencies)
+        {
+            var income = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
+            var expense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense).Sum(t => t.AmountMinor);
+            var monthIncome = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthExpense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var cash = income - expense;
+
+            long receivable = 0, payable = 0;
+            var ar = new long[5];
+            var ap = new long[5];
+            foreach (var d in debts.Where(d => d.Currency == cur))
+            {
+                var approved = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
+                var remaining = Math.Max(0, d.PrincipalMinor - approved);
+                if (remaining <= 0 || d.Status == DebtStatus.Paid) continue;
+                var b = AgeBucket(d.DueDate, now);
+                if (d.Direction == DebtDirection.Receivable) { receivable += remaining; ar[b] += remaining; }
+                else { payable += remaining; ap[b] += remaining; }
+            }
+
+            blocks.Add(new CurrencyReportDto(
+                cur, cash, receivable, payable, cash + receivable - payable,
+                new AgingDto(ar[0], ar[1], ar[2], ar[3], ar[4]),
+                new AgingDto(ap[0], ap[1], ap[2], ap[3], ap[4]),
+                monthIncome, monthExpense, monthIncome - monthExpense));
+        }
+
+        return Ok(new FinancialReportDto(blocks, now));
+    }
+
+    /// <summary>0=current/not due, 1=1-30, 2=31-60, 3=61-90, 4=90+ days past due.</summary>
+    private static int AgeBucket(DateTime? dueDate, DateTime now)
+    {
+        if (dueDate is not { } due || due.Date >= now.Date) return 0;
+        var days = (now.Date - due.Date).Days;
+        if (days <= 30) return 1;
+        if (days <= 60) return 2;
+        if (days <= 90) return 3;
+        return 4;
+    }
+
     /// <summary>Compact JSON of the last 3 months (per-currency totals + current-month category breakdown) for the AI.</summary>
     private async Task<string> BuildStatsJsonAsync(long userId, CancellationToken ct)
     {

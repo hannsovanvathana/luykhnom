@@ -106,6 +106,32 @@ export interface SubscriptionDto {
   timesSeen: number;
 }
 
+export interface AgingDto {
+  currentMinor: number;
+  days1to30Minor: number;
+  days31to60Minor: number;
+  days61to90Minor: number;
+  days90PlusMinor: number;
+}
+
+export interface CurrencyReportDto {
+  currency: Currency;
+  cashMinor: number;
+  receivableMinor: number;
+  payableMinor: number;
+  netWorthMinor: number;
+  receivableAging: AgingDto;
+  payableAging: AgingDto;
+  monthIncomeMinor: number;
+  monthExpenseMinor: number;
+  monthNetMinor: number;
+}
+
+export interface FinancialReportDto {
+  currencies: CurrencyReportDto[];
+  generatedAt: string;
+}
+
 export interface DebtDto {
   id: number;
   personId: number;
