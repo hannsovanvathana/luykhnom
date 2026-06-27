@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
+import { TelegramService } from '../../core/telegram.service';
 import { Currency, GoalDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
 import { FormsModule } from '@angular/forms';
@@ -125,6 +126,7 @@ import { DatePipe } from '@angular/common';
 })
 export class GoalsComponent implements OnInit {
   private api = inject(ApiService);
+  private tg = inject(TelegramService);
   
   protected goals = signal<GoalDto[]>([]);
   protected loading = signal(true);
@@ -215,12 +217,12 @@ export class GoalsComponent implements OnInit {
     }
   }
 
-  deleteGoal() {
-    if (this.editingId() && confirm('តើអ្នកពិតជាចង់លុបមែនទេ?')) {
-      this.api.deleteGoal(this.editingId()!).subscribe(() => {
-        this.closeForm();
-        this.load();
-      });
-    }
+  async deleteGoal() {
+    if (!this.editingId()) return;
+    if (!(await this.tg.confirm('តើអ្នកពិតជាចង់លុបមែនទេ?'))) return;
+    this.api.deleteGoal(this.editingId()!).subscribe(() => {
+      this.closeForm();
+      this.load();
+    });
   }
 }

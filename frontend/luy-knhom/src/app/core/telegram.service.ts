@@ -22,6 +22,7 @@ interface TelegramWebApp {
   openTelegramLink?(url: string): void;
   shareMessage?(msgId: string, cb?: (ok: boolean) => void): void;
   showConfirm?(message: string, cb: (confirmed: boolean) => void): void;
+  showAlert?(message: string, cb?: () => void): void;
   HapticFeedback?: { impactOccurred(style: string): void };
 }
 
@@ -107,6 +108,26 @@ export class TelegramService {
       });
     }
     return Promise.resolve(window.confirm(message));
+  }
+
+  /**
+   * Native alert dialog. Inside Telegram uses WebApp.showAlert (the browser
+   * `alert()` is unreliable / blocked in some Telegram webviews); falls back to
+   * the browser dialog elsewhere. Returns a Promise that resolves when dismissed.
+   */
+  alert(message: string): Promise<void> {
+    if (this.wa?.showAlert) {
+      return new Promise<void>((resolve) => {
+        try {
+          this.wa!.showAlert!(message, () => resolve());
+        } catch {
+          window.alert(message);
+          resolve();
+        }
+      });
+    }
+    window.alert(message);
+    return Promise.resolve();
   }
 
   /** Mirror Telegram's stable viewport height into the --app-height CSS var. */

@@ -607,7 +607,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
         this.tg.haptic();
         // The original debt is cancelled. The new ones are created.
         // It's best to go back to the list so they see all the new installments.
-        alert('បានបំបែកជាការបង់រំលស់ជោគជ័យ។');
+        this.tg.alert('បានបំបែកជាការបង់រំលស់ជោគជ័យ។');
         this.router.navigateByUrl('/debts');
       },
       error: (e) => {
@@ -761,11 +761,11 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
         }
 
         if (r.channel === 'DebtorTelegram') {
-          alert(r.message);
+          this.tg.alert(r.message);
         } else if (r.channel === 'OwnerShare') {
           this.shareTextAndPng(r.message, r.khqrPngBase64);
         } else if (r.channel === 'Skipped') {
-          alert(r.message);
+          this.tg.alert(r.message);
         }
       },
       error: (e) => {
@@ -797,9 +797,9 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     }
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(text);
-      alert('បានចម្លងតំណទៅក្ដារតម្រៀប (Clipboard)');
+      this.tg.alert('បានចម្លងតំណទៅក្ដារតម្រៀប (Clipboard)');
     } else {
-      alert(text);
+      this.tg.alert(text);
     }
   }
 

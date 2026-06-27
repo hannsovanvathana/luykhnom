@@ -299,33 +299,33 @@ export class DebtsComponent implements OnInit {
         // Update local state so it says "Just now" if we had timeago, but here we just update date
         d.lastRemindedAt = new Date().toISOString();
         if (r.channel === 'DebtorTelegram') {
-          alert(r.message);
+          this.tg.alert(r.message);
         } else if (r.channel === 'OwnerShare') {
            this.shareTextAndPng(r.message, r.khqrPngBase64);
         } else if (r.channel === 'Skipped') {
-          alert(r.message);
+          this.tg.alert(r.message);
         }
       },
       error: (e) => {
-        alert(e?.error?.error || 'មិនអាចផ្ញើការរំលឹកបានទេ');
+        this.tg.alert(e?.error?.error || 'មិនអាចផ្ញើការរំលឹកបានទេ');
       }
     });
   }
 
-  collectAll(): void {
-    if (!confirm('តើអ្នកពិតជាចង់ផ្ញើសាររំលឹកទៅកាន់អ្នកជំពាក់ទាំងអស់មែនទេ?')) return;
+  async collectAll(): Promise<void> {
+    if (!(await this.tg.confirm('តើអ្នកពិតជាចង់ផ្ញើសាររំលឹកទៅកាន់អ្នកជំពាក់ទាំងអស់មែនទេ?'))) return;
     this.busyCollect.set(true);
     this.api.collectAllDebts().subscribe({
       next: (res) => {
         this.busyCollect.set(false);
         this.tg.haptic();
-        alert(res.message);
+        this.tg.alert(res.message);
         // Refresh the list to update "Just now" dots
         this.api.listDebts().subscribe(d => this.debts.set(d));
       },
       error: (e) => {
         this.busyCollect.set(false);
-        alert(e?.error?.error || 'មានបញ្ហាក្នុងការផ្ញើសាររំលឹក');
+        this.tg.alert(e?.error?.error || 'មានបញ្ហាក្នុងការផ្ញើសាររំលឹក');
       }
     });
   }
@@ -359,9 +359,9 @@ export class DebtsComponent implements OnInit {
     }
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(text);
-      alert('បានចម្លងតំណទៅក្ដារតម្រៀប (Clipboard)');
+      this.tg.alert('បានចម្លងតំណទៅក្ដារតម្រៀប (Clipboard)');
     } else {
-      alert(text);
+      this.tg.alert(text);
     }
   }
 
