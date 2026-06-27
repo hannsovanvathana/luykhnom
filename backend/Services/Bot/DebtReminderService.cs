@@ -164,9 +164,7 @@ public class DebtReminderService : IDebtReminderService
         debt.LastRemindedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
-        var shareMsg = string.IsNullOrWhiteSpace(link)
-            ? $"ផ្ញើការរំលឹកទៅ {debt.Person.Name} ដើម្បីទារ៖ ចំនួន {amountText}"
-            : $"ផ្ញើតំណនេះទៅ {debt.Person.Name} ដើម្បីទារ៖ {link}";
+        var shareMsg = BuildOwnerShareMessage(debt.Person, amountText, link);
 
         return new ReminderResult(
             ReminderChannel.OwnerShare,
@@ -174,6 +172,26 @@ public class DebtReminderService : IDebtReminderService
             link,
             khqrBase64,
             debt.LastRemindedAt);
+    }
+
+    /// <summary>
+    /// Message the owner forwards to an un-connected debtor. A bot cannot cold-DM by
+    /// phone/username, so we hand the owner the reminder text plus one-tap contact
+    /// shortcuts (t.me/username, phone) and the connect link that enables auto-DMs later.
+    /// </summary>
+    private static string BuildOwnerShareMessage(Person person, string amountText, string link)
+    {
+        var lines = new List<string>
+        {
+            $"រំលឹក៖ {person.Name} ជំពាក់ {amountText}",
+        };
+        if (!string.IsNullOrWhiteSpace(person.TelegramUsername))
+            lines.Add($"👉 បើកជជែក៖ https://t.me/{person.TelegramUsername.TrimStart('@')}");
+        if (!string.IsNullOrWhiteSpace(person.Phone))
+            lines.Add($"📞 {person.Phone}");
+        if (!string.IsNullOrWhiteSpace(link))
+            lines.Add($"🔗 ផ្ញើតំណនេះឲ្យគេ (ភ្ជាប់ ➜ បន្ទាប់រំលឹកដោយស្វ័យប្រវត្តិ)៖ {link}");
+        return string.Join('\n', lines);
     }
 
     /// <summary>Builds a Khmer reminder caption whose firmness escalates with how overdue the debt is.</summary>
