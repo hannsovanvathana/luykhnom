@@ -125,6 +125,8 @@ export interface CurrencyReportDto {
   monthIncomeMinor: number;
   monthExpenseMinor: number;
   monthNetMinor: number;
+  collectedMinor: number;
+  overdueReceivableMinor: number;
 }
 
 export interface FinancialReportDto {

@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
-import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto } from '../../core/models';
+import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto, FinancialReportDto } from '../../core/models';
 import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
@@ -81,6 +81,16 @@ import { categoryIconSvg } from '../../core/category-icon';
         </div>
       }
     </section>
+
+    @if (netWorth() !== null) {
+      <button class="networth card" type="button" (click)="go('/report')">
+        <div class="networth__left">
+          <div class="networth__label">ទ្រព្យសម្បត្តិសុទ្ធ</div>
+          <div class="money networth__val" [class.money--expense]="netWorth()! < 0">{{ fmt(netWorth()!) }}</div>
+        </div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="networth__chevron"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    }
 
     <section class="quick">
       <button class="qa" type="button" (click)="go('/add')">
@@ -199,6 +209,14 @@ import { categoryIconSvg } from '../../core/category-icon';
     .head__hello { color:var(--text-muted); font-size:12.5px; font-weight:400; letter-spacing:0.01em; }
     .head__name { font-size:20px; font-weight:600; line-height:1.3; }
     .streak { display:inline-flex; align-items:center; gap:4px; margin-top:5px; font-size:12px; font-weight:500; color:#d9921a; background:rgba(217,146,26,0.12); padding:3px 9px; border-radius:99px; }
+
+    .networth { display:flex; align-items:center; justify-content:space-between; width:100%; gap:var(--space-3);
+      padding:var(--space-4); margin-bottom:var(--space-4); border:0.5px solid var(--hairline);
+      background:var(--surface); cursor:pointer; text-align:left; font-family:var(--font-app); }
+    .networth:active { background:var(--bg); }
+    .networth__label { font-size:12.5px; color:var(--text-muted); }
+    .networth__val { font-size:20px; font-weight:600; text-align:left; font-variant-numeric:tabular-nums; margin-top:2px; }
+    .networth__chevron { color:var(--text-muted); opacity:0.5; flex-shrink:0; }
     .head__bell { width:40px; height:40px; }
 
     /* Hero balance card */
@@ -378,6 +396,15 @@ export class HomeComponent implements OnInit {
   protected loading = signal(true);
   protected txs = signal<TransactionDto[]>([]);
   private sum = signal<MonthlySummary | null>(null);
+  private report = signal<FinancialReportDto | null>(null);
+
+  /** Net worth for the currently selected currency (null until loaded / if no data). */
+  protected netWorth = computed<number | null>(() => {
+    const r = this.report();
+    if (!r) return null;
+    const block = r.currencies.find((c) => c.currency === this.currency());
+    return block ? block.netWorthMinor : null;
+  });
 
   /** Consecutive days (ending today, or yesterday if nothing logged yet today) with a transaction. */
   protected streak = computed(() => {
@@ -511,5 +538,9 @@ export class HomeComponent implements OnInit {
       this.loading.set(false);
     });
     this.loadNotifications();
+    this.api.financialReport().subscribe({
+      next: (r) => this.report.set(r),
+      error: () => { /* non-fatal */ },
+    });
   }
 }

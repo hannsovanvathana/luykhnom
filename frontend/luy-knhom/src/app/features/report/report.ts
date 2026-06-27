@@ -54,6 +54,18 @@ import { formatMinor } from '../../core/money';
           </div>
         </section>
 
+        <!-- KPIs -->
+        <div class="kpis">
+          <div class="kpi">
+            <div class="kpi__v">{{ collectionRate(b) }}</div>
+            <div class="kpi__k">អត្រាប្រមូលបាន</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi__v" [class.kpi__v--bad]="overdueRate(b) !== '—' && b.overdueReceivableMinor > 0">{{ overdueRate(b) }}</div>
+            <div class="kpi__k">បំណុលហួសកំណត់</div>
+          </div>
+        </div>
+
         <!-- This month P&L -->
         <h2 class="section-title">លទ្ធផលប្រតិបត្តិការ ខែនេះ</h2>
         <section class="card pnl">
@@ -97,6 +109,10 @@ import { formatMinor } from '../../core/money';
           </section>
         }
 
+        <div class="method">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          <span>ទ្រព្យសម្បត្តិសុទ្ធ = សាច់ប្រាក់ (ចំណូល − ចំណាយ) + គេជំពាក់ខ្ញុំ − ខ្ញុំជំពាក់គេ។ គិតដោយឡែកតាមរូបិយប័ណ្ណ (មិនបម្លែងរូបិយប័ណ្ណ)។</span>
+        </div>
         <p class="generated">ធ្វើបច្ចុប្បន្នភាព៖ {{ report()!.generatedAt | date:'d MMM y, HH:mm' }}</p>
       }
     }
@@ -133,6 +149,15 @@ import { formatMinor } from '../../core/money';
     .aging__v--late { color:var(--danger); }
 
     .generated { text-align:center; font-size:11.5px; color:var(--text-tertiary); margin-top:var(--space-2); }
+
+    .kpis { display:flex; gap:var(--space-3); margin-bottom:var(--space-4); }
+    .kpi { flex:1; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-3) var(--space-4); text-align:center; }
+    .kpi__v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--success); }
+    .kpi__v--bad { color:var(--danger); }
+    .kpi__k { font-size:11.5px; color:var(--text-muted); margin-top:2px; }
+
+    .method { display:flex; align-items:flex-start; gap:6px; font-size:11.5px; line-height:1.7; color:var(--text-muted); background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-3); margin-top:var(--space-2); }
+    .method svg { flex-shrink:0; margin-top:2px; color:var(--text-tertiary); }
   `],
 })
 export class ReportComponent implements OnInit {
@@ -170,6 +195,19 @@ export class ReportComponent implements OnInit {
       { label: 'ហួស ៦១–៩០ ថ្ងៃ', minor: a.days61to90Minor, late: true },
       { label: 'ហួស ៩០+ ថ្ងៃ', minor: a.days90PlusMinor, late: true },
     ];
+  }
+
+  /** Share of total receivables ever raised that has been collected. */
+  protected collectionRate(b: CurrencyReportDto): string {
+    const denom = b.collectedMinor + b.receivableMinor;
+    if (denom <= 0) return '—';
+    return Math.round((b.collectedMinor / denom) * 100) + '%';
+  }
+
+  /** Share of outstanding receivables that is past due. */
+  protected overdueRate(b: CurrencyReportDto): string {
+    if (b.receivableMinor <= 0) return '—';
+    return Math.round((b.overdueReceivableMinor / b.receivableMinor) * 100) + '%';
   }
 
   back(): void {

@@ -84,7 +84,8 @@ public class InsightsController : ControllerBase
         string Currency,
         long CashMinor, long ReceivableMinor, long PayableMinor, long NetWorthMinor,
         AgingDto ReceivableAging, AgingDto PayableAging,
-        long MonthIncomeMinor, long MonthExpenseMinor, long MonthNetMinor);
+        long MonthIncomeMinor, long MonthExpenseMinor, long MonthNetMinor,
+        long CollectedMinor, long OverdueReceivableMinor);
     public record FinancialReportDto(IReadOnlyList<CurrencyReportDto> Currencies, DateTime GeneratedAt);
 
     /// <summary>
@@ -123,24 +124,32 @@ public class InsightsController : ControllerBase
             var monthExpense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
             var cash = income - expense;
 
-            long receivable = 0, payable = 0;
+            long receivable = 0, payable = 0, collected = 0;
             var ar = new long[5];
             var ap = new long[5];
             foreach (var d in debts.Where(d => d.Currency == cur))
             {
                 var approved = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
                 var remaining = Math.Max(0, d.PrincipalMinor - approved);
-                if (remaining <= 0 || d.Status == DebtStatus.Paid) continue;
                 var b = AgeBucket(d.DueDate, now);
-                if (d.Direction == DebtDirection.Receivable) { receivable += remaining; ar[b] += remaining; }
-                else { payable += remaining; ap[b] += remaining; }
+                if (d.Direction == DebtDirection.Receivable)
+                {
+                    collected += approved;                              // all-time collected (for collection-rate KPI)
+                    if (remaining > 0 && d.Status != DebtStatus.Paid) { receivable += remaining; ar[b] += remaining; }
+                }
+                else if (remaining > 0 && d.Status != DebtStatus.Paid)
+                {
+                    payable += remaining; ap[b] += remaining;
+                }
             }
+            var overdueReceivable = ar[1] + ar[2] + ar[3] + ar[4];
 
             blocks.Add(new CurrencyReportDto(
                 cur, cash, receivable, payable, cash + receivable - payable,
                 new AgingDto(ar[0], ar[1], ar[2], ar[3], ar[4]),
                 new AgingDto(ap[0], ap[1], ap[2], ap[3], ap[4]),
-                monthIncome, monthExpense, monthIncome - monthExpense));
+                monthIncome, monthExpense, monthIncome - monthExpense,
+                collected, overdueReceivable));
         }
 
         return Ok(new FinancialReportDto(blocks, now));
