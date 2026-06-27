@@ -14,6 +14,9 @@ import { categoryIconSvg } from '../../core/category-icon';
       <div>
         <div class="head__hello">សួស្ដី</div>
         <div class="head__name">{{ auth.user()?.displayName || 'អ្នកប្រើ' }}</div>
+        @if (streak() >= 2) {
+          <div class="streak">🔥 កត់ត្រា {{ streak() }} ថ្ងៃជាប់គ្នា</div>
+        }
       </div>
       <button class="icon-btn head__bell" type="button" (click)="toggleNotifications()" aria-label="ការជូនដំណឹង">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
@@ -192,6 +195,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     .head { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:var(--space-4); }
     .head__hello { color:var(--text-muted); font-size:12.5px; font-weight:400; letter-spacing:0.01em; }
     .head__name { font-size:20px; font-weight:600; line-height:1.3; }
+    .streak { display:inline-block; margin-top:5px; font-size:12px; font-weight:500; color:#d9921a; background:rgba(217,146,26,0.12); padding:3px 9px; border-radius:99px; }
     .head__bell { width:40px; height:40px; }
 
     /* Hero balance card */
@@ -371,6 +375,18 @@ export class HomeComponent implements OnInit {
   protected loading = signal(true);
   protected txs = signal<TransactionDto[]>([]);
   private sum = signal<MonthlySummary | null>(null);
+
+  /** Consecutive days (ending today, or yesterday if nothing logged yet today) with a transaction. */
+  protected streak = computed(() => {
+    const days = new Set(this.txs().map((t) => t.occurredAt.slice(0, 10)));
+    if (days.size === 0) return 0;
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const cursor = new Date();
+    if (!days.has(iso(cursor))) cursor.setDate(cursor.getDate() - 1); // grace until end of today
+    let count = 0;
+    while (days.has(iso(cursor))) { count++; cursor.setDate(cursor.getDate() - 1); }
+    return count;
+  });
 
   protected showNotifications = signal(false);
   protected notifications = signal<NotificationDto[]>([]);

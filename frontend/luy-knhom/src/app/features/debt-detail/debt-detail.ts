@@ -75,7 +75,7 @@ import { formatMoney, toMinor } from '../../core/money';
           <button class="act" (click)="showInst.set(!showInst()); showPay.set(false)">បង់រំលស់</button>
           @if (det.debt.direction === 'Receivable') {
             <button class="act" (click)="remind(det)" [disabled]="remindBusy()">
-              {{ remindBusy() ? 'កំពុងរំលឹក…' : 'ផ្ញើការរំលឹក' }}
+              {{ remindBusy() ? 'កំពុង…' : (det.debt.debtorLinked ? 'ផ្ញើការរំលឹក' : '📨 អញ្ជើញឱ្យភ្ជាប់') }}
             </button>
             @if (det.debt.personPhone && !det.debt.debtorLinked) {
               <button class="act" (click)="smsRemind(det)">📱 រំលឹកតាម SMS</button>
@@ -752,13 +752,17 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   }
 
   /** Open the phone's SMS app prefilled, for a debtor with a phone but not on Telegram. */
-  smsRemind(det: DebtDetail): void {
+  async smsRemind(det: DebtDetail): Promise<void> {
     const phone = (det.debt.personPhone ?? '').replace(/[\s-]/g, '');
     if (!phone) return;
     const amt = formatMoney(det.debt.remaining);
     const body = `សួស្ដី! សូមរំលឹក៖ ${det.debt.personName} ជំពាក់ ${amt}។ សូមជួយសងតាមការសម្រួល។ អរគុណ!`;
-    // sms: scheme is honoured by both iOS and Android dialers.
+    // The Telegram webview may block the sms: scheme, so copy the text first as a
+    // reliable fallback, then try to open the SMS composer (works in PWA / native).
+    let copied = false;
+    try { await navigator.clipboard.writeText(body); copied = true; } catch { /* ignore */ }
     window.location.href = `sms:${phone}?body=${encodeURIComponent(body)}`;
+    if (copied) this.tg.alert('បានចម្លងសារ — បើ SMS មិនបើក សូម paste ផ្ញើដោយខ្លួនឯង។');
   }
 
   remind(det: DebtDetail): void {

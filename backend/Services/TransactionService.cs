@@ -1,6 +1,8 @@
+using System.Globalization;
 using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Entities;
+using LuyKnhom.Api.Services.Bot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LuyKnhom.Api.Services;
@@ -18,8 +20,18 @@ public interface ITransactionService
 public class TransactionService : ITransactionService
 {
     private readonly AppDbContext _db;
+    private readonly INotificationService _notify;
+    private readonly ITelegramSender _sender;
+    private readonly ILogger<TransactionService> _log;
 
-    public TransactionService(AppDbContext db) => _db = db;
+    public TransactionService(
+        AppDbContext db, INotificationService notify, ITelegramSender sender, ILogger<TransactionService> log)
+    {
+        _db = db;
+        _notify = notify;
+        _sender = sender;
+        _log = log;
+    }
 
     public async Task<TransactionDto> CreateAsync(long userId, CreateTransactionDto dto)
     {
@@ -60,9 +72,62 @@ public class TransactionService : ITransactionService
         _db.Transactions.Add(entity);
         await _db.SaveChangesAsync();
 
+        await CheckBudgetAlertAsync(userId, entity);
+
         return await ToDtoAsync(entity.Id, userId)
                ?? throw new InvalidOperationException("Created transaction not found");
     }
+
+    /// <summary>
+    /// Alert (in-app + Telegram) the first time an expense pushes a category over its
+    /// monthly budget. Only fires on the crossing transaction to avoid spam. Month math
+    /// mirrors BudgetsController so the numbers match what the budgets screen shows.
+    /// </summary>
+    private async Task CheckBudgetAlertAsync(long userId, Transaction tx)
+    {
+        try
+        {
+            if (tx.Type != TransactionType.Expense || tx.CategoryId is not { } catId) return;
+
+            var targetMonth = DateTime.Parse($"{tx.OccurredAt:yyyy-MM}-01").ToUniversalTime().Date;
+            var nextMonth = targetMonth.AddMonths(1);
+
+            var budget = await _db.Budgets
+                .Include(b => b.Category)
+                .FirstOrDefaultAsync(b => b.UserId == userId && b.CategoryId == catId
+                    && b.Month == targetMonth && b.Currency == tx.Currency);
+            if (budget is null || budget.AmountMinor <= 0) return;
+
+            var spentAfter = await _db.Transactions
+                .Where(t => t.UserId == userId && t.CategoryId == catId && t.Type == TransactionType.Expense
+                    && t.Currency == tx.Currency && t.OccurredAt >= targetMonth && t.OccurredAt < nextMonth)
+                .SumAsync(t => (long?)t.AmountMinor) ?? 0;
+            var spentBefore = spentAfter - tx.AmountMinor;
+
+            // Only the transaction that crosses the line triggers the alert.
+            if (!(spentBefore < budget.AmountMinor && spentAfter >= budget.AmountMinor)) return;
+
+            var catName = budget.Category?.NameKh ?? "ប្រភេទនេះ";
+            var over = spentAfter - budget.AmountMinor;
+            var msg = $"ប្រភេទ «{catName}» ហួសថវិកាខែនេះហើយ! ថវិកា {FormatMinor(budget.AmountMinor, tx.Currency)} · "
+                    + $"ចាយ {FormatMinor(spentAfter, tx.Currency)} (លើស {FormatMinor(over, tx.Currency)})";
+
+            await _notify.CreateAsync(userId, "⚠️ ហួសថវិកា", msg, "/budgets");
+
+            var ownerTg = await _db.Users.Where(u => u.Id == userId)
+                .Select(u => u.TelegramUserId).FirstOrDefaultAsync();
+            if (ownerTg is { } chatId) await _sender.SendTextAsync(chatId, $"⚠️ {msg}");
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Budget alert check failed for user {UserId}", userId);
+        }
+    }
+
+    private static string FormatMinor(long minor, string currency) =>
+        string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase)
+            ? "$" + (minor / 100m).ToString("N2", CultureInfo.InvariantCulture)
+            : minor.ToString("N0", CultureInfo.InvariantCulture) + "៛";
 
     public async Task<TransactionDto?> GetAsync(long userId, long id)
         => await ToDtoAsync(id, userId);
