@@ -73,7 +73,7 @@ public class DebtService : IDebtService
             }
         }
 
-        return MapDebt(debt, person.Name, 0, person.TelegramUserId != null, person.TrustScore);
+        return MapDebt(debt, person.Name, 0, person.TelegramUserId != null, person.TrustScore, person.Phone, person.TelegramUsername);
     }
 
     public async Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status)
@@ -90,12 +90,14 @@ public class DebtService : IDebtService
                 Debt = d,
                 PersonName = d.Person.Name,
                 PersonLinked = d.Person.TelegramUserId != null,
+                PersonPhone = d.Person.Phone,
+                PersonUsername = d.Person.TelegramUsername,
                 TrustScore = d.Person.TrustScore,
                 Paid = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => (long?)p.AmountMinor) ?? 0
             })
             .ToListAsync();
 
-        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid, r.PersonLinked, r.TrustScore)).ToList();
+        return rows.Select(r => MapDebt(r.Debt, r.PersonName, r.Paid, r.PersonLinked, r.TrustScore, r.PersonPhone, r.PersonUsername)).ToList();
     }
 
     public async Task<DebtDetailDto?> GetAsync(long userId, long id)
@@ -112,7 +114,7 @@ public class DebtService : IDebtService
             .Select(p => new DebtPaymentDto(p.Id, new Money(p.AmountMinor, p.Currency), p.KhqrMd5, p.PaidAt, p.Note, p.VerificationStatus, p.ReceiptImage))
             .ToList();
 
-        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid, debt.Person.TelegramUserId != null, debt.Person.TrustScore), payments);
+        return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid, debt.Person.TelegramUserId != null, debt.Person.TrustScore, debt.Person.Phone, debt.Person.TelegramUsername), payments);
     }
 
     public async Task<DebtDashboardDto> GetDashboardAsync(long userId)
@@ -432,7 +434,7 @@ public class DebtService : IDebtService
         var result = new List<DebtDto>();
         foreach (var nd in newDebts)
         {
-            result.Add(MapDebt(nd, debt.Person.Name, 0, debt.Person.TelegramUserId != null, debt.Person.TrustScore));
+            result.Add(MapDebt(nd, debt.Person.Name, 0, debt.Person.TelegramUserId != null, debt.Person.TrustScore, debt.Person.Phone, debt.Person.TelegramUsername));
         }
         return result;
     }
@@ -453,7 +455,8 @@ public class DebtService : IDebtService
         return true;
     }
 
-    private static DebtDto MapDebt(Debt d, string personName, long paid, bool debtorLinked, int trustScore)
+    private static DebtDto MapDebt(Debt d, string personName, long paid, bool debtorLinked, int trustScore,
+        string? personPhone = null, string? personUsername = null)
     {
         var remaining = Math.Max(0, d.PrincipalMinor - paid);
         
@@ -474,6 +477,7 @@ public class DebtService : IDebtService
             new Money(paid, d.Currency),
             new Money(remaining, d.Currency),
             d.DueDate, d.Status, d.Note, d.CreatedAt, d.LastRemindedAt,
-            debtorLinked, risk, trustScore, d.PenaltyRate, d.IsInstallment);
+            debtorLinked, risk, trustScore, d.PenaltyRate, d.IsInstallment,
+            personPhone, personUsername);
     }
 }

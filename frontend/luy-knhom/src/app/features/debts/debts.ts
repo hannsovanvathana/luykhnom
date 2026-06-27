@@ -102,6 +102,12 @@ import { TelegramService } from '../../core/telegram.service';
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
                     ស្វ័យរំលឹក
                   </span>
+                } @else if (dir() === 'Receivable') {
+                  <span class="dot">·</span>
+                  <span class="auto-badge unlinked-badge clickable-badge" (click)="remind(d, $event)" title="ផ្ញើតំណភ្ជាប់ ➜ បន្ទាប់រំលឹកដោយស្វ័យប្រវត្តិ">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                    ភ្ជាប់ដើម្បីរំលឹក
+                  </span>
                 }
                 @if (d.lastRemindedAt) {
                   <span class="dot">·</span>
@@ -227,6 +233,7 @@ import { TelegramService } from '../../core/telegram.service';
     .row__chevron { color:var(--text-muted); opacity:0.5; }
     .clickable-badge { cursor:pointer; padding: 2px 4px; border-radius: 4px; transition: background 0.15s; }
     .clickable-badge:active { background: rgba(30,158,106,0.15); }
+    .unlinked-badge, .unlinked-badge svg { color: var(--warning); }
 
     /* Inline "new debt" pill — replaces the floating FAB so it never overlaps content. */
     .new-btn {

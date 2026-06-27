@@ -115,6 +115,8 @@ export interface DebtDto {
   trustScore: number;
   penaltyRate: number;
   isInstallment: boolean;
+  personPhone?: string | null;
+  personTelegramUsername?: string | null;
 }
 
 export interface DebtDashboardDto {

@@ -40,7 +40,9 @@ public record DebtDto(
     RiskLevel Risk,
     int TrustScore,
     decimal PenaltyRate,
-    bool IsInstallment);
+    bool IsInstallment,
+    string? PersonPhone = null,
+    string? PersonTelegramUsername = null);
 
 public record DebtDetailDto(
     DebtDto Debt,

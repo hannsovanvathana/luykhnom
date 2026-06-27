@@ -77,6 +77,9 @@ import { formatMoney, toMinor } from '../../core/money';
             <button class="act" (click)="remind(det)" [disabled]="remindBusy()">
               {{ remindBusy() ? 'កំពុងរំលឹក…' : 'ផ្ញើការរំលឹក' }}
             </button>
+            @if (det.debt.personPhone && !det.debt.debtorLinked) {
+              <button class="act" (click)="smsRemind(det)">📱 រំលឹកតាម SMS</button>
+            }
           }
           <button class="act act--accent" (click)="genKhqr()" [disabled]="khqrBusy()">
             {{ khqrBusy() ? 'កំពុង…' : 'ទារលុយ / KHQR' }}
@@ -746,6 +749,16 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.poll?.unsubscribe();
+  }
+
+  /** Open the phone's SMS app prefilled, for a debtor with a phone but not on Telegram. */
+  smsRemind(det: DebtDetail): void {
+    const phone = (det.debt.personPhone ?? '').replace(/[\s-]/g, '');
+    if (!phone) return;
+    const amt = formatMoney(det.debt.remaining);
+    const body = `សួស្ដី! សូមរំលឹក៖ ${det.debt.personName} ជំពាក់ ${amt}។ សូមជួយសងតាមការសម្រួល។ អរគុណ!`;
+    // sms: scheme is honoured by both iOS and Android dialers.
+    window.location.href = `sms:${phone}?body=${encodeURIComponent(body)}`;
   }
 
   remind(det: DebtDetail): void {

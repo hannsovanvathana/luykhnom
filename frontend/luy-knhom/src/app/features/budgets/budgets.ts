@@ -100,21 +100,22 @@ interface Budget {
     .back-btn { background: none; border: none; color: var(--accent); padding: 0; cursor: pointer; display: flex; }
     .content { padding: var(--space-4); }
     
-    .card { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-5); box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card { background: var(--surface); border: 0.5px solid var(--hairline); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-5); }
     .card-title { font-size: 15px; font-weight: 600; margin-bottom: var(--space-4); color: var(--text); }
     .section-title { font-size: 16px; font-weight: 600; margin-bottom: var(--space-3); color: var(--text); }
     
     .form-group { margin-bottom: var(--space-4); }
     .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
-    .input { width: 100%; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--hairline); background: var(--bg); font-family: inherit; font-size: 15px; color: var(--text); }
-    .btn { width: 100%; padding: 14px; background: var(--accent-grad); color: white; border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 600; cursor: pointer; }
+    .input { width: 100%; padding: 12px; border-radius: var(--radius-md); border: 0.5px solid var(--hairline); background: var(--bg); font-family: inherit; font-size: 16px; line-height: 1.7; color: var(--text); }
+    .btn { width: 100%; padding: 14px; background: var(--accent); color: var(--accent-text); border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 600; cursor: pointer; }
+    .btn:active { transform: scale(0.99); }
     .btn:disabled { opacity: 0.6; }
 
     .budget-list { display: flex; flex-direction: column; gap: var(--space-3); }
-    .budget-card { background: var(--surface); padding: var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--hairline); box-shadow: 0 1px 2px rgba(0,0,0,0.02); }
+    .budget-card { background: var(--surface); padding: var(--space-4); border-radius: var(--radius-md); border: 0.5px solid var(--hairline); }
     .bc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .bc-name { font-weight: 600; font-size: 15px; }
-    .bc-amounts { font-size: 13px; }
+    .bc-amounts { font-size: 13px; font-variant-numeric: tabular-nums; }
     .bc-spent { color: var(--text); font-weight: 500; }
     .bc-total { color: var(--text-muted); }
     
