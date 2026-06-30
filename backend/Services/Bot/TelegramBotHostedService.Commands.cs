@@ -327,17 +327,17 @@ public partial class TelegramBotHostedService
             return await _sender.Client.SendMessage(chatId, $"ខែ {now:yyyy-MM}: គ្មានប្រតិបត្តិការនៅឡើយទេ។", cancellationToken: ct);
         }
 
-        var lines = new List<string> { $"សមតុល្យខែ {now:yyyy-MM}" };
+        var lines = new List<string> { $"<b>សមតុល្យខែ {now:yyyy-MM}</b>" };
         foreach (var cur in rows.Select(r => r.Currency).Distinct())
         {
             var inc = rows.FirstOrDefault(r => r.Currency == cur && r.Type == TransactionType.Income)?.Sum ?? 0;
             var exp = rows.FirstOrDefault(r => r.Currency == cur && r.Type == TransactionType.Expense)?.Sum ?? 0;
-            lines.Add($"\n{cur}");
-            lines.Add($"  ចំណូល: {FormatMinor(inc, cur)}");
-            lines.Add($"  ចំណាយ: {FormatMinor(exp, cur)}");
-            lines.Add($"  សមតុល្យ: {FormatMinor(inc - exp, cur)}");
+            lines.Add($"\n<b>{(cur == "USD" ? "ដុល្លារ (USD)" : "រៀល (KHR)")}</b>");
+            lines.Add($"ចំណូល៖ {FormatMinor(inc, cur)}");
+            lines.Add($"ចំណាយ៖ {FormatMinor(exp, cur)}");
+            lines.Add($"សមតុល្យ៖ {FormatMinor(inc - exp, cur)}");
         }
-        return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+        return await SendHtmlWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
     }
 
     /// <summary>Accountant-style snapshot: net worth (cash + AR − AP), receivables/payables with overdue, and this month's P&amp;L — per currency.</summary>
@@ -363,7 +363,7 @@ public partial class TelegramBotHostedService
         foreach (var d in debts) currencies.Add(d.Currency);
         if (currencies.Count == 0) currencies.Add("KHR");
 
-        var lines = new List<string> { $"របាយការណ៍ហិរញ្ញវត្ថុ ({now:yyyy-MM-dd})" };
+        var lines = new List<string> { $"<b>របាយការណ៍ហិរញ្ញវត្ថុ · {now:yyyy-MM-dd}</b>" };
         foreach (var cur in currencies)
         {
             var income = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
@@ -383,15 +383,15 @@ public partial class TelegramBotHostedService
                 else { payable += remaining; if (overdue) apOverdue += remaining; }
             }
 
-            lines.Add($"\n— {cur} —");
-            lines.Add($"ទ្រព្យសម្បត្តិសុទ្ធ (Net worth): {FormatMinor(cash + receivable - payable, cur)}");
-            lines.Add($"  សាច់ប្រាក់: {FormatMinor(cash, cur)}");
-            lines.Add($"  គេជំពាក់ខ្ញុំ (AR): {FormatMinor(receivable, cur)}" + (arOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(arOverdue, cur)})" : ""));
-            lines.Add($"  ខ្ញុំជំពាក់គេ (AP): {FormatMinor(payable, cur)}" + (apOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(apOverdue, cur)})" : ""));
+            lines.Add($"\n<b>{(cur == "USD" ? "ដុល្លារ (USD)" : "រៀល (KHR)")}</b>");
+            lines.Add($"ទ្រព្យសម្បត្តិសុទ្ធ៖ {FormatMinor(cash + receivable - payable, cur)}");
+            lines.Add($"សាច់ប្រាក់៖ {FormatMinor(cash, cur)}");
+            lines.Add($"គេជំពាក់ខ្ញុំ៖ {FormatMinor(receivable, cur)}" + (arOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(arOverdue, cur)})" : ""));
+            lines.Add($"ខ្ញុំជំពាក់គេ៖ {FormatMinor(payable, cur)}" + (apOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(apOverdue, cur)})" : ""));
             lines.Add($"ខែនេះ៖ ចំណូល {FormatMinor(monthInc, cur)} · ចំណាយ {FormatMinor(monthExp, cur)} · សុទ្ធ {FormatMinor(monthInc - monthExp, cur)}");
         }
 
-        return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+        return await SendHtmlWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
     }
 
     private async Task<Message?> SendTodayAsync(long chatId, long telegramUserId, CancellationToken ct)
