@@ -3,12 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
+import { SheetComponent } from '../../core/sheet.component';
 import { Currency, Money, TontineDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
 
 @Component({
   selector: 'app-tontine',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, SheetComponent],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">ឆេតៀម</span>
@@ -73,10 +74,7 @@ import { formatMinor } from '../../core/money';
     }
 
     @if (showForm()) {
-      <div class="modal-backdrop" (click)="closeForm()"></div>
-      <div class="modal">
-        <h3 class="modal-title">បង្កើតឆេតៀមថ្មី</h3>
-
+      <app-sheet title="បង្កើតឆេតៀមថ្មី" saveLabel="រក្សាទុក" [busy]="busy()" (close)="closeForm()" (save)="save()">
         <div class="form-group">
           <label>ឈ្មោះក្រុម</label>
           <input type="text" class="field" [(ngModel)]="fName" placeholder="ឧ. ឆេតៀមការិយាល័យ">
@@ -110,12 +108,7 @@ import { formatMinor } from '../../core/money';
         </div>
 
         @if (err()) { <p class="err">{{ err() }}</p> }
-
-        <div class="modal-actions">
-          <button class="btn btn--ghost" (click)="closeForm()">បិទ</button>
-          <button class="btn btn--primary" (click)="save()" [disabled]="busy()">រក្សាទុក</button>
-        </div>
-      </div>
+      </app-sheet>
     }
   `,
   styles: [`
@@ -148,9 +141,6 @@ import { formatMinor } from '../../core/money';
     .tmember--next { color:var(--accent); border-color:var(--accent); font-weight:600; }
     .tcard__adv { margin-top:2px; }
 
-    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; }
-    .modal { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:500px; background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding:var(--space-5); padding-bottom:calc(var(--space-5) + var(--safe-bottom)); z-index:1001; box-shadow:0 -4px 20px rgba(0,0,0,0.12); }
-    .modal-title { font-size:18px; font-weight:600; margin-bottom:var(--space-4); text-align:center; }
     .form-group { margin-bottom:var(--space-3); }
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .form-group.two { display:flex; gap:var(--space-3); }
@@ -159,8 +149,6 @@ import { formatMinor } from '../../core/money';
     .cur-select { width:84px; flex-shrink:0; }
     .area { resize:none; line-height:1.7; }
     .err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
-    .modal-actions { display:flex; gap:var(--space-3); margin-top:var(--space-4); }
-    .modal-actions .btn { flex:1; }
   `],
 })
 export class TontineComponent implements OnInit {

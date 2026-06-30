@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
+import { SheetComponent } from '../../core/sheet.component';
 import { Currency, GoalDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
 import { FormsModule } from '@angular/forms';
@@ -8,7 +9,7 @@ import { DatePipe } from '@angular/common';
 
 @Component({
   selector: 'app-goals',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, SheetComponent],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">គោលដៅសន្សំ</span>
@@ -51,10 +52,7 @@ import { DatePipe } from '@angular/common';
 
     <!-- Modal Form -->
     @if (showForm()) {
-      <div class="modal-backdrop" (click)="closeForm()"></div>
-      <div class="modal">
-        <h3 class="modal-title">{{ editingId() ? 'កែប្រែគោលដៅ' : 'បង្កើតគោលដៅថ្មី' }}</h3>
-        
+      <app-sheet [title]="editingId() ? 'កែប្រែគោលដៅ' : 'បង្កើតគោលដៅថ្មី'" saveLabel="រក្សាទុក" (close)="closeForm()" (save)="saveGoal()">
         <div class="form-group">
           <label>ឈ្មោះគោលដៅ</label>
           <input type="text" class="input" [(ngModel)]="fTitle" placeholder="ឧ. ទិញកុំព្យូទ័រ">
@@ -83,15 +81,10 @@ import { DatePipe } from '@angular/common';
           <input type="date" class="input" [(ngModel)]="fDate">
         </div>
 
-        <div class="modal-actions">
-          @if (editingId()) {
-            <button class="btn btn--danger" (click)="deleteGoal()">លុប</button>
-            <div style="flex: 1"></div>
-          }
-          <button class="btn btn--secondary" (click)="closeForm()">បិទ</button>
-          <button class="btn btn--primary" (click)="saveGoal()">រក្សាទុក</button>
-        </div>
-      </div>
+        @if (editingId()) {
+          <button class="btn btn--danger goal-del" (click)="deleteGoal()">លុបគោលដៅ</button>
+        }
+      </app-sheet>
     }
   `,
   styles: [`
@@ -113,15 +106,11 @@ import { DatePipe } from '@angular/common';
     .empty { text-align:center; padding:var(--space-6) 0; color:var(--text-muted); }
     .empty__icon { display:flex; justify-content:center; color:var(--text-muted); margin-bottom:var(--space-3); }
     
-    .modal-backdrop { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; }
-    .modal { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:500px; background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding:var(--space-5); z-index:1001; box-shadow:0 -4px 20px rgba(0,0,0,0.1); }
-    .modal-title { font-size:18px; font-weight:600; margin-bottom:var(--space-4); text-align:center; }
     .form-group { margin-bottom:var(--space-3); }
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .input-with-cur { display:flex; gap:var(--space-2); }
     .cur-select { width:80px; flex-shrink:0; }
-    .modal-actions { display:flex; gap:var(--space-3); margin-top:var(--space-5); }
-    .btn--danger { background:var(--danger-soft); color:var(--danger); }
+    .goal-del { width:100%; margin-top:var(--space-4); background:var(--danger-soft); color:var(--danger); }
   `]
 })
 export class GoalsComponent implements OnInit {

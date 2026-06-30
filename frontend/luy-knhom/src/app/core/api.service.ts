@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
-  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
+  TontineDto, CreateTontine, WalletDto, CreateWallet, UpdateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
   BalanceSheetDto, ProfitAndLossDto, CashFlowProjectionDto, ReceiptParsedResult, TrendsDto,
   GiftDto, CreateGiftDto, GiftReciprocityDto
 } from './models';
@@ -230,6 +230,9 @@ export class ApiService {
   }
   createWallet(dto: CreateWallet): Observable<WalletDto> {
     return this.http.post<WalletDto>(`${this.base}/wallets`, dto);
+  }
+  updateWallet(id: number, dto: UpdateWallet): Observable<WalletDto> {
+    return this.http.put<WalletDto>(`${this.base}/wallets/${id}`, dto);
   }
   deleteWallet(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/wallets/${id}`);

@@ -131,11 +131,24 @@ export class TelegramService {
     return Promise.resolve();
   }
 
-  /** Mirror Telegram's stable viewport height into the --app-height CSS var. */
+  /**
+   * Mirror Telegram's viewport heights into CSS vars.
+   * --app-height  → the STABLE height (used for page layout; avoids jitter).
+   * --tg-viewport → the LIVE current height. Inside Telegram the mini app can be
+   *   only partially expanded, so the visible area is SMALLER than the stable
+   *   height. Bottom-anchored overlays (modals/sheets) must use the live value,
+   *   otherwise they extend below the visible fold and hide their buttons.
+   *   CSS dvh/svh can't see this Telegram-collapsed state — only the API can.
+   */
   private syncViewportHeight(): void {
-    const h = this.wa?.viewportStableHeight ?? this.wa?.viewportHeight;
-    if (h && h > 0) {
-      document.documentElement.style.setProperty('--app-height', `${h}px`);
+    const root = document.documentElement.style;
+    const stable = this.wa?.viewportStableHeight ?? this.wa?.viewportHeight;
+    if (stable && stable > 0) {
+      root.setProperty('--app-height', `${stable}px`);
+    }
+    const live = this.wa?.viewportHeight ?? this.wa?.viewportStableHeight;
+    if (live && live > 0) {
+      root.setProperty('--tg-viewport', `${live}px`);
     }
   }
 

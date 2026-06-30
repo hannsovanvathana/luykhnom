@@ -34,6 +34,33 @@ public class WalletService : IWalletService
         };
         _db.Wallets.Add(w);
         await _db.SaveChangesAsync();
+
+        // Optional opening balance: seed it as an Income row flagged IsTransfer so it counts
+        // toward the wallet balance / net worth but is excluded from P&L and income totals
+        // (an opening balance isn't earned income). No category needed.
+        var openingCurrency = CurrencyRules.Normalize(dto.Currency);
+        if (dto.OpeningBalanceMinor > 0 && CurrencyRules.IsSupported(openingCurrency))
+        {
+            var rate = openingCurrency == CurrencyRules.Base
+                ? 1m
+                : (await _db.Users.Where(u => u.Id == userId).Select(u => u.UsdToKhrRate).FirstOrDefaultAsync() is var r && r > 0 ? r : 4100m);
+            _db.Transactions.Add(new Transaction
+            {
+                UserId = userId,
+                WalletId = w.Id,
+                Type = TransactionType.Income,
+                AmountMinor = dto.OpeningBalanceMinor,
+                Currency = openingCurrency,
+                RateSnapshot = rate,
+                IsTransfer = true,
+                Note = "សមតុល្យដើម",
+                OccurredAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow
+            });
+            await _db.SaveChangesAsync();
+            return new WalletDto(w.Id, w.Name, w.Icon, new List<Money> { new(dto.OpeningBalanceMinor, openingCurrency) });
+        }
+
         return new WalletDto(w.Id, w.Name, w.Icon, new List<Money> { new(0, "KHR") });
     }
 

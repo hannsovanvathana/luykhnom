@@ -15,7 +15,13 @@ public partial class TelegramBotHostedService
     private async Task HandleCallbackQueryAsync(ITelegramBotClient bot, CallbackQuery cq, CancellationToken ct)
     {
         var data = cq.Data ?? string.Empty;
-        
+
+        if (data.StartsWith("menu_"))
+        {
+            await HandleMenuCallbackAsync(bot, cq, data["menu_".Length..], ct);
+            return;
+        }
+
         if (data.StartsWith("sp_"))
         {
             await HandleReceiptSplitCallbackAsync(bot, cq, data, ct);

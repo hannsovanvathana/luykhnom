@@ -91,6 +91,13 @@ export interface WalletDto {
 export interface CreateWallet {
   name: string;
   icon: string;
+  openingBalanceMinor?: number;
+  currency?: Currency;
+}
+
+export interface UpdateWallet {
+  name: string;
+  icon: string;
 }
 
 export interface CreateTransfer {

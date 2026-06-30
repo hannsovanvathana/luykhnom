@@ -6,7 +6,7 @@ public record WalletDto(
     string Icon,
     IReadOnlyList<Money> Balances);
 
-public record CreateWalletDto(string Name, string Icon);
+public record CreateWalletDto(string Name, string Icon, long OpeningBalanceMinor = 0, string Currency = "KHR");
 
 public record UpdateWalletDto(string Name, string Icon);
 

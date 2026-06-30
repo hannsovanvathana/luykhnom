@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -15,6 +15,11 @@ const WALLET_ICONS: Record<string, string> = {
   bank:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M3 10l9-6 9 6"/><path d="M5 10v9M19 10v9M9 10v9M15 10v9"/><path d="M3 21h18"/></svg>`,
   card:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>`,
   wallet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h16v-5"/><path d="M18 12a2 2 0 000 4h4v-4z"/></svg>`,
+  coins:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>`,
+  mobile: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M11 18h2"/></svg>`,
+  qr:     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3"/><path d="M21 14v7h-7"/></svg>`,
+  safe:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="13" cy="12" r="3.5"/><path d="M13 9.5v.01M13 14.5v.01M10.5 12h.01M15.5 12h.01"/><path d="M6 20v1M18 20v1"/></svg>`,
+  gift:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5"/><path d="M12 8s1.5-5 4-5a2.5 2.5 0 0 1 0 5"/></svg>`,
 };
 
 @Component({
@@ -59,6 +64,9 @@ const WALLET_ICONS: Record<string, string> = {
               </div>
             </div>
             <div style="display: flex; gap: 4px;">
+              <button class="wcard__del" (click)="openEdit(w)" aria-label="edit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              </button>
               <button class="wcard__del" style="color: var(--accent);" (click)="openShare(w)" aria-label="share">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
               </button>
@@ -82,12 +90,28 @@ const WALLET_ICONS: Record<string, string> = {
       <div class="sheet-backdrop" (click)="showNew.set(false)">
         <div class="sheet" (click)="$event.stopPropagation()">
           <div class="modal-handle"></div>
-          <h3 class="modal-title">កាបូបថ្មី</h3>
+          <div class="sheet-head">
+            <button class="sheet-head__btn" (click)="showNew.set(false)">បិទ</button>
+            <h3 class="sheet-head__title">{{ editId() ? 'កែកាបូប' : 'កាបូបថ្មី' }}</h3>
+            <button class="sheet-head__btn sheet-head__btn--save" (click)="save()" [disabled]="busy()">{{ busy() ? 'កំពុង…' : 'រក្សាទុក' }}</button>
+          </div>
           <div class="sheet-body">
             <div class="form-group">
               <label>ឈ្មោះ</label>
               <input class="field" [(ngModel)]="fName" placeholder="ឧ. សាច់ប្រាក់ / ABA / Wing" />
             </div>
+            @if (!editId()) {
+              <div class="form-group">
+                <label>សមតុល្យដើម (ស្រេចចិត្ត)</label>
+                <div class="input-with-cur">
+                  <input class="field" type="number" inputmode="decimal" [(ngModel)]="fOpening" placeholder="0" />
+                  <select class="field cur-select" [(ngModel)]="fCurrency">
+                    <option value="KHR">៛ KHR</option>
+                    <option value="USD">$ USD</option>
+                  </select>
+                </div>
+              </div>
+            }
             <div class="form-group">
               <label>រូបតំណាង</label>
               <div class="icon-picker">
@@ -98,10 +122,6 @@ const WALLET_ICONS: Record<string, string> = {
             </div>
             @if (err()) { <p class="err">{{ err() }}</p> }
           </div>
-          <div class="modal-actions">
-            <button class="btn btn--ghost" (click)="showNew.set(false)">បិទ</button>
-            <button class="btn btn--primary" (click)="save()" [disabled]="busy()">រក្សាទុក</button>
-          </div>
         </div>
       </div>
     }
@@ -110,7 +130,11 @@ const WALLET_ICONS: Record<string, string> = {
       <div class="sheet-backdrop" (click)="showTransfer.set(false)">
         <div class="sheet" (click)="$event.stopPropagation()">
           <div class="modal-handle"></div>
-          <h3 class="modal-title">ផ្ទេរប្រាក់</h3>
+          <div class="sheet-head">
+            <button class="sheet-head__btn" (click)="showTransfer.set(false)">បិទ</button>
+            <h3 class="sheet-head__title">ផ្ទេរប្រាក់</h3>
+            <button class="sheet-head__btn sheet-head__btn--save" (click)="transfer()" [disabled]="busy()">{{ busy() ? 'កំពុង…' : 'ផ្ទេរ' }}</button>
+          </div>
           <div class="sheet-body">
             <div class="form-group">
               <label>ពីកាបូប</label>
@@ -136,10 +160,6 @@ const WALLET_ICONS: Record<string, string> = {
             </div>
             @if (err()) { <p class="err">{{ err() }}</p> }
           </div>
-          <div class="modal-actions">
-            <button class="btn btn--ghost" (click)="showTransfer.set(false)">បិទ</button>
-            <button class="btn btn--primary" (click)="transfer()" [disabled]="busy()">ផ្ទេរ</button>
-          </div>
         </div>
       </div>
     }
@@ -148,7 +168,11 @@ const WALLET_ICONS: Record<string, string> = {
       <div class="sheet-backdrop" (click)="showDetail.set(false)">
         <div class="sheet" (click)="$event.stopPropagation()">
           <div class="modal-handle"></div>
-          <h3 class="modal-title">{{ detailWallet()?.name }}</h3>
+          <div class="sheet-head">
+            <span class="sheet-head__btn sheet-head__btn--spacer"></span>
+            <h3 class="sheet-head__title">{{ detailWallet()?.name }}</h3>
+            <button class="sheet-head__btn sheet-head__btn--save" (click)="showDetail.set(false)">បិទ</button>
+          </div>
           @if (detailLoading()) {
             <p class="muted">កំពុងផ្ទុក…</p>
           } @else if (detailTxns().length === 0) {
@@ -172,7 +196,6 @@ const WALLET_ICONS: Record<string, string> = {
               }
             </div>
           }
-          <button class="btn btn--ghost modal-close" (click)="showDetail.set(false)">បិទ</button>
         </div>
       </div>
     }
@@ -181,17 +204,17 @@ const WALLET_ICONS: Record<string, string> = {
       <div class="sheet-backdrop" (click)="showShare.set(false)">
         <div class="sheet" (click)="$event.stopPropagation()">
           <div class="modal-handle"></div>
-          <h3 class="modal-title">ចែករំលែកកាបូប</h3>
+          <div class="sheet-head">
+            <button class="sheet-head__btn" (click)="showShare.set(false)">បិទ</button>
+            <h3 class="sheet-head__title">ចែករំលែកកាបូប</h3>
+            <button class="sheet-head__btn sheet-head__btn--save" (click)="share()" [disabled]="busy()">{{ busy() ? 'កំពុង…' : 'ចែករំលែក' }}</button>
+          </div>
           <div class="sheet-body">
             <div class="form-group">
               <label>ឈ្មោះអ្នកប្រើប្រាស់ Telegram (@username)</label>
               <input class="field" [(ngModel)]="sUsername" placeholder="@username" />
             </div>
             @if (err()) { <p class="err">{{ err() }}</p> }
-          </div>
-          <div class="modal-actions">
-            <button class="btn btn--ghost" (click)="showShare.set(false)">បិទ</button>
-            <button class="btn btn--primary" (click)="share()" [disabled]="busy()">ចែករំលែក</button>
           </div>
         </div>
       </div>
@@ -231,19 +254,35 @@ const WALLET_ICONS: Record<string, string> = {
        sheet's own bottom:0 resolving to the viewport — robust even if an
        ancestor ever becomes a containing block. Telegram-safe height too. */
     .sheet-backdrop {
-      position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.5);
+      /* Anchor to Telegram's LIVE viewport height (--tg-viewport), not the full
+         stable height. Inside Telegram the mini app may be only partially
+         expanded, so the visible area is shorter than --app-height; using the
+         live value keeps the bottom-anchored sheet (and its Save button) inside
+         the visible fold. Falls back to dvh outside Telegram. */
+      position:fixed; top:0; left:0; right:0;
+      height:var(--tg-viewport, var(--app-height, 100dvh)); z-index:1000;
+      background:rgba(0,0,0,0.5);
       display:flex; align-items:flex-end; justify-content:center;
       animation:fade-in .2s var(--ease-out, ease-out) both;
     }
     .sheet {
       position:relative; width:100%; max-width:500px;
-      max-height:calc(var(--app-height) * 0.85); display:flex; flex-direction:column;
+      max-height:100%; display:flex; flex-direction:column; min-height:0;
       background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0;
       padding:var(--space-5); padding-bottom:calc(var(--space-5) + var(--safe-bottom));
       box-shadow:0 -4px 20px rgba(0,0,0,0.12);
       animation:slide-up .26s var(--ease-out, ease-out) both;
     }
     @keyframes slide-up { from { transform:translateY(8%); opacity:.6; } to { transform:none; opacity:1; } }
+    /* Sheet header: action buttons live at the TOP so they're always visible,
+       even when the bottom of the sheet is clipped by the Telegram tab bar or
+       a partially-expanded mini-app viewport. iOS form-sheet pattern. */
+    .sheet-head { display:flex; align-items:center; gap:var(--space-2); margin-bottom:var(--space-3); flex-shrink:0; }
+    .sheet-head__title { flex:1; min-width:0; text-align:center; font-size:17px; font-weight:600; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .sheet-head__btn { flex-shrink:0; min-width:64px; background:none; border:none; font-family:var(--font-app); font-size:15px; color:var(--text-muted); cursor:pointer; padding:6px 2px; text-align:left; }
+    .sheet-head__btn--save { color:var(--accent); font-weight:700; text-align:right; }
+    .sheet-head__btn--spacer { visibility:hidden; }
+    .sheet-head__btn:disabled { opacity:.45; }
     /* Scrollable form area inside a sheet; the action buttons below stay pinned. */
     .sheet-body { flex:0 1 auto; overflow-y:auto; min-height:0; }
     .modal-handle { width:36px; height:4px; border-radius:99px; background:var(--hairline); margin:-6px auto var(--space-3); flex-shrink:0; }
@@ -269,8 +308,8 @@ const WALLET_ICONS: Record<string, string> = {
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .input-with-cur { display:flex; gap:var(--space-2); }
     .cur-select { width:84px; flex-shrink:0; }
-    .icon-picker { display:flex; gap:var(--space-2); }
-    .icon-opt { width:48px; height:48px; border-radius:12px; border:1px solid var(--hairline); background:var(--surface); color:var(--text-muted); display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .icon-picker { display:grid; grid-template-columns:repeat(auto-fill, minmax(48px, 1fr)); gap:var(--space-2); }
+    .icon-opt { width:100%; aspect-ratio:1; height:auto; min-height:48px; border-radius:12px; border:1px solid var(--hairline); background:var(--surface); color:var(--text-muted); display:flex; align-items:center; justify-content:center; cursor:pointer; }
     .icon-opt--on { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
     .err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
     .modal-actions { display:flex; gap:var(--space-3); margin-top:var(--space-4); flex-shrink:0; }
@@ -335,6 +374,9 @@ export class WalletsComponent implements OnInit {
   protected readonly iconKeys = Object.keys(WALLET_ICONS);
   protected fName = '';
   protected fIcon = 'cash';
+  protected fOpening: number | null = null;
+  protected fCurrency: Currency = 'KHR';
+  protected editId = signal<number | null>(null);
 
   protected tFrom: number | null = null;
   protected tTo: number | null = null;
@@ -345,6 +387,14 @@ export class WalletsComponent implements OnInit {
   protected sUsername = '';
 
   ngOnInit(): void { this.load(); }
+
+  // Lock background scrolling while any sheet is open. A scrolled <body> can
+  // offset position:fixed overlays in the Telegram / iOS webview, which would
+  // push the sheet (and its action buttons) out of view.
+  private readonly _scrollLock = effect(() => {
+    const open = this.showNew() || this.showTransfer() || this.showShare() || this.showDetail();
+    document.body.style.overflow = open ? 'hidden' : '';
+  });
 
   private load(): void {
     this.loading.set(true);
@@ -362,12 +412,46 @@ export class WalletsComponent implements OnInit {
     return this.sanitizer.bypassSecurityTrustHtml(categoryIconSvg(t.categoryNameKh, t.type));
   }
 
-  openNew(): void { this.fName = ''; this.fIcon = 'cash'; this.err.set(null); this.showNew.set(true); }
+  openNew(): void {
+    this.editId.set(null);
+    this.fName = '';
+    this.fIcon = 'cash';
+    this.fOpening = null;
+    this.fCurrency = 'KHR';
+    this.err.set(null);
+    this.showNew.set(true);
+  }
+
+  openEdit(w: WalletDto): void {
+    this.editId.set(w.id);
+    this.fName = w.name;
+    this.fIcon = this.iconKeys.includes(w.icon) ? w.icon : 'wallet';
+    this.fOpening = null;
+    this.fCurrency = 'KHR';
+    this.err.set(null);
+    this.showNew.set(true);
+  }
 
   save(): void {
     if (!this.fName.trim()) { this.err.set('សូមបញ្ចូលឈ្មោះ'); return; }
     this.busy.set(true);
-    this.api.createWallet({ name: this.fName.trim(), icon: this.fIcon }).subscribe({
+
+    const id = this.editId();
+    if (id != null) {
+      this.api.updateWallet(id, { name: this.fName.trim(), icon: this.fIcon }).subscribe({
+        next: () => { this.busy.set(false); this.showNew.set(false); this.tg.haptic(); this.load(); },
+        error: (e) => { this.busy.set(false); this.err.set(e?.error?.error || 'រក្សាទុកមិនបាន'); },
+      });
+      return;
+    }
+
+    const opening = Number(this.fOpening) || 0;
+    this.api.createWallet({
+      name: this.fName.trim(),
+      icon: this.fIcon,
+      openingBalanceMinor: opening > 0 ? toMinor(opening, this.fCurrency) : 0,
+      currency: this.fCurrency,
+    }).subscribe({
       next: () => { this.busy.set(false); this.showNew.set(false); this.tg.haptic(); this.load(); },
       error: (e) => { this.busy.set(false); this.err.set(e?.error?.error || 'រក្សាទុកមិនបាន'); },
     });

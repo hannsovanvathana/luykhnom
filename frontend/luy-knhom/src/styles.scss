@@ -251,10 +251,11 @@ a { color: var(--text-link); }
 .seg__b {
   flex: 1; border: none; background: transparent; color: var(--text-muted);
   padding: 9px 10px; border-radius: 8px; font-weight: 500; cursor: pointer;
-  font-family: var(--font-app); font-size: 14px; min-height: 38px;
+  font-family: var(--font-app); font-size: 14px; min-height: 42px;
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  transition: background .15s ease, color .15s ease;
+  transition: background .15s ease, color .15s ease, transform .1s ease;
 }
+.seg__b:active { transform: scale(0.96); }
 .seg__b--on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
 .seg__b--income { background: var(--surface); color: var(--success); box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
 .seg__b--expense { background: var(--surface); color: var(--danger); box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
@@ -264,9 +265,9 @@ a { color: var(--text-link); }
   width: 100%; border: none; border-radius: var(--radius-md);
   padding: 15px; font-size: 16px; font-weight: 500; cursor: pointer;
   min-height: 50px; font-family: var(--font-app);
-  transition: opacity .15s ease, transform .12s ease;
+  transition: opacity .15s ease, transform .12s var(--ease-out, ease), filter .15s ease;
 }
-.btn:active { transform: scale(0.985); }
+.btn:active { transform: scale(0.97); filter: brightness(0.97); }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 .btn--primary { background: var(--accent); color: var(--accent-text); }
 .btn--success { background: var(--success); color: #fff; }
@@ -282,7 +283,12 @@ a { color: var(--text-link); }
   min-height: 48px;
   transition: border-color .15s ease;
 }
-.field:focus { border-color: var(--accent); }
+.field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field::placeholder { color: var(--text-tertiary); }
+
+/* Snappier taps app-wide: removes the 300ms delay + double-tap zoom so every
+   button/field/segment responds instantly. A small but big ease-of-use win. */
+button, a, input, select, textarea, [role="button"] { touch-action: manipulation; }
 
 /* Empty state */
 .empty {

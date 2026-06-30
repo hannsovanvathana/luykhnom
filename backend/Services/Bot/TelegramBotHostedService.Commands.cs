@@ -30,22 +30,104 @@ public partial class TelegramBotHostedService
             "• វាយសារធម្មតា — <i>កាហ្វេ ៥ពាន់</i> ឬ <i>ចាក់សាំង $5</i>\n" +
             "• ថតវិក្កយបត្រ — AI អានឲ្យ\n" +
             "• ផ្ញើ PDF របាយការណ៍ធនាគារ — បញ្ចូលដោយស្វ័យប្រវត្តិ\n\n" +
-            "វាយ /help សម្រាប់បញ្ជីពាក្យបញ្ជា។";
+            "ប៉ះប៊ូតុងខាងក្រោម ឬវាយ /help សម្រាប់បញ្ជីពាក្យបញ្ជា។";
 
         if (_sender.Client is null) return null;
 
-        // The persistent reply keyboard ("📱 បើកកម្មវិធី / 📊 របាយការណ៍ / 💳 ទារលុយ")
-        // was removed at the user's request. Explicitly send ReplyKeyboardRemove so
-        // anyone who already had the old keyboard pinned gets it cleared on the next
-        // /start. Mini-app entry now comes from the inline "បើកកម្មវិធី លុយខ្ញុំ"
-        // button that SendTextWithAppButtonAsync attaches to the welcome itself.
-        return await _sender.Client.SendMessage(
-            chatId: chatId,
-            text: welcome,
-            parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
-            replyMarkup: new ReplyKeyboardRemove(),
-            cancellationToken: ct
-        );
+        // Rich tappable menu: an "Open app" web-app button plus one-tap shortcuts to
+        // the most common views, so users never have to memorise slash commands.
+        try
+        {
+            return await _sender.Client.SendMessage(
+                chatId: chatId,
+                text: welcome,
+                parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                replyMarkup: MainMenuMarkup(),
+                cancellationToken: ct
+            );
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Start menu send failed; falling back to plain welcome.");
+            return await _sender.Client.SendMessage(
+                chatId: chatId,
+                text: welcome,
+                parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                replyMarkup: new ReplyKeyboardRemove(),
+                cancellationToken: ct
+            );
+        }
+    }
+
+    /// <summary>
+    /// The inline "main menu": an Open-App button (web_app when the Mini App URL is
+    /// configured, otherwise a deep link) plus one-tap shortcuts that fire the same
+    /// handlers as the slash commands. Returned to /start and /help so the bot is
+    /// fully navigable by tapping.
+    /// </summary>
+    private InlineKeyboardMarkup MainMenuMarkup()
+    {
+        var rows = new List<InlineKeyboardButton[]>();
+
+        var miniAppUrl = _options.MiniAppUrl;
+        if (!string.IsNullOrWhiteSpace(miniAppUrl))
+        {
+            var bustedUrl = miniAppUrl.Contains('?')
+                ? $"{miniAppUrl}&tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"
+                : $"{miniAppUrl}?tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+            rows.Add(new[] { InlineKeyboardButton.WithWebApp("📱 បើកកម្មវិធី លុយខ្ញុំ", new WebAppInfo { Url = bustedUrl }) });
+        }
+        else if (!string.IsNullOrWhiteSpace(_options.BotUsername))
+        {
+            rows.Add(new[] { InlineKeyboardButton.WithUrl("📱 បើកកម្មវិធី លុយខ្ញុំ", $"https://t.me/{_options.BotUsername}?startapp") });
+        }
+
+        rows.Add(new[]
+        {
+            InlineKeyboardButton.WithCallbackData("💰 សមតុល្យ", "menu_balance"),
+            InlineKeyboardButton.WithCallbackData("📊 របាយការណ៍", "menu_report"),
+        });
+        rows.Add(new[]
+        {
+            InlineKeyboardButton.WithCallbackData("📅 ថ្ងៃនេះ", "menu_today"),
+            InlineKeyboardButton.WithCallbackData("🎯 គោលដៅ", "menu_goals"),
+        });
+        rows.Add(new[]
+        {
+            InlineKeyboardButton.WithCallbackData("🧾 ថវិកា", "menu_budget"),
+            InlineKeyboardButton.WithCallbackData("💳 បំណុល", "menu_debts"),
+        });
+        rows.Add(new[]
+        {
+            InlineKeyboardButton.WithCallbackData("🤖 សួរ AI", "menu_ask"),
+            InlineKeyboardButton.WithCallbackData("❓ ជំនួយ", "menu_help"),
+        });
+        return new InlineKeyboardMarkup(rows);
+    }
+
+    /// <summary>Inline main-menu taps (menu_balance, menu_report, …). Runs the same
+    /// handlers as the slash commands so the whole bot is navigable by tapping.</summary>
+    private async Task HandleMenuCallbackAsync(ITelegramBotClient bot, CallbackQuery cq, string action, CancellationToken ct)
+    {
+        try { await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct); } catch { /* expired tap */ }
+        var chatId = cq.Message?.Chat.Id ?? cq.From.Id;
+        var fromId = cq.From.Id;
+        switch (action)
+        {
+            case "balance": await SendBalanceAsync(chatId, fromId, ct); break;
+            case "report":  await SendReportAsync(chatId, fromId, ct); break;
+            case "today":   await SendTodayAsync(chatId, fromId, ct); break;
+            case "budget":  await SendBudgetAsync(chatId, fromId, ct); break;
+            case "goals":   await SendGoalsAsync(chatId, fromId, ct); break;
+            case "debts":   await SendDebtsAsync(chatId, fromId, ct); break;
+            case "help":    await SendHelpAsync(chatId, ct); break;
+            case "ask":
+                if (_sender.Client is not null)
+                    await _sender.Client.SendMessage(chatId,
+                        "🤖 សួរ AI៖ វាយ «/ask» បន្តដោយសំណួររបស់អ្នក ឧ. «/ask ខែនេះខ្ញុំចាយប៉ុន្មាន?»",
+                        cancellationToken: ct);
+                break;
+        }
     }
 
     /// <summary>
@@ -186,7 +268,7 @@ public partial class TelegramBotHostedService
         return new string('▰', filled) + new string('▱', 10 - filled);
     }
 
-    private Task<Message?> SendHelpAsync(long chatId, CancellationToken ct)
+    private async Task<Message?> SendHelpAsync(long chatId, CancellationToken ct)
     {
         var help =
             "ពាក្យបញ្ជា៖\n" +
@@ -208,7 +290,10 @@ public partial class TelegramBotHostedService
             "• និយាយធម្មតា (ខ្មែរ/English) AI យល់ ឧ. \"spent 20 bucks on lunch\"\n" +
             "• ផ្ញើ 📷 រូបវិក្កយបត្រ ➜ AI កត់ត្រាឲ្យ\n" +
             "បន្ទាប់មកអាចចុច មិនយក ដើម្បីលុបវិញ។";
-        return SendTextWithAppButtonAsync(chatId, help, ct);
+        if (_sender.Client is null) return null;
+        return await _sender.Client.SendMessage(chatId, help,
+            parseMode: Telegram.Bot.Types.Enums.ParseMode.None,
+            replyMarkup: MainMenuMarkup(), cancellationToken: ct);
     }
 
     private async Task<Message?> SendAppAsync(long chatId, CancellationToken ct)

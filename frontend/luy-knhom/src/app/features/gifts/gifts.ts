@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
+import { SheetComponent } from '../../core/sheet.component';
 import { Currency, GiftDto, GiftDirection, GiftReciprocityDto, SocialEventType } from '../../core/models';
 import { formatMinor, toMinor } from '../../core/money';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +11,7 @@ interface EventOption { value: SocialEventType; label: string; }
 
 @Component({
   selector: 'app-gifts',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, SheetComponent],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">គ្រឿងជំនួន</span>
@@ -70,10 +71,7 @@ interface EventOption { value: SocialEventType; label: string; }
     }
 
     @if (showForm()) {
-      <div class="modal-backdrop" (click)="closeForm()"></div>
-      <div class="modal">
-        <h3 class="modal-title">បន្ថែមជំនួន</h3>
-
+      <app-sheet title="បន្ថែមជំនួន" saveLabel="រក្សាទុក" [busy]="saving()" (close)="closeForm()" (save)="save()">
         <div class="seg">
           <button [class.seg__on]="fDirection === 'Given'" (click)="fDirection = 'Given'">ខ្ញុំបានឱ្យ</button>
           <button [class.seg__on]="fDirection === 'Received'" (click)="fDirection = 'Received'">ខ្ញុំបានទទួល</button>
@@ -113,12 +111,7 @@ interface EventOption { value: SocialEventType; label: string; }
           <label>ថ្ងៃ</label>
           <input type="date" class="input" [(ngModel)]="fDate">
         </div>
-
-        <div class="modal-actions">
-          <button class="btn btn--secondary" (click)="closeForm()">បិទ</button>
-          <button class="btn btn--primary" (click)="save()" [disabled]="saving()">រក្សាទុក</button>
-        </div>
-      </div>
+      </app-sheet>
     }
   `,
   styles: [`
@@ -152,14 +145,10 @@ interface EventOption { value: SocialEventType; label: string; }
     .seg button { flex:1; padding:var(--space-2); border:none; background:none; border-radius:var(--radius-sm); font-size:13px; font-weight:500; color:var(--text-muted); cursor:pointer; }
     .seg__on { background:var(--surface)!important; color:var(--text)!important; box-shadow:0 1px 2px rgba(0,0,0,.06); }
 
-    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; }
-    .modal { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:500px; background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding:var(--space-5); z-index:1001; box-shadow:0 -4px 20px rgba(0,0,0,0.1); max-height:90vh; overflow-y:auto; }
-    .modal-title { font-size:18px; font-weight:600; margin-bottom:var(--space-4); text-align:center; }
     .form-group { margin-bottom:var(--space-3); }
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .input-with-cur { display:flex; gap:var(--space-2); }
     .cur-select { width:80px; flex-shrink:0; }
-    .modal-actions { display:flex; gap:var(--space-3); margin-top:var(--space-5); }
   `]
 })
 export class GiftsComponent implements OnInit {
