@@ -148,6 +148,14 @@ html, body {
   overscroll-behavior: none;
   user-select: none;
   -webkit-touch-callout: none;
+  overflow-x: hidden;       /* never allow horizontal scroll on any device */
+}
+
+/* Responsive safety: media never overflows its container, and on very narrow
+   phones (≤360px) tighten side padding so cards keep breathing room. */
+img, svg, canvas { max-width: 100%; }
+@media (max-width: 360px) {
+  :root { --space-4: 13px; --space-5: 17px; }
 }
 
 body { font-weight: 400; }

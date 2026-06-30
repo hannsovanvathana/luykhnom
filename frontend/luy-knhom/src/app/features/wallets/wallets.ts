@@ -206,7 +206,7 @@ const WALLET_ICONS: Record<string, string> = {
     .networth { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-4); margin-bottom:var(--space-3); }
     .networth__top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); margin-bottom:4px; }
     .networth__label { font-size:12px; color:var(--text-muted); }
-    .networth__v { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; text-align:left; }
+    .networth__v { font-size:clamp(22px, 7vw, 28px); font-weight:700; font-variant-numeric:tabular-nums; text-align:left; overflow-wrap:anywhere; }
     .networth__alt { font-size:12.5px; color:var(--text-muted); font-variant-numeric:tabular-nums; margin-top:3px; }
     .nw-toggle { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:999px; padding:2px; gap:2px; }
     .nw-tg { min-width:28px; padding:3px 9px; border:none; background:transparent; color:var(--text-muted); border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; font-family:var(--font-app); }

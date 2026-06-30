@@ -3,17 +3,26 @@ import { appConfig } from './app/app.config';
 import { App } from './app/app';
 import { isDevMode } from '@angular/core';
 
-// In development, force-unregister any leftover service workers
-// that might be intercepting and caching assets offline-first.
-if (isDevMode() && typeof navigator !== 'undefined' && navigator.serviceWorker) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (const registration of registrations) {
-      registration.unregister().then((success) => {
-        if (success) {
-          console.log('[Dev] Leftover Service Worker unregistered.');
-          window.location.reload();
-        }
-      });
+// In development, force-unregister any leftover service workers AND wipe the
+// Cache Storage they populated — otherwise an offline-first cache keeps serving
+// a stale bundle and the app never updates on device.
+if (isDevMode() && typeof navigator !== 'undefined') {
+  const tasks: Promise<unknown>[] = [];
+  if (navigator.serviceWorker) {
+    tasks.push(
+      navigator.serviceWorker.getRegistrations().then((regs) =>
+        Promise.all(regs.map((r) => r.unregister())).then((res) => res.some(Boolean)),
+      ),
+    );
+  }
+  if (typeof caches !== 'undefined') {
+    tasks.push(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))).then((res) => res.some(Boolean))));
+  }
+  Promise.all(tasks).then((results) => {
+    // Only reload if we actually cleared something, to avoid a reload loop.
+    if (results.some(Boolean)) {
+      console.log('[Dev] Cleared stale service worker / caches — reloading.');
+      window.location.reload();
     }
   });
 }

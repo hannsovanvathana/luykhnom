@@ -270,7 +270,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
     .bal__tg--on { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
 
-    .bal__total { font-size: 38px; font-weight: 600; color: var(--text); line-height: 1.1; letter-spacing: -0.02em; text-align: left; }
+    .bal__total { font-size: clamp(30px, 9vw, 40px); font-weight: 600; color: var(--text); line-height: 1.1; letter-spacing: -0.02em; text-align: left; overflow-wrap: anywhere; }
     .bal__alt { font-size: 13px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
 
     .bal__lines { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 0.5px solid var(--hairline); }
