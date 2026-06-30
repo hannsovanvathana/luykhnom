@@ -80,21 +80,26 @@ import { PinLockComponent } from '../shell/pin-lock';
       <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background: #5856d6" (click)="prefs.setTheme('#5856d6')"></button>
     </section>
 
-    <h2 class="lbl">អត្រាប្ដូរប្រាក់ (USD → KHR)</h2>
-    <div class="field-row rate-row">
-      <span class="rate-prefix">1 $ =</span>
-      <input class="field" type="number" inputmode="numeric" [(ngModel)]="rate" placeholder="4100" />
-      <span class="rate-suffix">៛</span>
-      <button class="save" (click)="saveRate()" [disabled]="busy()">រក្សាទុក</button>
-    </div>
-    <p class="hint">ប្រើសម្រាប់បម្លែង USD ↔ KHR ក្នុងរបាយការណ៍ និងប្រតិបត្តិការ USD។</p>
-    @if (rateSaved()) {
-      <p class="ok">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
-        បានរក្សាទុក
-      </p>
-    }
-    @if (rateErr()) { <p class="rate-err">{{ rateErr() }}</p> }
+    <h2 class="lbl">អត្រាប្ដូរប្រាក់</h2>
+    <section class="rate">
+      <div class="rate__row">
+        <span class="rate__lead">1 ដុល្លារ</span>
+        <span class="rate__eq">=</span>
+        <input class="rate__in" type="number" inputmode="numeric" [(ngModel)]="rate" placeholder="4100" />
+        <span class="rate__unit">រៀល</span>
+      </div>
+      <button class="rate__save" (click)="saveRate()" [disabled]="busy()">
+        {{ busy() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុក' }}
+      </button>
+      @if (rateSaved()) {
+        <p class="ok rate__msg">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+          បានរក្សាទុក
+        </p>
+      }
+      @if (rateErr()) { <p class="rate-err rate__msg">{{ rateErr() }}</p> }
+    </section>
+    <p class="hint">ប្រើសម្រាប់បម្លែង USD និង KHR ក្នុងរបាយការណ៍ និងប្រតិបត្តិការ USD។</p>
 
     <h2 class="lbl">គណនី Bakong (សម្រាប់ KHQR)</h2>
     <div class="field-row">
@@ -134,10 +139,28 @@ import { PinLockComponent } from '../shell/pin-lock';
     .save { padding:0 var(--space-4); border:none; border-radius:var(--radius-md);
       background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .hint { color:var(--text-muted); font-size:12px; margin-top:var(--space-2); }
-    .rate-row { align-items:center; }
-    .rate-prefix, .rate-suffix { font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; flex:0 0 auto; }
-    .rate-row .field { text-align:center; font-variant-numeric:tabular-nums; }
-    .rate-err { color:var(--danger); font-size:12.5px; margin-top:var(--space-2); }
+
+    /* Exchange-rate card: "1 ដុល្លារ = [ 4100 ] រៀល" + full-width save */
+    .rate { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-4); margin-bottom:var(--space-2); }
+    .rate__row { display:flex; align-items:center; gap:var(--space-2); }
+    .rate__lead, .rate__unit { font-size:15px; font-weight:600; color:var(--text); white-space:nowrap; flex:0 0 auto; }
+    .rate__eq { font-size:18px; color:var(--text-muted); font-weight:500; flex:0 0 auto; }
+    .rate__in {
+      flex:1; min-width:0; background:var(--bg); border:0.5px solid var(--hairline);
+      border-radius:var(--radius-md); padding:12px; font-size:20px; font-weight:600;
+      text-align:center; font-variant-numeric:tabular-nums; color:var(--text);
+      outline:none; font-family:var(--font-app);
+    }
+    .rate__in:focus { border-color:var(--accent); }
+    .rate__save {
+      width:100%; margin-top:var(--space-3); background:var(--accent); color:var(--accent-text);
+      border:none; border-radius:var(--radius-md); padding:13px; min-height:46px;
+      font-weight:600; font-size:14px; cursor:pointer; font-family:var(--font-app);
+      transition:opacity .15s ease;
+    }
+    .rate__save:disabled { opacity:.5; cursor:not-allowed; }
+    .rate__msg { margin-top:var(--space-3); margin-bottom:0; }
+    .rate-err { color:var(--danger); font-size:12.5px; line-height:1.6; }
     .ok { color:var(--success); display:flex; align-items:center; gap:5px; font-size:13px; }
     .logout { width:100%; margin-top:var(--space-6); background:transparent; color:var(--danger);
       border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); }
@@ -187,7 +210,16 @@ export class SettingsComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.rateErr.set(e?.error?.error || 'រក្សាទុកមិនបាន');
+        const status = e?.status ?? 0;
+        if (status === 404) {
+          this.rateErr.set('មុខងារនេះមិនទាន់មាននៅម៉ាស៊ីនមេ — សូម restart backend (404)');
+        } else if (status === 401) {
+          this.rateErr.set('សូមចូលប្រើឡើងវិញ (401)');
+        } else if (status === 0) {
+          this.rateErr.set('ភ្ជាប់ម៉ាស៊ីនមេមិនបាន (network)');
+        } else {
+          this.rateErr.set(e?.error?.error || `រក្សាទុកមិនបាន (${status})`);
+        }
       },
     });
   }
