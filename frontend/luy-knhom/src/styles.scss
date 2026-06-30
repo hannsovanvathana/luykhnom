@@ -62,35 +62,34 @@
 :root {
   --font-app: 'Poppins', 'MiSans Khmer', sans-serif;
 
-  /* Surfaces — Claude-style warm paper: cream page, white cards */
-  --bg: #F4F2EC;
-  --bg-solid: #F4F2EC;
+  /* Surfaces — iOS grouped light */
+  --bg: #F2F2F7;
+  --bg-solid: #F2F2F7;
   --bg-gradient: none;
   --surface: #FFFFFF;
   --surface-solid: #FFFFFF;
-  --surface-2: #EFEDE4;          /* insets, segmented track, pressed rows */
+  --surface-2: #F2F2F7;          /* insets, segmented track, pressed rows */
   --surface-rgb: 255, 255, 255;
 
-  /* Text — warm neutral hierarchy */
-  --text: #2B2823;
-  --text-muted: #76726A;
-  --text-tertiary: #B5B0A4;
+  /* Text — iOS label hierarchy */
+  --text: #1C1C1E;
+  --text-muted: #8E8E93;
+  --text-tertiary: #C7C7CC;
   --text-link: var(--accent);
 
-  /* Accent — Claude clay / terracotta (single warm accent, flat) */
-  --accent: #C96442;
-  --accent-strong: #AE5232;
+  /* Accent — single muted green (not neon) */
+  --accent: #34C759;
+  --accent-strong: #28A745;
   --accent-text: #FFFFFF;
-  --accent-soft: rgba(201, 100, 66, 0.12);
+  --accent-soft: rgba(52, 199, 89, 0.12);
   --accent-grad: var(--accent);   /* legacy: gradients removed */
 
-  /* Money stays semantic: income = green, expense = warm red */
-  --success: #3F9D5B;
-  --success-soft: rgba(63, 157, 91, 0.12);
-  --danger: #D9534A;
-  --danger-soft: rgba(217, 83, 74, 0.10);
-  --warning: #D98A2B;
-  --warning-soft: rgba(217, 138, 43, 0.12);
+  --success: #34C759;
+  --success-soft: rgba(52, 199, 89, 0.12);
+  --danger: #FF3B30;
+  --danger-soft: rgba(255, 59, 48, 0.10);
+  --warning: #FF9500;
+  --warning-soft: rgba(255, 149, 0, 0.12);
 
   --space-1: 4px;
   --space-2: 8px;
@@ -99,8 +98,8 @@
   --space-5: 20px;
   --space-6: 24px;
 
-  /* Hairlines + flat shadows (warm, glass tokens neutralized) */
-  --hairline: rgba(60, 50, 35, 0.13);
+  /* Hairlines + flat shadows (glass tokens neutralized) */
+  --hairline: rgba(60, 60, 67, 0.13);
   --glass-border: 0.5px solid var(--hairline);
   --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   --glass-blur: none;
