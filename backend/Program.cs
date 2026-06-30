@@ -35,9 +35,36 @@ builder.Services.AddScoped<LuyKnhom.Api.Services.IPersonService, LuyKnhom.Api.Se
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtService, LuyKnhom.Api.Services.DebtService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IGoalService, LuyKnhom.Api.Services.GoalService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ITontineService, LuyKnhom.Api.Services.TontineService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IGiftService, LuyKnhom.Api.Services.GiftService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IWalletService, LuyKnhom.Api.Services.WalletService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrService, LuyKnhom.Api.Services.KhqrService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.INotificationService, LuyKnhom.Api.Services.NotificationService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IReportService, LuyKnhom.Api.Services.ReportService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IFinanceStatsService, LuyKnhom.Api.Services.FinanceStatsService>();
+
+// ---- AI text providers (OpenAI + Gemini) with automatic fallback ----
+// AI:Provider picks the PRIMARY text LLM ("OpenAI" default | "Gemini"); the other is used as
+// an automatic fallback when the primary is down / rate-limited / times out. Providers with
+// no API key are skipped. Both are singletons because OpenAiService (which consumes them) is
+// a singleton. Per-attempt timeout is AI:TimeoutSeconds (default 20).
+builder.Services.AddSingleton<LuyKnhom.Api.Services.Ai.OpenAiChatProvider>();
+builder.Services.AddSingleton<LuyKnhom.Api.Services.Ai.GeminiChatProvider>(sp =>
+    new LuyKnhom.Api.Services.Ai.GeminiChatProvider(
+        sp.GetRequiredService<IConfiguration>(),
+        new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+        sp.GetRequiredService<ILogger<LuyKnhom.Api.Services.Ai.GeminiChatProvider>>()));
+builder.Services.AddSingleton<LuyKnhom.Api.Services.Ai.IChatProvider>(sp =>
+{
+    var openai = sp.GetRequiredService<LuyKnhom.Api.Services.Ai.OpenAiChatProvider>();
+    var gemini = sp.GetRequiredService<LuyKnhom.Api.Services.Ai.GeminiChatProvider>();
+    var primaryIsGemini = string.Equals(builder.Configuration["AI:Provider"], "Gemini", StringComparison.OrdinalIgnoreCase);
+    var ordered = primaryIsGemini
+        ? new LuyKnhom.Api.Services.Ai.IChatProvider[] { gemini, openai }
+        : new LuyKnhom.Api.Services.Ai.IChatProvider[] { openai, gemini };
+    return new LuyKnhom.Api.Services.Ai.FallbackChatProvider(
+        ordered, builder.Configuration,
+        sp.GetRequiredService<ILogger<LuyKnhom.Api.Services.Ai.FallbackChatProvider>>());
+});
 builder.Services.AddSingleton<LuyKnhom.Api.Services.IAiService, LuyKnhom.Api.Services.OpenAiService>();
 
 // ---- Bakong auto-confirm (KHQR payment polling) ----
@@ -53,6 +80,7 @@ builder.Services.AddScoped<DebtReminderJob>();
 builder.Services.AddScoped<WeeklyInsightJob>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.Bot.IDebtReminderService, LuyKnhom.Api.Services.Bot.DebtReminderService>();
 builder.Services.AddScoped<KhqrPollingJob>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.Bot.DailyDigestService>();
 
 // Hangfire (job store in SQL Server)
 var hangfireConn = builder.Configuration.GetConnectionString("Default");
@@ -159,6 +187,12 @@ if (app.Environment.IsDevelopment())
         "subscription-alerts", job => job.RunAsync(), "0 10 * * *", new RecurringJobOptions());
     recurringJobManager.AddOrUpdate<WeeklyInsightJob>(
         "weekly-insights", job => job.RunAsync(), "0 18 * * 0", new RecurringJobOptions()); // Every Sunday at 6 PM UTC
+
+    recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyDigestService>(
+        "morning-digest", job => job.SendMorningSummariesAsync(), "0 8 * * *", new RecurringJobOptions());
+    // Evening check-in at 13:00 UTC = 20:00 Cambodia (ICT, UTC+7).
+    recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyDigestService>(
+        "evening-checkin", job => job.SendEveningCheckInAsync(), "0 13 * * *", new RecurringJobOptions());
 
     // Auto-confirm: poll open KHQR invoices against Bakong every minute
     recurringJobManager.AddOrUpdate<KhqrPollingJob>(

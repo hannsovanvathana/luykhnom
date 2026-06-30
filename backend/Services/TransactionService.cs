@@ -12,9 +12,13 @@ public interface ITransactionService
     Task<TransactionDto> CreateAsync(long userId, CreateTransactionDto dto);
     Task<TransactionDto?> GetAsync(long userId, long id);
     Task<TransactionDto?> UpdateAsync(long userId, long id, UpdateTransactionDto dto);
-    Task<IReadOnlyList<TransactionDto>> ListAsync(long userId, string month);
+    Task<IReadOnlyList<TransactionDto>> ListAsync(long userId, string month, string? query = null);
+    Task<IReadOnlyList<TransactionDto>> GetLocationsAsync(long userId, int months);
     Task<MonthlySummaryDto> SummaryAsync(long userId, string month);
+    Task<CashFlowProjectionDto> GetCashFlowProjectionAsync(long userId);
     Task<bool> DeleteAsync(long userId, long id);
+    Task<string> GetUserHabitsContextAsync(long userId);
+    Task<string> GetCoachContextAsync(long userId);
 }
 
 public class TransactionService : ITransactionService
@@ -22,14 +26,16 @@ public class TransactionService : ITransactionService
     private readonly AppDbContext _db;
     private readonly INotificationService _notify;
     private readonly ITelegramSender _sender;
+    private readonly IWalletService _walletService;
     private readonly ILogger<TransactionService> _log;
 
     public TransactionService(
-        AppDbContext db, INotificationService notify, ITelegramSender sender, ILogger<TransactionService> log)
+        AppDbContext db, INotificationService notify, ITelegramSender sender, IWalletService walletService, ILogger<TransactionService> log)
     {
         _db = db;
         _notify = notify;
         _sender = sender;
+        _walletService = walletService;
         _log = log;
     }
 
@@ -66,13 +72,27 @@ public class TransactionService : ITransactionService
             Currency = currency,
             RateSnapshot = rate,
             Note = dto.Note,
+            Latitude = dto.Latitude,
+            Longitude = dto.Longitude,
+            PlaceName = dto.PlaceName,
             OccurredAt = dto.OccurredAt ?? DateTime.UtcNow,
             CreatedAt = DateTime.UtcNow
         };
         _db.Transactions.Add(entity);
+        // XP Gamification
+        var user = await _db.Users.FindAsync(userId);
+        if (user != null)
+        {
+            user.XP += entity.Type == TransactionType.Expense ? 10 : 20;
+            user.Level = (user.XP / 100) + 1;
+        }
+
         await _db.SaveChangesAsync();
 
-        await CheckBudgetAlertAsync(userId, entity);
+        if (entity.Type == TransactionType.Expense && user != null)
+        {
+            await CheckBudgetAlertAsync(userId, entity);
+        }
 
         return await ToDtoAsync(entity.Id, userId)
                ?? throw new InvalidOperationException("Created transaction not found");
@@ -159,30 +179,75 @@ public class TransactionService : ITransactionService
         entity.CategoryId = dto.CategoryId;
         entity.WalletId = dto.WalletId;
         entity.Note = dto.Note;
+        entity.Latitude = dto.Latitude ?? entity.Latitude;
+        entity.Longitude = dto.Longitude ?? entity.Longitude;
+        entity.PlaceName = dto.PlaceName ?? entity.PlaceName;
         if (dto.OccurredAt is { } occurred) entity.OccurredAt = occurred;
         await _db.SaveChangesAsync();
 
         return await ToDtoAsync(entity.Id, userId);
     }
 
-    public async Task<IReadOnlyList<TransactionDto>> ListAsync(long userId, string month)
+    public async Task<IReadOnlyList<TransactionDto>> ListAsync(long userId, string month, string? query = null)
     {
         var (start, end) = MonthRange(month);
-        return await _db.Transactions
-            .Where(t => t.UserId == userId && t.OccurredAt >= start && t.OccurredAt < end)
+
+        var sharedWalletIds = await _db.WalletShares
+            .Where(ws => ws.UserId == userId)
+            .Select(ws => ws.WalletId)
+            .ToListAsync();
+
+        var q = _db.Transactions
+            .Where(t => (t.UserId == userId || (t.WalletId != null && sharedWalletIds.Contains(t.WalletId.Value))) 
+                     && t.OccurredAt >= start && t.OccurredAt < end);
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var lowerQuery = query.ToLower();
+            q = q.Where(t => 
+                (t.Note != null && t.Note.ToLower().Contains(lowerQuery)) ||
+                (t.Category != null && (t.Category.NameKh.ToLower().Contains(lowerQuery) || t.Category.NameEn!.ToLower().Contains(lowerQuery)))
+            );
+        }
+
+        return await q
             .OrderByDescending(t => t.OccurredAt).ThenByDescending(t => t.Id)
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
+            .ToListAsync();
+    }
+
+    /// <summary>Geo-tagged transactions over the last <paramref name="months"/> months
+    /// (0 or negative = all time), newest first — powers the spending map and "top places".</summary>
+    public async Task<IReadOnlyList<TransactionDto>> GetLocationsAsync(long userId, int months)
+    {
+        var q = _db.Transactions
+            .Where(t => t.UserId == userId && t.Latitude != null && t.Longitude != null);
+
+        if (months > 0)
+        {
+            var cutoff = DateTime.UtcNow.AddMonths(-months);
+            q = q.Where(t => t.OccurredAt >= cutoff);
+        }
+
+        return await q
+            .OrderByDescending(t => t.OccurredAt).ThenByDescending(t => t.Id)
+            .Select(t => new TransactionDto(
+                t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
+                t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
             .ToListAsync();
     }
 
     public async Task<MonthlySummaryDto> SummaryAsync(long userId, string month)
     {
         var (start, end) = MonthRange(month);
+        // Exclude financing transfers (debt hand-overs / repayments) — they are cash moves,
+        // not income/expense, so they must not appear in the monthly income/expense totals.
         var rows = await _db.Transactions
-            .Where(t => t.UserId == userId && t.OccurredAt >= start && t.OccurredAt < end)
+            .Where(t => t.UserId == userId && t.OccurredAt >= start && t.OccurredAt < end && !t.IsTransfer)
             .GroupBy(t => new { t.Currency, t.Type })
             .Select(g => new { g.Key.Currency, g.Key.Type, Sum = g.Sum(x => x.AmountMinor) })
             .ToListAsync();
@@ -203,21 +268,69 @@ public class TransactionService : ITransactionService
 
     public async Task<bool> DeleteAsync(long userId, long id)
     {
-        var entity = await _db.Transactions.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
-        if (entity is null) return false;
-        _db.Transactions.Remove(entity);
+        var t = await _db.Transactions.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
+        if (t == null) return false;
+
+        _db.Transactions.Remove(t);
         await _db.SaveChangesAsync();
         return true;
     }
 
-    private async Task<TransactionDto?> ToDtoAsync(long id, long userId) =>
-        await _db.Transactions
-            .Where(t => t.Id == id && t.UserId == userId)
+    public async Task<string> GetUserHabitsContextAsync(long userId)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-60);
+        var recent = await _db.Transactions
+            .Where(t => t.UserId == userId && t.CreatedAt >= cutoff && t.Type == TransactionType.Expense)
+            .GroupBy(t => new { t.Note, t.Currency })
+            .Select(g => new
+            {
+                Keyword = g.Key.Note,
+                g.Key.Currency,
+                Count = g.Count(),
+                AvgAmount = g.Average(t => t.AmountMinor)
+            })
+            .OrderByDescending(x => x.Count)
+            .Take(10)
+            .ToListAsync();
+
+        if (recent.Count == 0) return "";
+
+        var lines = recent.Select(r => $"- {r.Keyword}: usually {r.AvgAmount:N0} {r.Currency}");
+        return "User's frequent recent expenses:\n" + string.Join("\n", lines);
+    }
+
+    public async Task<string> GetCoachContextAsync(long userId)
+    {
+        var now = DateTime.UtcNow;
+        var monthStr = now.ToString("yyyy-MM");
+        
+        var summary = await SummaryAsync(userId, monthStr);
+        if (summary == null || !summary.Currencies.Any()) return "No data for this month.";
+
+        var lines = new List<string> { $"Month: {monthStr}" };
+        foreach(var c in summary.Currencies)
+        {
+            lines.Add($"Currency: {c.Currency}, Income: {c.IncomeMinor}, Expense: {c.ExpenseMinor}, Balance: {c.BalanceMinor}");
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    private async Task<TransactionDto?> ToDtoAsync(long id, long userId)
+    {
+        var sharedWalletIds = await _db.WalletShares
+            .Where(ws => ws.UserId == userId)
+            .Select(ws => ws.WalletId)
+            .ToListAsync();
+
+        return await _db.Transactions
+            .Where(t => t.Id == id && (t.UserId == userId || (t.WalletId != null && sharedWalletIds.Contains(t.WalletId.Value))))
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
             .FirstOrDefaultAsync();
+    }
 
     /// <summary>Ensures a wallet belongs to the user (when one is specified).</summary>
     private async Task ValidateWalletAsync(long userId, long? walletId)
@@ -225,7 +338,8 @@ public class TransactionService : ITransactionService
         if (walletId is { } id)
         {
             var owns = await _db.Wallets.AnyAsync(w => w.Id == id && w.UserId == userId);
-            if (!owns) throw new ArgumentException("Invalid wallet");
+            var shared = await _db.WalletShares.AnyAsync(ws => ws.WalletId == id && ws.UserId == userId);
+            if (!owns && !shared) throw new ArgumentException("Invalid wallet");
         }
     }
 
@@ -245,5 +359,61 @@ public class TransactionService : ITransactionService
         }
         var start = new DateTime(year, m, 1, 0, 0, 0, DateTimeKind.Utc);
         return (start, start.AddMonths(1));
+    }
+
+    public async Task<CashFlowProjectionDto> GetCashFlowProjectionAsync(long userId)
+    {
+        var now = DateTime.UtcNow;
+        var threeMonthsAgo = now.AddMonths(-3);
+
+        // Get past 3 months of expenses
+        var transactions = await _db.Transactions
+            .Where(t => t.UserId == userId && t.Type == TransactionType.Expense && t.OccurredAt >= threeMonthsAgo)
+            .ToListAsync();
+
+        var upcomingBills = new List<RecurringBillDto>();
+        long upcomingKhr = 0;
+
+        var groups = transactions
+            .GroupBy(t => new { t.AmountMinor, t.Currency, t.CategoryId })
+            .Where(g => g.Count() >= 2)
+            .ToList();
+
+        foreach (var group in groups)
+        {
+            var lastPayment = group.OrderByDescending(t => t.OccurredAt).First();
+            var daysSinceLast = (now - lastPayment.OccurredAt).TotalDays;
+
+            // If it's a recurring bill and likely due within the next 30 days
+            if (daysSinceLast >= 15 && daysSinceLast <= 40)
+            {
+                var name = !string.IsNullOrWhiteSpace(lastPayment.Note) ? lastPayment.Note : "វិក្កយបត្រ (Bill)";
+                upcomingBills.Add(new RecurringBillDto(
+                    name, group.Key.AmountMinor, group.Key.Currency, group.Key.CategoryId, (int)daysSinceLast, group.Key.AmountMinor));
+                
+                // Add to total KHR projection
+                if (group.Key.Currency == "USD") upcomingKhr += group.Key.AmountMinor * 4000;
+                else upcomingKhr += group.Key.AmountMinor;
+            }
+        }
+
+        // Get total balance from all wallets
+        var wallets = await _walletService.ListAsync(userId);
+        long totalBalanceKhr = 0;
+        foreach (var w in wallets)
+        {
+            foreach (var b in w.Balances)
+            {
+                if (b.Currency == "USD") totalBalanceKhr += b.AmountMinor * 4000;
+                else totalBalanceKhr += b.AmountMinor;
+            }
+        }
+
+        return new CashFlowProjectionDto(
+            totalBalanceKhr,
+            upcomingKhr,
+            totalBalanceKhr - upcomingKhr,
+            upcomingBills.OrderByDescending(b => b.DaysSinceLastPaid).ToList()
+        );
     }
 }

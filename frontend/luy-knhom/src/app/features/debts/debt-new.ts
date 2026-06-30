@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
+import { PrefsService } from '../../core/prefs.service';
 import { Currency, DebtDirection, PersonDto } from '../../core/models';
 import { toMinor } from '../../core/money';
 import { of, switchMap } from 'rxjs';
@@ -94,7 +95,7 @@ import { of, switchMap } from 'rxjs';
     </button>
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .amount-card {
       display:flex; flex-direction:column; align-items:center; gap:var(--space-2);
       padding:var(--space-5); margin-bottom:var(--space-2);
@@ -143,7 +144,8 @@ export class DebtNewComponent implements OnInit {
   private tg = inject(TelegramService);
 
   protected dir = signal<DebtDirection>('Receivable');
-  protected currency = signal<Currency>('KHR');
+  protected prefs = inject(PrefsService);
+  protected currency = this.prefs.currency;
   protected amount = 0;
   protected dueDate = '';
   protected note = '';
@@ -180,7 +182,7 @@ export class DebtNewComponent implements OnInit {
   }
 
   initials(name: string): string { return (name || '?').trim().slice(0, 2).toUpperCase(); }
-  toggleCurrency(): void { this.currency.set(this.currency() === 'KHR' ? 'USD' : 'KHR'); }
+  toggleCurrency(): void { this.prefs.setCurrency(this.currency() === 'KHR' ? 'USD' : 'KHR'); }
   startAddPerson(): void { this.addingPerson.set(true); this.editingPerson.set(false); this.personId.set(null); }
   cancelAddPerson(): void { this.addingPerson.set(false); }
   startEditPerson(): void {

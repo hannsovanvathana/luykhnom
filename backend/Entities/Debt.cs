@@ -33,5 +33,12 @@ public class Debt
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// The cash-transfer transaction posted when this debt was created (cash OUT for a
+    /// receivable you funded, cash IN for a payable you took on). Reversed if the debt is
+    /// deleted. Null for debts created before the transfer model.
+    /// </summary>
+    public long? PrincipalTransactionId { get; set; }
+
     public ICollection<DebtPayment> Payments { get; set; } = new List<DebtPayment>();
 }

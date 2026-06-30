@@ -64,11 +64,11 @@ public class SubscriptionDetectorJob
                             : $"{group.Key.AmountMinor:N0}៛";
                             
                         var name = !string.IsNullOrWhiteSpace(lastPayment.Note) ? lastPayment.Note : "វិក្កយបត្រ (Bill)";
-                        
-                        var message = $"🔄 **ការរំលឹកការបង់ប្រាក់ប្រចាំខែ**\n\n" +
-                                      $"មើលទៅអ្នកប្រហែលជាត្រូវបង់ប្រាក់សម្រាប់ **{name}** ចំនួន **{amountText}** ឆាប់ៗនេះ។\n\n" +
+
+                        var message = $"🔄 <b>ការរំលឹកការបង់ប្រាក់ប្រចាំខែ</b>\n\n" +
+                                      $"មើលទៅអ្នកប្រហែលជាត្រូវបង់ប្រាក់សម្រាប់ <b>{BotText.Esc(name)}</b> ចំនួន <b>{amountText}</b> ឆាប់ៗនេះ។\n\n" +
                                       $"តើខ្ញុំគួរកត់ត្រាការចំណាយនេះឥឡូវនេះទេ?";
-                                      
+
                         var kb = new Telegram.Bot.Types.ReplyMarkups.InlineKeyboardMarkup(new[]
                         {
                             new[]
@@ -79,11 +79,11 @@ public class SubscriptionDetectorJob
                                     "ទេ អរគុណ", "sub_ignore")
                             }
                         });
-                                      
+
                         await _sender.Client.SendMessage(
-                            user.TelegramUserId!.Value, 
-                            message, 
-                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
+                            user.TelegramUserId!.Value,
+                            message,
+                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
                             replyMarkup: kb);
                             
                         // Only send one subscription alert per run to avoid spamming

@@ -1,46 +1,50 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy, effect } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { DebtDirection, DebtDto, DebtDashboardDto } from '../../core/models';
+import { PrefsService } from '../../core/prefs.service';
+import { DebtDirection, DebtDto, DebtDashboardDto, Currency } from '../../core/models';
 import { formatMoney } from '../../core/money';
 import { TelegramService } from '../../core/telegram.service';
 
 @Component({
   selector: 'app-debts',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="dh">
       <h1 class="dh__t">បំណុល</h1>
-      <div style="display: flex; gap: 8px;">
-        <button class="dh__tontine" (click)="collectAll()" [disabled]="busyCollect()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          {{ busyCollect() ? 'កំពុងផ្ញើ...' : 'ប្រមូលទាំងអស់' }}
-        </button>
-        <button class="dh__tontine" (click)="goTontine()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="9" cy="9" r="3"/><circle cx="15" cy="15" r="3"/><path d="M3.6 9a9 9 0 0114.8-3.2M20.4 15A9 9 0 015.6 18.2"/></svg>
-          ឆេតៀម
-        </button>
-      </div>
     </header>
 
-    @if (dashboard()) {
+    @if (dashKhr() && dashUsd()) {
       <div class="dash">
         <div class="dash__grid">
           <div class="dash__card dash__card--income">
             <div class="dash__lbl">គេជំពាក់ខ្ញុំសរុប</div>
-            <div class="dash__val">{{ formatMoney(dashboard()!.totalPeopleOweMe) }}</div>
+            <div class="dash__vals">
+              <div class="dash__val">{{ formatMoney(dashKhr()!.totalPeopleOweMe) }}</div>
+              <div class="dash__val">{{ formatMoney(dashUsd()!.totalPeopleOweMe) }}</div>
+            </div>
           </div>
           <div class="dash__card dash__card--expense">
             <div class="dash__lbl">ខ្ញុំជំពាក់គេសរុប</div>
-            <div class="dash__val">{{ formatMoney(dashboard()!.totalIOweOthers) }}</div>
+            <div class="dash__vals">
+              <div class="dash__val">{{ formatMoney(dashKhr()!.totalIOweOthers) }}</div>
+              <div class="dash__val">{{ formatMoney(dashUsd()!.totalIOweOthers) }}</div>
+            </div>
           </div>
           <div class="dash__card">
             <div class="dash__lbl">ប្រមូលបានខែនេះ</div>
-            <div class="dash__val">{{ formatMoney(dashboard()!.collectedThisMonth) }}</div>
+            <div class="dash__vals">
+              <div class="dash__val">{{ formatMoney(dashKhr()!.collectedThisMonth) }}</div>
+              <div class="dash__val">{{ formatMoney(dashUsd()!.collectedThisMonth) }}</div>
+            </div>
           </div>
           <div class="dash__card dash__card--danger">
             <div class="dash__lbl">បំណុលហួសកំណត់</div>
-            <div class="dash__val">{{ formatMoney(dashboard()!.overdueDebts) }}</div>
+            <div class="dash__vals">
+              <div class="dash__val">{{ formatMoney(dashKhr()!.overdueDebts) }}</div>
+              <div class="dash__val">{{ formatMoney(dashUsd()!.overdueDebts) }}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -81,18 +85,10 @@ import { TelegramService } from '../../core/telegram.service';
             <div class="row__main">
               <div class="row__name">
                 {{ d.personName }}
-                <span class="trust-badge" [class.trust-badge--good]="d.trustScore >= 800" [class.trust-badge--warn]="d.trustScore < 800 && d.trustScore >= 500" [class.trust-badge--bad]="d.trustScore < 500">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="12" height="12"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                  {{ d.trustScore }}
-                </span>
               </div>
               <div class="row__sub">
                 <span class="status status--{{ d.status.toLowerCase() }}">{{ statusKh(d.status) }}</span>
                 @if (d.dueDate) { <span class="dot">·</span><span>ផុត {{ d.dueDate | date:'d MMM' }}</span> }
-                @if (d.risk === 'High') {
-                  <span class="dot">·</span>
-                  <span class="risk risk--high">ហានិភ័យខ្ពស់</span>
-                }
                 @if (dir() === 'Receivable' && d.remaining.amountMinor > 0) {
                   <span class="dot">·</span>
                   @if (d.debtorLinked) {
@@ -129,7 +125,7 @@ import { TelegramService } from '../../core/telegram.service';
     }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
 
     .dh { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
     .dh__t { font-size:22px; font-weight:600; }
@@ -148,7 +144,8 @@ import { TelegramService } from '../../core/telegram.service';
     .dash__card--expense .dash__val { color:var(--danger); }
     .dash__card--danger .dash__val { color:var(--danger); }
     .dash__lbl { font-size:12px; color:var(--text-muted); font-weight:500; font-family:var(--font-app); }
-    .dash__val { font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }
+    .dash__vals { display:flex; flex-direction:column; gap:2px; margin-top:2px; }
+    .dash__val { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }
 
     .seg {
       display:flex; background:var(--surface); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px;
@@ -161,9 +158,9 @@ import { TelegramService } from '../../core/telegram.service';
       display:flex; align-items:center; justify-content:center; gap:6px;
       transition:background 0.15s, color 0.15s;
     }
-    .seg__b--on { background:rgba(30,158,106,0.12); color:var(--success); }
-    .seg__b--on2 { background:rgba(210,85,63,0.12); color:var(--danger); }
-    .seg__b--on3 { background:rgba(0,0,0,0.1); color:var(--text); }
+    .seg__b--on { background:var(--success-soft); color:var(--success); }
+    .seg__b--on2 { background:var(--danger-soft); color:var(--danger); }
+    .seg__b--on3 { background:var(--surface-2); color:var(--text); }
     .seg__dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
     .seg__dot--income { background:var(--success); }
     .seg__dot--expense { background:var(--danger); }
@@ -172,8 +169,8 @@ import { TelegramService } from '../../core/telegram.service';
 
     .empty {
       display:flex; flex-direction:column; align-items:center; gap:var(--space-3);
-      padding:var(--space-6); color:var(--text-muted); text-align:center; font-size:14px; line-height:1.7;
-      background:var(--surface); border-radius:var(--radius-md);
+      padding:var(--space-6); color:var(--text-muted); text-align:center; font-size:15px; line-height:1.7;
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);
     }
 
     .list { background:var(--surface); border-radius:var(--radius-md); overflow:hidden; }
@@ -191,8 +188,8 @@ import { TelegramService } from '../../core/telegram.service';
       display:flex; align-items:center; justify-content:center;
       font-size:14px; font-weight:600; letter-spacing:-0.02em;
     }
-    .row__avatar--income { background:rgba(30,158,106,0.12); color:var(--success); }
-    .row__avatar--expense { background:rgba(210,85,63,0.12); color:var(--danger); }
+    .row__avatar--income { background:var(--success-soft); color:var(--success); }
+    .row__avatar--expense { background:var(--danger-soft); color:var(--danger); }
 
     .row__main { flex:1; min-width:0; }
     .row__name { font-weight:500; color:var(--text); font-size:14px; }
@@ -207,16 +204,16 @@ import { TelegramService } from '../../core/telegram.service';
     .status--cancelled { color:var(--text-muted); text-decoration:line-through; }
     
     .risk { font-size:11px; font-weight:500; border-radius:4px; padding:1px 5px; }
-    .risk--high { background:rgba(210,85,63,0.12); color:var(--danger); }
+    .risk--high { background:var(--danger-soft); color:var(--danger); }
 
     /* Single connection-state chip (replaces the old stack of reminder badges). */
     .conn { display:inline-flex; align-items:center; gap:3px; font-size:11px; font-weight:500; color:var(--text-tertiary); }
     .conn--on { color:var(--success); }
 
     .trust-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; padding: 2px 5px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
-    .trust-badge--good { background: rgba(30,158,106,0.1); color: var(--success); }
-    .trust-badge--warn { background: rgba(240,165,0,0.1); color: #d97706; }
-    .trust-badge--bad { background: rgba(210,85,63,0.1); color: var(--danger); }
+    .trust-badge--good { background: var(--success-soft); color: var(--success); }
+    .trust-badge--warn { background: var(--warning-soft); color: var(--warning); }
+    .trust-badge--bad { background: var(--danger-soft); color: var(--danger); }
 
     .row__right { display:flex; align-items:center; gap:4px; }
     .row__amt { font-size:15px; font-weight:600; }
@@ -241,32 +238,41 @@ export class DebtsComponent implements OnInit {
   private api = inject(ApiService);
   private router = inject(Router);
   private tg = inject(TelegramService);
+  protected prefs = inject(PrefsService);
 
   protected dir = signal<DebtDirection | 'Shame'>('Receivable');
+  protected currency = this.prefs.currency;
   protected loading = signal(true);
   protected busyCollect = signal(false);
   protected debts = signal<DebtDto[]>([]);
   protected formatMoney = formatMoney;
-  protected dashboard = signal<DebtDashboardDto | null>(null);
+  protected dashKhr = signal<DebtDashboardDto | null>(null);
+  protected dashUsd = signal<DebtDashboardDto | null>(null);
+
+  constructor() {
+    effect(() => {
+      this.api.getDebtDashboard('KHR').subscribe((dash) => this.dashKhr.set(dash));
+      this.api.getDebtDashboard('USD').subscribe((dash) => this.dashUsd.set(dash));
+    });
+  }
 
   protected filtered = computed(() => {
     if (this.dir() === 'Shame') {
-      // Wall of Shame: all debts, but focus on the ones with the lowest trust scores.
-      // People who owe us (Receivable) and haven't paid, sorted by TrustScore ascending.
       return this.debts()
-        .filter(d => d.direction === 'Receivable' && d.remaining.amountMinor > 0 && d.trustScore < 900)
+        .filter(d => (d.direction === 'Receivable' || d.direction === 0 as any) && d.remaining.amountMinor > 0 && d.trustScore < 900)
         .sort((a, b) => a.trustScore - b.trustScore);
     }
-    return this.debts().filter((d) => d.direction === this.dir());
+    return this.debts().filter((d) => {
+      const isReceivable = d.direction === 'Receivable' || d.direction === 0 as any;
+      const isPayable = d.direction === 'Payable' || d.direction === 1 as any;
+      return this.dir() === 'Receivable' ? isReceivable : isPayable;
+    });
   });
 
   ngOnInit(): void {
     this.api.listDebts().subscribe((d) => {
       this.debts.set(d);
       this.loading.set(false);
-    });
-    this.api.getDebtDashboard().subscribe((dash) => {
-      this.dashboard.set(dash);
     });
   }
 

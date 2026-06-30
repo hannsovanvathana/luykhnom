@@ -1,0 +1,521 @@
+using System.Globalization;
+using LuyKnhom.Api.Data;
+using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+using Telegram.Bot;
+using Telegram.Bot.Types;
+using Telegram.Bot.Types.ReplyMarkups;
+
+namespace LuyKnhom.Api.Services.Bot;
+
+public partial class TelegramBotHostedService
+{
+    // ---- Command handlers ------------------------------------------------
+
+    private async Task<Message?> HandleStartAsync(long chatId, long fromId, string payload, CancellationToken ct)
+    {
+        payload = payload.Trim();
+        if (payload.StartsWith("debt_") && long.TryParse(payload[5..], out var debtId))
+        {
+            // The debtor just opened the owner's share link — remember their Telegram id
+            // on the Person so future automated reminders DM them directly (auto-collect).
+            await TryLinkDebtorAsync(debtId, fromId, ct);
+            return await SendKhqrForDebtAsync(chatId, debtId, ct);
+        }
+
+        var welcome =
+            "<b>លុយខ្ញុំ</b> — ជំនួយការហិរញ្ញវត្ថុរបស់អ្នក\n\n" +
+            "កត់ត្រាចំណូលចំណាយបានយ៉ាងងាយ៖\n" +
+            "• វាយសារធម្មតា — <i>កាហ្វេ ៥ពាន់</i> ឬ <i>ចាក់សាំង $5</i>\n" +
+            "• ថតវិក្កយបត្រ — AI អានឲ្យ\n" +
+            "• ផ្ញើ PDF របាយការណ៍ធនាគារ — បញ្ចូលដោយស្វ័យប្រវត្តិ\n\n" +
+            "វាយ /help សម្រាប់បញ្ជីពាក្យបញ្ជា។";
+
+        if (_sender.Client is null) return null;
+
+        // The persistent reply keyboard ("📱 បើកកម្មវិធី / 📊 របាយការណ៍ / 💳 ទារលុយ")
+        // was removed at the user's request. Explicitly send ReplyKeyboardRemove so
+        // anyone who already had the old keyboard pinned gets it cleared on the next
+        // /start. Mini-app entry now comes from the inline "បើកកម្មវិធី លុយខ្ញុំ"
+        // button that SendTextWithAppButtonAsync attaches to the welcome itself.
+        return await _sender.Client.SendMessage(
+            chatId: chatId,
+            text: welcome,
+            parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+            replyMarkup: new ReplyKeyboardRemove(),
+            cancellationToken: ct
+        );
+    }
+
+    /// <summary>
+    /// Links a debtor's Telegram id onto the Person the first time they open the
+    /// owner's "debt_{id}" share link, so the daily reminder job can DM them directly.
+    /// Never overwrites an existing link and never links the owner to their own contact.
+    /// </summary>
+    private async Task TryLinkDebtorAsync(long debtId, long openerTelegramId, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var debt = await db.Debts
+                .Include(d => d.Person)
+                .Include(d => d.User)
+                .FirstOrDefaultAsync(d => d.Id == debtId, ct);
+            if (debt is null) return;
+            if (debt.User.TelegramUserId == openerTelegramId) return;   // opener is the owner
+            if (debt.Person.TelegramUserId is not null) return;         // already linked
+
+            debt.Person.TelegramUserId = openerTelegramId;
+            await db.SaveChangesAsync(ct);
+            _log.LogInformation("Linked debtor person {PersonId} to telegram {Tg} via debt {DebtId} deep link",
+                debt.Person.Id, openerTelegramId, debtId);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Auto-link debtor failed for debt {DebtId}", debtId);
+        }
+    }
+
+    /// <summary>Savings-goal progress (reuses <see cref="IGoalService"/>).</summary>
+    private async Task<Message?> SendGoalsAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var goalService = scope.ServiceProvider.GetRequiredService<IGoalService>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        var goals = await goalService.ListAsync(user.Id);
+        if (goals.Count == 0)
+            return await SendTextWithAppButtonAsync(chatId, "អ្នកមិនទាន់មានគោលដៅសន្សំទេ។ បង្កើតក្នុងកម្មវិធី ឬនិយាយ ឧ. «ចង់សន្សំទិញឡាន ៥០០ដុល្លារ»។", ct);
+
+        var lines = new List<string> { "🎯 គោលដៅសន្សំរបស់អ្នក៖" };
+        foreach (var g in goals)
+        {
+            var pct = g.TargetAmountMinor > 0
+                ? (int)Math.Min(100, Math.Round(100m * g.CurrentAmountMinor / g.TargetAmountMinor))
+                : 0;
+            lines.Add($"\n<b>{BotText.Esc(g.Title)}</b> — {pct}%");
+            lines.Add($"{BotText.FormatMinor(g.CurrentAmountMinor, g.Currency)} / {BotText.FormatMinor(g.TargetAmountMinor, g.Currency)}");
+            lines.Add(ProgressBar(pct));
+        }
+        return await SendHtmlWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+    }
+
+    /// <summary>This month's budget status per category (mirrors BudgetsController + DailyDigest math).</summary>
+    private async Task<Message?> SendBudgetAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var nextMonth = monthStart.AddMonths(1);
+
+        var budgets = await db.Budgets
+            .Include(b => b.Category)
+            .Where(b => b.UserId == user.Id && b.Month == monthStart)
+            .ToListAsync(ct);
+
+        if (budgets.Count == 0)
+            return await SendTextWithAppButtonAsync(chatId, "អ្នកមិនទាន់កំណត់ថវិកាខែនេះទេ។ កំណត់ក្នុងកម្មវិធី ដើម្បីឲ្យ AI ជួយតាមដាន។", ct);
+
+        var lines = new List<string> { $"📊 ថវិកាខែ {now:yyyy-MM}៖" };
+        foreach (var b in budgets)
+        {
+            var spent = await db.Transactions
+                .Where(t => t.UserId == user.Id && t.CategoryId == b.CategoryId && t.Type == TransactionType.Expense
+                    && t.Currency == b.Currency && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
+                .SumAsync(t => (long?)t.AmountMinor, ct) ?? 0;
+
+            var remaining = b.AmountMinor - spent;
+            var icon = remaining >= 0 ? "✅" : "⚠️";
+            var pct = b.AmountMinor > 0 ? (int)Math.Round(100m * spent / b.AmountMinor) : 0;
+            lines.Add($"\n{icon} <b>{BotText.Esc(b.Category?.NameKh ?? "ផ្សេងៗ")}</b> — {pct}%");
+            lines.Add($"ចាយ {BotText.FormatMinor(spent, b.Currency)} / {BotText.FormatMinor(b.AmountMinor, b.Currency)}");
+            lines.Add(remaining >= 0
+                ? $"នៅសល់ {BotText.FormatMinor(remaining, b.Currency)}"
+                : $"លើស {BotText.FormatMinor(-remaining, b.Currency)}");
+        }
+        return await SendHtmlWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+    }
+
+    /// <summary>Free-form Khmer/English Q&amp;A over the user's finance data (reuses <see cref="IAiService"/>).</summary>
+    private async Task<Message?> SendAskAsync(long chatId, long telegramUserId, string question, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        question = question.Trim();
+        if (string.IsNullOrWhiteSpace(question))
+            return await _sender.Client.SendMessage(chatId, "សួរខ្ញុំអំពីលុយរបស់អ្នក ឧ. /ask ខែនេះខ្ញុំចាយប៉ុន្មាន?", cancellationToken: ct);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ai = scope.ServiceProvider.GetRequiredService<IAiService>();
+        var stats = scope.ServiceProvider.GetRequiredService<IFinanceStatsService>();
+
+        if (!ai.IsEnabled)
+            return await _sender.Client.SendMessage(chatId, "មុខងារ AI មិនទាន់ត្រូវបានកំណត់ទេ។", cancellationToken: ct);
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        await _sender.Client.SendChatAction(chatId, Telegram.Bot.Types.Enums.ChatAction.Typing, cancellationToken: ct);
+        var statsJson = await stats.BuildStatsJsonAsync(user.Id, ct);
+        var answer = await ai.AnswerQuestionAsync(question, statsJson, ct);
+
+        return await _sender.Client.SendMessage(chatId,
+            string.IsNullOrWhiteSpace(answer) ? "សុំទោស ខ្ញុំមិនអាចឆ្លើយសំណួរនេះបានទេ។" : answer,
+            cancellationToken: ct);
+    }
+
+    /// <summary>A 10-segment progress bar for goal/budget percentages.</summary>
+    private static string ProgressBar(int pct)
+    {
+        var filled = Math.Clamp(pct, 0, 100) / 10;
+        return new string('▰', filled) + new string('▱', 10 - filled);
+    }
+
+    private Task<Message?> SendHelpAsync(long chatId, CancellationToken ct)
+    {
+        var help =
+            "ពាក្យបញ្ជា៖\n" +
+            "/app — បើកកម្មវិធី លុយខ្ញុំ\n" +
+            "/balance — សមតុល្យខែនេះ\n" +
+            "/report — របាយការណ៍ហិរញ្ញវត្ថុ (ទ្រព្យសុទ្ធ · AR/AP · P&L)\n" +
+            "/today — ប្រតិបត្តិការថ្ងៃនេះ\n" +
+            "/budget — ថវិកាខែនេះ\n" +
+            "/goals — គោលដៅសន្សំ\n" +
+            "/debts — បំណុលគេជំពាក់ខ្ញុំ (រំលឹក · KHQR · សងហើយ)\n" +
+            "/collect — រំលឹកអ្នកជំពាក់ហួសកំណត់ទាំងអស់ម្ដង\n" +
+            "/ask <សំណួរ> — សួរ AI អំពីលុយរបស់អ្នក\n" +
+            "/export — ទាញយកទិន្នន័យ (CSV)\n" +
+            "/help — ជំនួយនេះ\n\n" +
+            "កត់ត្រារហ័ស (ផ្ញើសារធម្មតា)៖\n" +
+            "• \"អាហារ 6500\" — ចំណាយ\n" +
+            "• \"+50000 ប្រាក់ខែ\" — ចំណូល (+ ពីមុខ)\n" +
+            "• \"$3.50 lunch\" — ដុល្លារ ($)\n" +
+            "• និយាយធម្មតា (ខ្មែរ/English) AI យល់ ឧ. \"spent 20 bucks on lunch\"\n" +
+            "• ផ្ញើ 📷 រូបវិក្កយបត្រ ➜ AI កត់ត្រាឲ្យ\n" +
+            "បន្ទាប់មកអាចចុច មិនយក ដើម្បីលុបវិញ។";
+        return SendTextWithAppButtonAsync(chatId, help, ct);
+    }
+
+    private async Task<Message?> SendAppAsync(long chatId, CancellationToken ct)
+    {
+        return await SendTextWithAppButtonAsync(chatId, "ចុចខាងក្រោមដើម្បីបើកកម្មវិធី លុយខ្ញុំ៖", ct);
+    }
+
+    private async Task<Message?> SendBalanceAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+        {
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+        }
+
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var nextMonth = monthStart.AddMonths(1);
+
+        var rows = await db.Transactions
+            .Where(t => t.UserId == user.Id && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
+            .GroupBy(t => new { t.Currency, t.Type })
+            .Select(g => new { g.Key.Currency, g.Key.Type, Sum = g.Sum(t => t.AmountMinor) })
+            .ToListAsync(ct);
+
+        if (rows.Count == 0)
+        {
+            return await _sender.Client.SendMessage(chatId, $"ខែ {now:yyyy-MM}: គ្មានប្រតិបត្តិការនៅឡើយទេ។", cancellationToken: ct);
+        }
+
+        var lines = new List<string> { $"សមតុល្យខែ {now:yyyy-MM}" };
+        foreach (var cur in rows.Select(r => r.Currency).Distinct())
+        {
+            var inc = rows.FirstOrDefault(r => r.Currency == cur && r.Type == TransactionType.Income)?.Sum ?? 0;
+            var exp = rows.FirstOrDefault(r => r.Currency == cur && r.Type == TransactionType.Expense)?.Sum ?? 0;
+            lines.Add($"\n{cur}");
+            lines.Add($"  ចំណូល: {FormatMinor(inc, cur)}");
+            lines.Add($"  ចំណាយ: {FormatMinor(exp, cur)}");
+            lines.Add($"  សមតុល្យ: {FormatMinor(inc - exp, cur)}");
+        }
+        return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+    }
+
+    /// <summary>Accountant-style snapshot: net worth (cash + AR − AP), receivables/payables with overdue, and this month's P&amp;L — per currency.</summary>
+    private async Task<Message?> SendReportAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var txs = await db.Transactions.Where(t => t.UserId == user.Id)
+            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt }).ToListAsync(ct);
+        var debts = await db.Debts.Include(d => d.Payments)
+            .Where(d => d.UserId == user.Id && d.Status != DebtStatus.Cancelled).ToListAsync(ct);
+
+        var currencies = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var t in txs) currencies.Add(t.Currency);
+        foreach (var d in debts) currencies.Add(d.Currency);
+        if (currencies.Count == 0) currencies.Add("KHR");
+
+        var lines = new List<string> { $"របាយការណ៍ហិរញ្ញវត្ថុ ({now:yyyy-MM-dd})" };
+        foreach (var cur in currencies)
+        {
+            var income = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
+            var expense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense).Sum(t => t.AmountMinor);
+            var monthInc = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthExp = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var cash = income - expense;
+
+            long receivable = 0, payable = 0, arOverdue = 0, apOverdue = 0;
+            foreach (var d in debts.Where(d => d.Currency == cur))
+            {
+                var approved = d.Payments.Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
+                var remaining = Math.Max(0, d.PrincipalMinor - approved);
+                if (remaining <= 0 || d.Status == DebtStatus.Paid) continue;
+                var overdue = d.DueDate is { } due && due.Date < now.Date;
+                if (d.Direction == DebtDirection.Receivable) { receivable += remaining; if (overdue) arOverdue += remaining; }
+                else { payable += remaining; if (overdue) apOverdue += remaining; }
+            }
+
+            lines.Add($"\n— {cur} —");
+            lines.Add($"ទ្រព្យសម្បត្តិសុទ្ធ (Net worth): {FormatMinor(cash + receivable - payable, cur)}");
+            lines.Add($"  សាច់ប្រាក់: {FormatMinor(cash, cur)}");
+            lines.Add($"  គេជំពាក់ខ្ញុំ (AR): {FormatMinor(receivable, cur)}" + (arOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(arOverdue, cur)})" : ""));
+            lines.Add($"  ខ្ញុំជំពាក់គេ (AP): {FormatMinor(payable, cur)}" + (apOverdue > 0 ? $" (ហួសកំណត់ {FormatMinor(apOverdue, cur)})" : ""));
+            lines.Add($"ខែនេះ៖ ចំណូល {FormatMinor(monthInc, cur)} · ចំណាយ {FormatMinor(monthExp, cur)} · សុទ្ធ {FormatMinor(monthInc - monthExp, cur)}");
+        }
+
+        return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+    }
+
+    private async Task<Message?> SendTodayAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+        {
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+        }
+
+        var dayStart = DateTime.UtcNow.Date;
+        var dayEnd = dayStart.AddDays(1);
+
+        var txs = await db.Transactions
+            .Include(t => t.Category)
+            .Where(t => t.UserId == user.Id && t.OccurredAt >= dayStart && t.OccurredAt < dayEnd)
+            .OrderByDescending(t => t.OccurredAt)
+            .Take(10)
+            .ToListAsync(ct);
+
+        if (txs.Count == 0)
+        {
+            return await _sender.Client.SendMessage(chatId, "ថ្ងៃនេះ: គ្មានប្រតិបត្តិការនៅឡើយទេ។", cancellationToken: ct);
+        }
+
+        var lines = new List<string> { $"ប្រតិបត្តិការថ្ងៃនេះ ({txs.Count}):" };
+        foreach (var t in txs)
+        {
+            var sign = t.Type == TransactionType.Income ? "+" : "−";
+            var name = t.Category?.NameKh ?? (t.Type == TransactionType.Income ? "ចំណូល" : "ចំណាយ");
+            var note = string.IsNullOrWhiteSpace(t.Note) ? "" : $" — {t.Note}";
+            lines.Add($"{sign}{FormatMinor(t.AmountMinor, t.Currency)} · {name}{note}");
+        }
+        return await SendTextWithAppButtonAsync(chatId, string.Join('\n', lines), ct);
+    }
+
+    /// <summary>Lists open receivables with inline Remind · KHQR · Settle buttons.</summary>
+    private async Task SendDebtsAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+        {
+            await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+            return;
+        }
+
+        var debts = await debtService.ListAsync(user.Id, DebtDirection.Receivable, null);
+        var open = debts.Where(d => d.Status != DebtStatus.Paid && d.Remaining.AmountMinor > 0).Take(10).ToList();
+
+        if (open.Count == 0)
+        {
+            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលត្រូវទារទេ។ 🎉", cancellationToken: ct);
+            return;
+        }
+
+        var totals = open.GroupBy(d => d.Remaining.Currency)
+            .Select(g => FormatMinor(g.Sum(d => d.Remaining.AmountMinor), g.Key));
+        await _sender.Client.SendMessage(chatId, $"គេជំពាក់អ្នកសរុប៖ {string.Join(" · ", totals)}", cancellationToken: ct);
+
+        foreach (var d in open)
+        {
+            var due = d.DueDate is { } dd ? $"\nផុតកំណត់៖ {dd:yyyy-MM-dd}" : "";
+            var text = $"{d.PersonName} ជំពាក់ {FormatMinor(d.Remaining.AmountMinor, d.Remaining.Currency)}{due}";
+            var kb = new InlineKeyboardMarkup(new[]
+            {
+                new[]
+                {
+                    InlineKeyboardButton.WithCallbackData("រំលឹក", $"debt_remind_{d.Id}"),
+                    InlineKeyboardButton.WithCallbackData("KHQR", $"debt_khqr_{d.Id}"),
+                    InlineKeyboardButton.WithCallbackData("សងហើយ", $"debt_settle_{d.Id}"),
+                }
+            });
+            await _sender.Client.SendMessage(chatId, text, replyMarkup: kb, cancellationToken: ct);
+        }
+    }
+
+    /// <summary>Reminds every overdue receivable at once: DMs linked debtors, lists share links for the rest.</summary>
+    private async Task SendCollectAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
+        var reminder = scope.ServiceProvider.GetRequiredService<Services.Bot.IDebtReminderService>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+        {
+            await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var debts = await debtService.ListAsync(user.Id, DebtDirection.Receivable, null);
+        var unpaid = debts.Where(d => d.Status != DebtStatus.Paid && d.Remaining.AmountMinor > 0).ToList();
+        if (unpaid.Count == 0)
+        {
+            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលដែលត្រូវទារទេ។ 🎉", cancellationToken: ct);
+            return;
+        }
+
+        var dmCount = 0;
+        var shareLines = new List<string>();
+        foreach (var d in unpaid)
+        {
+            try
+            {
+                var r = await reminder.RemindAsync(user.Id, d.Id, manual: true);
+                if (r.Channel == Services.Bot.ReminderChannel.DebtorTelegram) dmCount++;
+                else if (r.Channel == Services.Bot.ReminderChannel.OwnerShare && !string.IsNullOrWhiteSpace(r.ShareUrl))
+                    shareLines.Add($"• {d.PersonName} ({FormatMinor(d.Remaining.AmountMinor, d.Remaining.Currency)})៖ {r.ShareUrl}");
+                
+                // Add a small delay to avoid Telegram flood limits
+                await Task.Delay(1000, ct);
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "Collect reminder failed for debt {DebtId}", d.Id); }
+        }
+
+        var lines = new List<string>
+        {
+            $"បានដំណើរការបំណុលសរុប {unpaid.Count} ករណី៖",
+            $"• ផ្ញើរំលឹកដោយផ្ទាល់ទៅ {dmCount} នាក់",
+        };
+        if (shareLines.Count > 0)
+        {
+            lines.Add($"• មិនទាន់ភ្ជាប់ {shareLines.Count} នាក់ — ផ្ញើតំណខាងក្រោមដោយខ្លួនឯង៖");
+            lines.AddRange(shareLines);
+        }
+        await _sender.Client.SendMessage(chatId, string.Join("\n", lines), cancellationToken: ct);
+    }
+
+    private async Task<Message?> SendExportAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null) return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        
+        var txs = await db.Transactions
+            .Include(t => t.Category)
+            .Where(t => t.UserId == user.Id && t.OccurredAt >= monthStart)
+            .OrderBy(t => t.OccurredAt)
+            .ToListAsync(ct);
+
+        if (txs.Count == 0) return await _sender.Client.SendMessage(chatId, $"ខែ {now:yyyy-MM} មិនមានប្រតិបត្តិការសម្រាប់ Export ទេ។", cancellationToken: ct);
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Date,Type,Category,Amount,Currency,Note");
+        foreach (var t in txs)
+        {
+            var date = t.OccurredAt.ToString("yyyy-MM-dd HH:mm");
+            var type = t.Type == TransactionType.Income ? "Income" : "Expense";
+            var cat = $"\"{t.Category?.NameKh ?? ""}\"";
+            var amount = t.Currency == "USD" ? (t.AmountMinor / 100m).ToString(CultureInfo.InvariantCulture) : t.AmountMinor.ToString();
+            var note = $"\"{t.Note?.Replace("\"", "\"\"") ?? ""}\"";
+            sb.AppendLine($"{date},{type},{cat},{amount},{t.Currency},{note}");
+        }
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+        using var ms = new MemoryStream(bytes);
+        
+        return await _sender.Client.SendDocument(
+            chatId: chatId,
+            document: Telegram.Bot.Types.InputFile.FromStream(ms, $"LuyKnhom_{now:yyyy-MM}.csv"),
+            caption: $"📊 ទិន្នន័យខែ {now:yyyy-MM} របស់អ្នករួចរាល់ហើយ។",
+            cancellationToken: ct
+        );
+    }
+
+    private async Task<Message?> SendKhqrForDebtAsync(long chatId, long debtId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var khqr = scope.ServiceProvider.GetRequiredService<IKhqrService>();
+
+        var debt = await db.Debts.Include(d => d.Person)
+            .FirstOrDefaultAsync(d => d.Id == debtId, ct);
+        if (debt is null)
+        {
+            return await _sender.Client.SendMessage(chatId, "រកមិនឃើញបំណុលនេះទេ។", cancellationToken: ct);
+        }
+
+        try
+        {
+            var result = await khqr.GenerateForDebtAsync(debt.UserId, debt.Id);
+            var png = Convert.FromBase64String(result.PngBase64);
+            using var ms = new MemoryStream(png);
+            return await _sender.Client.SendPhoto(chatId, Telegram.Bot.Types.InputFile.FromStream(ms, "khqr.png"),
+                $"សូមជួយសង {FormatMinor(result.Amount.AmountMinor, result.Amount.Currency)} តាម KHQR។", cancellationToken: ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "KHQR for /start debt failed");
+            return await _sender.Client.SendMessage(chatId,
+                "មិនអាចបង្កើត KHQR បានទេ (ម្ចាស់បំណុលមិនទាន់កំណត់គណនី Bakong)។", cancellationToken: ct);
+        }
+    }
+
+}

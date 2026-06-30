@@ -54,50 +54,43 @@
   src: url('/assets/fonts/misans-khmer-600.woff2') format('woff2');
 }
 
-/* ---- Design tokens ---- */
+/* ---- Design tokens — Apple-clean, light neutral ----
+   ONE accent (muted green). Neutral surfaces. Hairlines, not boxes.
+   No gradients, no blur, no heavy shadows. Money: tabular, right-aligned.
+   Legacy "glass" token names are kept but redefined to flat values so every
+   component that still references them flattens automatically. */
 :root {
   --font-app: 'Poppins', 'MiSans Khmer', sans-serif;
 
-  /* Surfaces — bound to Telegram theme vars, with Apple-clean hex fallbacks.
-     Follows the user's Telegram light/dark theme automatically.
-     NOTE: Telegram's `secondary_bg_color` is the page backdrop (gray) and
-     `bg_color` is the content/surface (white) — so page = secondary, card = bg.
-     Mapping them the other way makes cards blend into the page. */
-  --bg: var(--tg-theme-secondary-bg-color, #f5f5f7);
-  --surface: var(--tg-theme-bg-color, #ffffff);
-  --text: var(--tg-theme-text-color, #1c1c1e);
-  --text-muted: var(--tg-theme-hint-color, #6e6e73);
-  --text-tertiary: #aeaeb2;
-  --text-link: var(--tg-theme-link-color, #0e9e6e);
+  /* Surfaces — iOS grouped light */
+  --bg: #F2F2F7;
+  --bg-solid: #F2F2F7;
+  --bg-gradient: none;
+  --surface: #FFFFFF;
+  --surface-solid: #FFFFFF;
+  --surface-2: #F2F2F7;          /* insets, segmented track, pressed rows */
+  --surface-rgb: 255, 255, 255;
 
-  /* ONE accent: teal (primary actions + active tab). No gradients. */
-  --accent: var(--tg-theme-button-color, #0e9e6e);
-  --accent-strong: #0b8a60;
-  --accent-text: var(--tg-theme-button-text-color, #ffffff);
-  --accent-grad: var(--accent);              /* alias kept for older markup — solid, no gradient */
-  --accent-soft: rgba(14, 158, 110, 0.10);
+  /* Text — iOS label hierarchy */
+  --text: #1C1C1E;
+  --text-muted: #8E8E93;
+  --text-tertiary: #C7C7CC;
+  --text-link: var(--accent);
 
-  /* Income / expense — muted, not neon. */
-  --success: #34a853;
-  --success-soft: rgba(52, 168, 83, 0.12);
-  --danger: #e5484d;
-  --danger-soft: rgba(229, 72, 77, 0.12);
-  --warning: #d9921a;
+  /* Accent — single muted green (not neon) */
+  --accent: #34C759;
+  --accent-strong: #28A745;
+  --accent-text: #FFFFFF;
+  --accent-soft: rgba(52, 199, 89, 0.12);
+  --accent-grad: var(--accent);   /* legacy: gradients removed */
 
-  /* Hairlines only — no heavy boxes, no shadows. */
-  --hairline: rgba(0, 0, 0, 0.08);
-  --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-lg: none;
-  --shadow-accent: none;
+  --success: #34C759;
+  --success-soft: rgba(52, 199, 89, 0.12);
+  --danger: #FF3B30;
+  --danger-soft: rgba(255, 59, 48, 0.10);
+  --warning: #FF9500;
+  --warning-soft: rgba(255, 149, 0, 0.12);
 
-  /* Radius: card 18 / button 14 / pill 8. */
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 22px;
-
-  /* Spacing scale 4 / 8 / 12 / 16 / 20 / 24. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -105,16 +98,24 @@
   --space-5: 20px;
   --space-6: 24px;
 
-  --pad-screen: 18px;   /* screen side padding */
-  --pad-card: 20px;     /* card padding */
+  /* Hairlines + flat shadows (glass tokens neutralized) */
+  --hairline: rgba(60, 60, 67, 0.13);
+  --glass-border: 0.5px solid var(--hairline);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --glass-blur: none;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-accent: none;
 
-  /* Webview-safe viewport height: set from Telegram's viewportStableHeight by
-     TelegramService; falls back to dynamic viewport height (never 100vh). */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+
+  --pad-screen: 20px;
+  --pad-card: 18px;
+
   --app-height: 100dvh;
-
-  /* Safe areas (notch + home indicator). Prefer Telegram's reported insets
-     (--tg-safe-*, set by TelegramService) because CSS env() is unreliable inside
-     the Telegram webview; fall back to env() for the browser PWA. */
   --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom, 0px));
 }
@@ -137,12 +138,16 @@ html, body {
   font-family: var(--font-app);
   font-size: 16px;          /* dense Khmer + stops iOS input auto-zoom */
   line-height: 1.7;         /* Khmer stacking marks clip below this */
-  background: var(--bg);
+  background: var(--bg-solid);
+  background-image: var(--bg-gradient);
+  background-attachment: fixed;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body { font-weight: 400; }
@@ -178,22 +183,46 @@ a { color: var(--text-link); }
   display: flex; align-items: center; gap: var(--space-3);
   margin-bottom: var(--space-4); min-height: 44px;
 }
-.app-bar__title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+/* Title takes the slack so any trailing action/spacer is pushed to the right edge
+   consistently across every screen. min-width:0 lets it shrink instead of overflowing. */
+.app-bar__title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; flex: 1; min-width: 0; }
 .app-bar__spacer { flex: 1; }
+
+/* Round icon action in the app bar (e.g. the "+" on Gifts/Goals). Was previously
+   undefined, so the button rendered unstyled and stuck to the title. */
+.app-bar__action {
+  flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px;
+  border: 0.5px solid var(--hairline); border-radius: 50%;
+  background: var(--surface); color: var(--accent); cursor: pointer;
+  transition: transform .12s var(--ease-out), background .18s var(--ease-out);
+}
+.app-bar__action:active { transform: scale(0.94); background: var(--surface-2); }
 
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 44px; height: 44px; border: 0.5px solid var(--hairline); border-radius: 50%;
-  background: var(--surface); color: var(--text); cursor: pointer;
-  transition: background .15s ease, transform .12s ease;
+  width: 44px; height: 44px; border: var(--glass-border); border-radius: 50%;
+  background: var(--surface); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow);
+  color: var(--text); cursor: pointer;
+  transition: all .25s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
-.icon-btn:active { transform: scale(0.94); background: var(--bg); }
+.icon-btn:active { transform: scale(0.94); background: var(--bg-solid);
+  background-image: var(--bg-gradient);
+  background-attachment: fixed; }
 
 /* Card */
 .card {
   background: var(--surface);
-  border: 0.5px solid var(--hairline);
+  border: var(--glass-border);
   border-radius: var(--radius-lg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.2s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+.card.interactive:active {
+  transform: scale(0.98);
 }
 .card--pad { padding: var(--pad-card); }
 
@@ -206,7 +235,9 @@ a { color: var(--text-link); }
 
 /* Segmented control */
 .seg {
-  display: flex; background: var(--bg); border-radius: 10px;
+  display: flex; background: var(--bg-solid);
+  background-image: var(--bg-gradient);
+  background-attachment: fixed; border-radius: 10px;
   padding: 3px; gap: 3px; border: 0.5px solid var(--hairline);
 }
 .seg__b {
@@ -216,9 +247,9 @@ a { color: var(--text-link); }
   display: flex; align-items: center; justify-content: center; gap: 6px;
   transition: background .15s ease, color .15s ease;
 }
-.seg__b--on { background: var(--surface); color: var(--accent); }
-.seg__b--income { background: var(--surface); color: var(--success); }
-.seg__b--expense { background: var(--surface); color: var(--danger); }
+.seg__b--on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
+.seg__b--income { background: var(--surface); color: var(--success); box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
+.seg__b--expense { background: var(--surface); color: var(--danger); box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
 
 /* Buttons */
 .btn {
@@ -448,3 +479,51 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   width: 100%;
   height: 100%;
 }
+
+/* ============================================================
+   Performance Optimizations
+   ============================================================ */
+
+/* Hardware acceleration for animating elements */
+.payment-modal-backdrop, .payment-modal-card, .notif-panel__content {
+  will-change: transform, opacity;
+}
+
+/* Fallback for expensive blur effects on low-end devices or users preferring reduced transparency */
+@media (prefers-reduced-transparency: reduce) {
+  .hero, .notif-panel__content, .payment-modal-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .hero { background: var(--surface) !important; border: 0.5px solid var(--hairline) !important; }
+  .notif-panel__content { background: var(--surface) !important; }
+  .payment-modal-backdrop { background: rgba(0, 0, 0, 0.85) !important; }
+}
+
+/* Responsive Utilities for Desktop/Tablet */
+@media (min-width: 768px) {
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--space-4);
+  }
+  
+  /* Restrict form and settings components to a readable width on large screens */
+  app-add-transaction, app-settings, app-debt-new, app-debt-detail, app-history, app-debts, app-scan, app-goals, app-budgets, app-insights, app-report {
+    display: block;
+    max-width: 600px;
+    margin: 0 auto;
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}
+
+
+@import 'leaflet/dist/leaflet.css';
+
+
+
+
+
+
+

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -11,6 +11,7 @@ import { formatMoney, toMinor } from '../../core/money';
 
 @Component({
   selector: 'app-debt-detail',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, DatePipe],
   template: `
     <header class="dh">
@@ -38,16 +39,7 @@ import { formatMoney, toMinor } from '../../core/money';
         </div>
         @if (det.debt.note) { <div class="card__note">{{ det.debt.note }}</div> }
         
-        <div class="trust-section">
-          <div class="trust-badge" [class.trust-badge--good]="det.debt.trustScore >= 800" [class.trust-badge--warn]="det.debt.trustScore < 800 && det.debt.trustScore >= 500" [class.trust-badge--bad]="det.debt.trustScore < 500">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            ពិន្ទុទុកចិត្ត: {{ det.debt.trustScore }}
-          </div>
-          <button class="share-trust-btn" (click)="shareTrustCard(det.debt)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-            ចែករំលែក
-          </button>
-        </div>
+
       </section>
 
       @if (showEdit()) {
@@ -84,12 +76,7 @@ import { formatMoney, toMinor } from '../../core/money';
                 <span>អញ្ជើញឱ្យភ្ជាប់</span>
               }
             </button>
-            @if (det.debt.personPhone && !det.debt.debtorLinked) {
-              <button class="act" (click)="smsRemind(det)">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                <span>រំលឹកតាម SMS</span>
-              </button>
-            }
+
           }
           <button class="act act--accent" (click)="genKhqr()" [disabled]="khqrBusy()">
             {{ khqrBusy() ? 'កំពុង…' : 'ទារលុយ / KHQR' }}
@@ -232,7 +219,7 @@ import { formatMoney, toMinor } from '../../core/money';
     }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     /* 3-col grid (equal side columns) keeps the title truly centered even though
        the right side has two buttons and the left has one. */
     .dh { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; margin-bottom:var(--space-3); }
@@ -259,13 +246,7 @@ import { formatMoney, toMinor } from '../../core/money';
     .card__meta { color:var(--text-muted); font-size:12px; }
     .card__note { margin-top:var(--space-2); font-size:13px; }
     
-    .trust-section { margin-top: var(--space-4); display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
-    .trust-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 99px; }
-    .trust-badge--good { background: rgba(30,158,106,0.1); color: var(--success); }
-    .trust-badge--warn { background: rgba(240,165,0,0.1); color: #d97706; }
-    .trust-badge--bad { background: rgba(210,85,63,0.1); color: var(--danger); }
-    
-    .share-trust-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; background: var(--bg); color: var(--text); border: 0.5px solid var(--hairline); padding: 6px 10px; border-radius: 99px; cursor: pointer; font-family: var(--font-app); }
+
     
     .actions { display:flex; gap:var(--space-2); margin:var(--space-4) 0; }
     .act { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px;
@@ -359,9 +340,7 @@ import { formatMoney, toMinor } from '../../core/money';
       place-items: center;
       padding: 2%;
       border-radius: 14px;
-      background:
-        radial-gradient(circle at center, rgba(225, 35, 46, 0.035), transparent 45%),
-        #ffffff;
+      background: #ffffff;
     }
     .qr-image {
       width: 100%;
@@ -767,19 +746,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     this.poll?.unsubscribe();
   }
 
-  /** Open the phone's SMS app prefilled, for a debtor with a phone but not on Telegram. */
-  async smsRemind(det: DebtDetail): Promise<void> {
-    const phone = (det.debt.personPhone ?? '').replace(/[\s-]/g, '');
-    if (!phone) return;
-    const amt = formatMoney(det.debt.remaining);
-    const body = `សួស្ដី! សូមរំលឹក៖ ${det.debt.personName} ជំពាក់ ${amt}។ សូមជួយសងតាមការសម្រួល។ អរគុណ!`;
-    // The Telegram webview may block the sms: scheme, so copy the text first as a
-    // reliable fallback, then try to open the SMS composer (works in PWA / native).
-    let copied = false;
-    try { await navigator.clipboard.writeText(body); copied = true; } catch { /* ignore */ }
-    window.location.href = `sms:${phone}?body=${encodeURIComponent(body)}`;
-    if (copied) this.tg.alert('បានចម្លងសារ — បើ SMS មិនបើក សូម paste ផ្ញើដោយខ្លួនឯង។');
-  }
+
 
   remind(det: DebtDetail): void {
     if (this.remindBusy()) return;
@@ -836,17 +803,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  shareTrustCard(debt: import('../../core/models').DebtDto): void {
-    let msg = ``;
-    if (debt.trustScore >= 800) {
-      msg = `${debt.personName} មានពិន្ទុទុកចិត្ត ${debt.trustScore}/1000 ល្អណាស់! គាត់តែងតែសងប្រាក់ទាន់ពេលវេលា។`;
-    } else if (debt.trustScore >= 500) {
-      msg = `${debt.personName} មានពិន្ទុទុកចិត្តត្រឹមតែ ${debt.trustScore}/1000 ប៉ុណ្ណោះ។`;
-    } else {
-      msg = `បញ្ជីខ្មៅ៖ ${debt.personName} មានពិន្ទុទុកចិត្តទាបបំផុត ${debt.trustScore}/1000! សូមប្រយ័ត្នពេលឱ្យខ្ចីប្រាក់។`;
-    }
-    this.shareTextAndPng(msg);
-  }
+
 
   protected formatTimeago(dateStr?: string | null): string {
     if (!dateStr) return '';

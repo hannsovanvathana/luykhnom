@@ -4,8 +4,10 @@ using LuyKnhom.Api.Entities;
 
 namespace LuyKnhom.Api.Services.Bot;
 
-/// <summary>Parsed quick-add message: category keyword + amount + currency + type.</summary>
-public record QuickAdd(string Keyword, long AmountMinor, string Currency, TransactionType Type, List<string>? SharedWith = null);
+/// <summary>Parsed quick-add message: category keyword + amount + currency + type.
+/// <paramref name="IsGoal"/> marks a savings-goal intent (e.g. "ចង់សន្សំទិញឡាន ៥០០ដុល្លារ");
+/// when true, <paramref name="Type"/> is left as a sensible default and callers create a Goal instead.</summary>
+public record QuickAdd(string Keyword, long AmountMinor, string Currency, TransactionType Type, List<string>? SharedWith = null, bool IsGoal = false);
 
 /// <summary>
 /// Parses a plain message like "កាហ្វេ 5000", "+50000 ប្រាក់ខែ" or "$3.50 lunch"

@@ -95,7 +95,7 @@ import { DatePipe } from '@angular/common';
     }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .list { display:flex; flex-direction:column; gap:var(--space-3); }
     .goal-card {
       background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);

@@ -1,12 +1,16 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
+import { PrefsService } from '../../core/prefs.service';
+import { TelegramService } from '../../core/telegram.service';
+import { PinLockComponent } from '../shell/pin-lock';
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, PinLockComponent],
   template: `
     <header class="sh"><h1 class="sh__t">កំណត់</h1></header>
 
@@ -15,9 +19,13 @@ import { AuthService } from '../../core/auth.service';
         <span class="k">ឈ្មោះ</span>
         <span class="v">{{ auth.user()?.displayName }}</span>
       </div>
-      <div class="card__row">
+      <div class="card__row hairline-b">
         <span class="k">Username</span>
         <span class="v">{{ auth.user()?.username || '—' }}</span>
+      </div>
+      <div class="card__row">
+        <span class="k">Gamification Level</span>
+        <span class="v" style="color:var(--accent);">LVL {{ auth.user()?.level }} ({{ auth.user()?.xp }} XP)</span>
       </div>
     </section>
 
@@ -27,11 +35,49 @@ import { AuthService } from '../../core/auth.service';
         <span class="nav-row__l">កាបូប (Wallets)</span>
         <svg class="nav-row__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
-      <button class="nav-row" (click)="go('/tontine')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><circle cx="9" cy="9" r="3"/><circle cx="15" cy="15" r="3"/><path d="M3.6 9a9 9 0 0114.8-3.2M20.4 15A9 9 0 015.6 18.2"/></svg>
-        <span class="nav-row__l">ឆេតៀម (Tontine)</span>
+
+      <button class="nav-row" (click)="go('/gifts')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg>
+        <span class="nav-row__l">គ្រឿងជំនួន (Gifts)</span>
         <svg class="nav-row__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
+
+    </section>
+
+    <h2 class="lbl">សុវត្ថិភាព និងទិន្នន័យ</h2>
+    <section class="card">
+      <div class="card__row hairline-b" style="align-items:center;">
+        <span class="k">AI Voice Roasting</span>
+        <button class="save" [style.background]="auth.user()?.roastMode ? 'var(--danger)' : 'var(--accent)'" style="color:#fff;" (click)="toggleRoastMode()" [disabled]="busy()">
+          {{ auth.user()?.roastMode ? 'បិទ' : 'បើក' }}
+        </button>
+      </div>
+      <div class="card__row hairline-b" style="align-items:center;">
+        <span class="k">PIN Lock</span>
+        @if (prefs.pin()) {
+          <button class="save" style="background:var(--danger);color:#fff;" (click)="clearPin()">បិទ</button>
+        } @else {
+          <button class="save" (click)="showPinSetup.set(true)">បើក</button>
+        }
+      </div>
+      <div class="card__row hairline-b" style="align-items:center;">
+        <span class="k">ទីតាំង (Location)</span>
+        <button class="save" [style.background]="prefs.locationEnabled() ? 'var(--accent)' : 'var(--danger)'" style="color:#fff;" (click)="prefs.setLocationEnabled(!prefs.locationEnabled())">
+          {{ prefs.locationEnabled() ? 'បើក' : 'បិទ' }}
+        </button>
+      </div>
+      <button class="nav-row" (click)="exportCsv()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="nav-row__l">ទាញយកទិន្នន័យ (CSV)</span>
+      </button>
+    </section>
+
+    <h2 class="lbl">ពណ៌ (Theme)</h2>
+    <section class="card" style="padding: var(--space-4); display: flex; gap: var(--space-3); margin-bottom: var(--space-4);">
+      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#34C759'" style="background: #34C759" (click)="prefs.setTheme('#34C759')"></button>
+      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#007aff'" style="background: #007aff" (click)="prefs.setTheme('#007aff')"></button>
+      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#ff2d55'" style="background: #ff2d55" (click)="prefs.setTheme('#ff2d55')"></button>
+      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background: #5856d6" (click)="prefs.setTheme('#5856d6')"></button>
     </section>
 
     <h2 class="lbl">គណនី Bakong (សម្រាប់ KHQR)</h2>
@@ -48,9 +94,13 @@ import { AuthService } from '../../core/auth.service';
     }
 
     <button class="logout" (click)="logout()">ចាកចេញ</button>
+
+    @if (showPinSetup()) {
+      <app-pin-lock mode="set" (done)="showPinSetup.set(false)" (cancel)="showPinSetup.set(false)" />
+    }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .sh__t { font-size:22px; font-weight:600; margin-bottom:var(--space-4); }
     .card { background:var(--surface); border-radius:var(--radius-md); padding:0 var(--space-4); margin-bottom:var(--space-4); }
     .card__row { display:flex; justify-content:space-between; padding:var(--space-3) 0; }
@@ -71,16 +121,21 @@ import { AuthService } from '../../core/auth.service';
     .ok { color:var(--success); display:flex; align-items:center; gap:5px; font-size:13px; }
     .logout { width:100%; margin-top:var(--space-6); background:transparent; color:var(--danger);
       border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); }
+    .theme-btn { width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; opacity: 0.5; transition: opacity 0.2s; }
+    .theme-btn--on { opacity: 1; border: 2px solid var(--text); }
   `],
 })
 export class SettingsComponent implements OnInit {
   private api = inject(ApiService);
   protected auth = inject(AuthService);
+  protected prefs = inject(PrefsService);
+  private tg = inject(TelegramService);
   private router = inject(Router);
 
   protected bakong = '';
   protected busy = signal(false);
   protected saved = signal(false);
+  protected showPinSetup = signal(false);
 
   ngOnInit(): void {
     this.api.me().subscribe((u) => {
@@ -103,8 +158,39 @@ export class SettingsComponent implements OnInit {
     });
   }
 
+  toggleRoastMode(): void {
+    this.busy.set(true);
+    this.api.toggleRoastMode().subscribe({
+      next: (u) => {
+        this.auth.setUser(u);
+        this.busy.set(false);
+      },
+      error: () => this.busy.set(false)
+    });
+  }
+
   go(path: string): void {
     this.router.navigateByUrl(path);
+  }
+
+  async clearPin(): Promise<void> {
+    if (await this.tg.confirm('តើអ្នកពិតជាចង់បិទ PIN Lock មែនទេ?')) {
+      await this.prefs.setPin(null);
+    }
+  }
+
+  exportCsv() {
+    const month = new Date().toISOString().slice(0, 7);
+    this.api.exportTransactionsCsv(month).subscribe((blob) => {
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `LuyKnhom_${month}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    });
   }
 
   logout(): void {

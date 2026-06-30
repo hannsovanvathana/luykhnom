@@ -2,6 +2,15 @@ using LuyKnhom.Api.Entities;
 
 namespace LuyKnhom.Api.Dtos;
 
+public record ReceiptItemDto(string Name, long PriceMinor);
+
+public record ReceiptParsedResultDto(
+    string MerchantName,
+    long TotalAmountMinor,
+    string Currency,
+    List<ReceiptItemDto> Items
+);
+
 public record CreateTransactionDto(
     TransactionType Type,
     long AmountMinor,
@@ -10,7 +19,10 @@ public record CreateTransactionDto(
     string? Note,
     DateTime? OccurredAt,
     decimal? RateSnapshot,
-    long? WalletId = null);
+    long? WalletId = null,
+    double? Latitude = null,
+    double? Longitude = null,
+    string? PlaceName = null);
 
 public record UpdateTransactionDto(
     TransactionType Type,
@@ -20,7 +32,10 @@ public record UpdateTransactionDto(
     string? Note,
     DateTime? OccurredAt,
     decimal? RateSnapshot,
-    long? WalletId = null);
+    long? WalletId = null,
+    double? Latitude = null,
+    double? Longitude = null,
+    string? PlaceName = null);
 
 public record TransactionDto(
     long Id,
@@ -34,7 +49,11 @@ public record TransactionDto(
     string? Note,
     DateTime OccurredAt,
     DateTime CreatedAt,
-    long? WalletId);
+    long? WalletId,
+    double? Latitude,
+    double? Longitude,
+    bool IsTransfer = false,
+    string? PlaceName = null);
 
 /// <summary>Totals for one currency within a month.</summary>
 public record CurrencySummaryDto(
@@ -46,3 +65,17 @@ public record CurrencySummaryDto(
 public record MonthlySummaryDto(
     string Month,
     IReadOnlyList<CurrencySummaryDto> Currencies);
+
+public record RecurringBillDto(
+    string Name,
+    long AmountMinor,
+    string Currency,
+    long? CategoryId,
+    int DaysSinceLastPaid,
+    double EstimatedMonthlyCost);
+
+public record CashFlowProjectionDto(
+    long TotalBalanceKhr,
+    long TotalUpcomingBillsKhr,
+    long SafeToSpendKhr,
+    IReadOnlyList<RecurringBillDto> UpcomingBills);

@@ -40,10 +40,30 @@ public class WalletController : ControllerBase
     public async Task<IActionResult> Delete(long id)
         => await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();
 
+    [HttpGet("{id:long}/transactions")]
+    public async Task<ActionResult<IReadOnlyList<TransactionDto>>> Transactions(long id)
+    {
+        var txns = await _service.GetTransactionsAsync(User.GetUserId(), id);
+        return txns is null ? NotFound() : Ok(txns);
+    }
+
     [HttpPost("transfer")]
     public async Task<ActionResult<TransferDto>> Transfer([FromBody] CreateTransferDto dto)
     {
         try { return Ok(await _service.CreateTransferAsync(User.GetUserId(), dto)); }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    public class ShareRequest { public string TargetUsername { get; set; } = ""; }
+
+    [HttpPost("{id:long}/share")]
+    public async Task<IActionResult> Share(long id, [FromBody] ShareRequest req)
+    {
+        try
+        {
+            await _service.ShareAsync(User.GetUserId(), id, req.TargetUsername);
+            return Ok();
+        }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
 }

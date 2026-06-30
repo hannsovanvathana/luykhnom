@@ -1,0 +1,617 @@
+using System.Globalization;
+using LuyKnhom.Api.Data;
+using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+using Telegram.Bot;
+using Telegram.Bot.Types;
+using Telegram.Bot.Types.ReplyMarkups;
+
+namespace LuyKnhom.Api.Services.Bot;
+
+public partial class TelegramBotHostedService
+{
+    /// <summary>Handles inline-button taps. Currently: quick-add Undo (qa_undo_{id}), debtor reporting paid (debt_paid_{id}), and owner confirming/rejecting.</summary>
+    private async Task HandleCallbackQueryAsync(ITelegramBotClient bot, CallbackQuery cq, CancellationToken ct)
+    {
+        var data = cq.Data ?? string.Empty;
+        
+        if (data.StartsWith("sp_"))
+        {
+            await HandleReceiptSplitCallbackAsync(bot, cq, data, ct);
+            return;
+        }
+        
+        if (data == "sub_ignore")
+        {
+            await bot.AnswerCallbackQuery(cq.Id, "មិនបានកត់ត្រាទេ", cancellationToken: ct);
+            if (cq.Message is { } msgIgnore)
+            {
+                try { await bot.EditMessageText(msgIgnore.Chat.Id, msgIgnore.MessageId, "✅ បានបដិសេធមិនកត់ត្រាការចំណាយនេះ។", cancellationToken: ct); } catch { }
+            }
+            return;
+        }
+
+        if (data.StartsWith("sub_log_"))
+        {
+            var parts = data.Split('_', 6); // sub_log_amount_curr_catId_name
+            if (parts.Length == 6 && long.TryParse(parts[2], out var amountMinor))
+            {
+                var currency = parts[3];
+                var catId = long.TryParse(parts[4], out var c) ? c : (long?)null;
+                var name = System.Net.WebUtility.UrlDecode(parts[5]);
+                
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var txService = scope.ServiceProvider.GetRequiredService<ITransactionService>();
+                
+                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+                if (user is not null)
+                {
+                    var rate = currency == "USD" ? _options.UsdToKhrRate : 1m;
+                    await txService.CreateAsync(user.Id, new CreateTransactionDto(
+                        TransactionType.Expense, amountMinor, currency, catId, name, DateTime.UtcNow, rate));
+                        
+                    await bot.AnswerCallbackQuery(cq.Id, "បានកត់ត្រារួចរាល់", cancellationToken: ct);
+                    if (cq.Message is { } msgLog)
+                    {
+                        var amtStr = currency == "USD" ? $"${amountMinor/100m:N2}" : $"{amountMinor}៛";
+                        try { await bot.EditMessageText(msgLog.Chat.Id, msgLog.MessageId, $"✅ បានកត់ត្រាការចំណាយ {amtStr} សម្រាប់ {name} រួចរាល់។", cancellationToken: ct); } catch { }
+                    }
+                }
+                else
+                {
+                    await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញគណនី", cancellationToken: ct);
+                }
+            }
+            return;
+        }
+
+        if (data.StartsWith("qa_undo_") && long.TryParse(data["qa_undo_".Length..], out var txId))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var txService = scope.ServiceProvider.GetRequiredService<ITransactionService>();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            var deleted = user is not null && await txService.DeleteAsync(user.Id, txId);
+
+            await bot.AnswerCallbackQuery(cq.Id, deleted ? "បានលុប" : "លុបមិនបាន", cancellationToken: ct);
+            if (deleted && cq.Message is { } msg)
+            {
+                var msgIds = new List<int> { msg.MessageId };
+                if (msg.ReplyToMessage is { } replyToMsg)
+                    msgIds.Add(replyToMsg.MessageId);
+                try { await bot.DeleteMessages(msg.Chat.Id, msgIds, cancellationToken: ct); } catch { }
+            }
+            return;
+        }
+
+        if (data.StartsWith("qa_cat_"))
+        {
+            var parts = data.Split('_');
+            if (parts.Length == 4 && long.TryParse(parts[2], out var txIdCat))
+            {
+                var kw = parts[3];
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                
+                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+                var tx = user is not null ? await db.Transactions.FirstOrDefaultAsync(t => t.Id == txIdCat && t.UserId == user.Id, ct) : null;
+                
+                if (tx is not null && user is not null)
+                {
+                    var terms = QuickAddCategoryMatcher.Synonyms(kw);
+                    var cats = await db.Categories.Where(c => (c.UserId == null || c.UserId == user.Id) && c.Type == tx.Type).ToListAsync(ct);
+                    var category = cats.FirstOrDefault(c => terms.Any(t =>
+                        c.NameKh.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(c.NameEn) && c.NameEn.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
+                        t.Contains(c.NameKh, StringComparison.OrdinalIgnoreCase)));
+                        
+                    if (category is not null)
+                    {
+                        tx.CategoryId = category.Id;
+                        await db.SaveChangesAsync(ct);
+                        await bot.AnswerCallbackQuery(cq.Id, $"បានប្តូរទៅ {category.NameKh}", cancellationToken: ct);
+                        
+                        if (cq.Message is { } msg)
+                        {
+                            var text = msg.Text ?? "";
+                            text = System.Text.RegularExpressions.Regex.Replace(text, @"·.*(?=\n)", $"· {category.NameKh}");
+                            try { await bot.EditMessageText(msg.Chat.Id, msg.MessageId, text, replyMarkup: msg.ReplyMarkup, cancellationToken: ct); } catch { }
+                        }
+                    }
+                    else
+                    {
+                        await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញប្រភេទនេះទេ", cancellationToken: ct);
+                    }
+                }
+                else
+                {
+                    await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញប្រតិបត្តិការទេ", cancellationToken: ct);
+                }
+            }
+            return;
+        }
+
+        if (data.StartsWith("debt_snooze_") && long.TryParse(data["debt_snooze_".Length..], out var snoozeDebtId))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var debt = await db.Debts.FirstOrDefaultAsync(d => d.Id == snoozeDebtId, ct);
+            if (debt is not null)
+            {
+                // Setting LastRemindedAt to tomorrow effectively snoozes it
+                debt.LastRemindedAt = DateTime.UtcNow.AddDays(1);
+                await db.SaveChangesAsync(ct);
+                await bot.AnswerCallbackQuery(cq.Id, "បានពន្យាពេល១ថ្ងៃ", cancellationToken: ct);
+                if (cq.Message is { } msg)
+                {
+                    try { await bot.EditMessageReplyMarkup(msg.Chat.Id, msg.MessageId, replyMarkup: null, cancellationToken: ct); }
+                    catch { }
+                }
+            }
+            else
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញបំណុលនេះទេ", cancellationToken: ct);
+            }
+            return;
+        }
+
+        // Debtor taps "សងមួយផ្នែក" → ask them to type the amount.
+        if (data.StartsWith("debt_partial_") && long.TryParse(data["debt_partial_".Length..], out var partialReqDebtId))
+        {
+            _pendingPartial[cq.From.Id] = partialReqDebtId;
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            if (cq.Message is { } pm)
+                await bot.SendMessage(pm.Chat.Id, "សូមវាយចំនួនទឹកប្រាក់ដែលអ្នកបានសង (ឧ. 20000)៖", cancellationToken: ct);
+            return;
+        }
+
+        // Debtor reports full payment.
+        if (data.StartsWith("debt_paid_") && long.TryParse(data["debt_paid_".Length..], out var debtId))
+        {
+            var (sent, statusMsg) = await NotifyOwnerOfReportedPaymentAsync(bot, debtId, null, ct);
+            await bot.AnswerCallbackQuery(cq.Id, statusMsg, cancellationToken: ct);
+            if (sent && cq.Message is { } msg)
+            {
+                try { await bot.EditMessageReplyMarkup(msg.Chat.Id, msg.MessageId, replyMarkup: null, cancellationToken: ct); }
+                catch { }
+            }
+            return;
+        }
+
+        // Owner confirms a reported payment. Data: debt_confirm_{id} (full) or debt_confirm_{id}_{amountMinor}.
+        if (data.StartsWith("debt_confirm_"))
+        {
+            var confirmParts = data["debt_confirm_".Length..].Split('_');
+            if (!long.TryParse(confirmParts[0], out var debtIdConfirm))
+            {
+                await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+                return;
+            }
+            long? reportedAmount = confirmParts.Length > 1 && long.TryParse(confirmParts[1], out var ra) ? ra : null;
+
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
+
+            var debt = await db.Debts
+                .Include(d => d.Person)
+                .Include(d => d.User)
+                .Include(d => d.Payments)
+                .FirstOrDefaultAsync(d => d.Id == debtIdConfirm, ct);
+
+            if (debt is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញបំណុលនេះទេ", cancellationToken: ct);
+                return;
+            }
+
+            // Security check: only the owner can confirm
+            if (debt.User.TelegramUserId != cq.From.Id)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "គ្មានសិទ្ធិបញ្ជាក់បំណុលនេះទេ", showAlert: true, cancellationToken: ct);
+                return;
+            }
+
+            var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+            if (remaining <= 0)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "បានសងរួចរាល់ហើយ", cancellationToken: ct);
+                if (cq.Message is { } msg)
+                {
+                    await bot.EditMessageText(msg.Chat.Id, msg.MessageId, $"បំណុលនេះត្រូវបានសងរួចរាល់ហើយ ({FormatMinor(debt.PrincipalMinor, debt.Currency)})", cancellationToken: ct);
+                }
+                return;
+            }
+
+            var toRecord = reportedAmount is { } r ? Math.Min(r, remaining) : remaining;
+            var amountText = FormatMinor(toRecord, debt.Currency);
+            await debtService.RecordPaymentAsync(debt.UserId, debt.Id, new RecordPaymentDto(toRecord, debt.Currency, "confirmed via bot", null));
+
+            await bot.AnswerCallbackQuery(cq.Id, "បានកត់ត្រាការសង", cancellationToken: ct);
+            if (cq.Message is { } msgConfirm)
+            {
+                var leftover = remaining - toRecord;
+                var tail = leftover > 0 ? $" (នៅសល់ {FormatMinor(leftover, debt.Currency)})" : "";
+                await bot.EditMessageText(msgConfirm.Chat.Id, msgConfirm.MessageId, $"បានកត់ត្រាការសង {amountText} ពី {debt.Person.Name}{tail}", cancellationToken: ct);
+            }
+            return;
+        }
+
+        if (data.StartsWith("debt_reject_") && long.TryParse(data["debt_reject_".Length..], out var debtIdReject))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var debt = await db.Debts
+                .Include(d => d.Person)
+                .Include(d => d.User)
+                .FirstOrDefaultAsync(d => d.Id == debtIdReject, ct);
+
+            if (debt is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញបំណុលនេះទេ", cancellationToken: ct);
+                return;
+            }
+
+            // Security check: only the owner can reject
+            if (debt.User.TelegramUserId != cq.From.Id)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "គ្មានសិទ្ធិបដិសេធទេ", showAlert: true, cancellationToken: ct);
+                return;
+            }
+
+            await bot.AnswerCallbackQuery(cq.Id, "បានបដិសេធ", cancellationToken: ct);
+            if (cq.Message is { } msgReject)
+            {
+                await bot.EditMessageText(msgReject.Chat.Id, msgReject.MessageId, $"មិនទាន់ទទួលការទូទាត់ពី {debt.Person.Name} ទេ", cancellationToken: ct);
+            }
+            return;
+        }
+
+        // /debts list — owner fires a reminder for one debt.
+        if (data.StartsWith("debt_remind_") && long.TryParse(data["debt_remind_".Length..], out var remindDebtId))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var reminder = scope.ServiceProvider.GetRequiredService<Services.Bot.IDebtReminderService>();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            if (user is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញគណនី", cancellationToken: ct);
+                return;
+            }
+            var r = await reminder.RemindAsync(user.Id, remindDebtId, manual: true);
+            var ok = r.Channel != Services.Bot.ReminderChannel.Skipped;
+            await bot.AnswerCallbackQuery(cq.Id, ok ? "បានរំលឹក" : (r.Message ?? "រំលឹកមិនបាន"), cancellationToken: ct);
+            return;
+        }
+
+        // /debts list — owner shows the KHQR for one debt.
+        if (data.StartsWith("debt_khqr_") && long.TryParse(data["debt_khqr_".Length..], out var khqrDebtId))
+        {
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            if (cq.Message is { } m) await SendKhqrForDebtAsync(m.Chat.Id, khqrDebtId, ct);
+            return;
+        }
+
+        // /debts list — owner marks a debt fully settled (records the remaining balance).
+        if (data.StartsWith("debt_settle_") && long.TryParse(data["debt_settle_".Length..], out var settleDebtId))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            var debt = user is not null
+                ? await db.Debts.Include(d => d.Person).Include(d => d.Payments)
+                    .FirstOrDefaultAsync(d => d.Id == settleDebtId && d.UserId == user.Id, ct)
+                : null;
+            if (debt is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញបំណុលនេះទេ", cancellationToken: ct);
+                return;
+            }
+
+            var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+            if (remaining <= 0)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "បានសងរួចហើយ", cancellationToken: ct);
+                return;
+            }
+
+            await debtService.RecordPaymentAsync(user!.Id, debt.Id,
+                new RecordPaymentDto(remaining, debt.Currency, "settled via /debts", null));
+            await bot.AnswerCallbackQuery(cq.Id, "បានកត់ត្រាសងពេញ", cancellationToken: ct);
+            if (cq.Message is { } msgSettle)
+            {
+                try
+                {
+                    await bot.EditMessageText(msgSettle.Chat.Id, msgSettle.MessageId,
+                        $"✅ {debt.Person.Name} បានសង {FormatMinor(debt.PrincipalMinor, debt.Currency)} ពេញលេញ", cancellationToken: ct);
+                }
+                catch { }
+            }
+            return;
+        }
+
+        await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+    }
+
+    /// <summary>
+    /// DMs the debt owner that the debtor reported a payment (full when amount is null),
+    /// with confirm/reject buttons. Returns (sent, Khmer status line for the debtor).
+    /// </summary>
+    private async Task<(bool Sent, string Status)> NotifyOwnerOfReportedPaymentAsync(
+        ITelegramBotClient bot, long debtId, long? specifiedAmountMinor, CancellationToken ct)
+    {
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
+
+        var debt = await db.Debts
+            .Include(d => d.Person).Include(d => d.User).Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId, ct);
+        if (debt is null) return (false, "រកមិនឃើញបំណុលនេះទេ");
+
+        var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+        if (remaining <= 0) return (false, "បំណុលនេះត្រូវបានសងរួចរាល់ហើយ");
+
+        var amount = specifiedAmountMinor is { } a ? Math.Min(a, remaining) : remaining;
+        if (amount <= 0) return (false, "ចំនួនមិនត្រឹមត្រូវ");
+
+        var ownerChatId = debt.User.TelegramUserId;
+        if (ownerChatId is null) return (false, "ម្ចាស់បំណុលមិនមាន Telegram bot ទេ");
+
+        var amountText = FormatMinor(amount, debt.Currency);
+        try
+        {
+            await notificationService.CreateAsync(debt.UserId, "ការទូទាត់បំណុល",
+                $"{debt.Person.Name} ប្រាប់ថាបានសង {amountText}", $"/debts/{debtId}");
+        }
+        catch (Exception ex) { _log.LogError(ex, "Failed to create notification for debt {DebtId}", debtId); }
+
+        var text = $"{debt.Person.Name} ប្រាប់ថាបានសង {amountText}។\nតើអ្នកចង់បញ្ជាក់ថាទទួលបានឬទេ?";
+        var kb = new InlineKeyboardMarkup(new[]
+        {
+            new[]
+            {
+                InlineKeyboardButton.WithCallbackData("បញ្ជាក់ទទួល", $"debt_confirm_{debtId}_{amount}"),
+                InlineKeyboardButton.WithCallbackData("មិនទាន់", $"debt_reject_{debtId}")
+            }
+        });
+        try
+        {
+            await bot.SendMessage(ownerChatId.Value, text, replyMarkup: kb, cancellationToken: ct);
+            return (true, "បានផ្ញើទៅម្ចាស់បំណុល");
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Failed to DM owner {OwnerChatId}", ownerChatId);
+            return (false, "មិនអាចផ្ញើទៅម្ចាស់បំណុលបានទេ");
+        }
+    }
+
+    /// <summary>Handles a debtor's free-text amount after they tapped "សងមួយផ្នែក".</summary>
+    private async Task HandlePartialAmountReplyAsync(long chatId, long debtorTgId, long debtId, string text, CancellationToken ct)
+    {
+        if (_sender.Client is null) return;
+
+        var cleaned = text.Replace(",", "").Replace("$", "").Replace("៛", "").Trim();
+        if (!decimal.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out var val) || val <= 0)
+        {
+            // Keep them pending so they can simply retry with a valid number.
+            await _sender.Client.SendMessage(chatId, "សូមវាយលេខឱ្យបានត្រឹមត្រូវ (ឧ. 20000)។", cancellationToken: ct);
+            return;
+        }
+
+        _pendingPartial.TryRemove(debtorTgId, out _);
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var debt = await db.Debts.FirstOrDefaultAsync(d => d.Id == debtId, ct);
+        if (debt is null)
+        {
+            await _sender.Client.SendMessage(chatId, "រកមិនឃើញបំណុលនេះទេ។", cancellationToken: ct);
+            return;
+        }
+
+        var amountMinor = string.Equals(debt.Currency, "USD", StringComparison.OrdinalIgnoreCase)
+            ? (long)Math.Round(val * 100)
+            : (long)Math.Round(val);
+
+        var (_, status) = await NotifyOwnerOfReportedPaymentAsync(_sender.Client, debtId, amountMinor, ct);
+        await _sender.Client.SendMessage(chatId, status, cancellationToken: ct);
+    }
+
+    private async Task SendReceiptSplitMenuAsync(ReceiptSplitSession session, CancellationToken ct)
+    {
+        var rows = new List<IEnumerable<InlineKeyboardButton>>();
+
+        for (int i = 0; i < session.Receipt.Items.Count; i++)
+        {
+            var item = session.Receipt.Items[i];
+            var assignedId = session.ItemAssignments.GetValueOrDefault(i, 0);
+            var assignedName = assignedId == 0 ? "ខ្ញុំ" : session.Friends.FirstOrDefault(f => f.Id == assignedId)?.Name ?? "ខ្ញុំ";
+
+            var moneyStr = BotText.FormatMinor(item.PriceMinor, session.Receipt.Currency);
+
+            var text = $"{item.Name} ({moneyStr}) → {assignedName}";
+            rows.Add(new[] { InlineKeyboardButton.WithCallbackData(text, $"sp_item:{session.Id}:{i}") });
+        }
+
+        rows.Add(new[] { InlineKeyboardButton.WithCallbackData("✅ បញ្ជាក់ & បែងចែក", $"sp_done:{session.Id}") });
+
+        var totalMoney = BotText.FormatMinor(session.Receipt.TotalAmountMinor, session.Receipt.Currency);
+
+        var textMsg = $"🧾 <b>{BotText.Esc(session.Receipt.MerchantName)}</b>\nសរុប៖ {totalMoney}\n\nចុចលើទំនិញនីមួយៗ ដើម្បីកំណត់អ្នកចេញ៖";
+
+        if (_sender.Client != null)
+        {
+            if (session.MessageId == 0)
+            {
+                var msg = await _sender.Client.SendMessage(
+                    session.ChatId,
+                    textMsg,
+                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                    replyMarkup: new InlineKeyboardMarkup(rows),
+                    cancellationToken: ct);
+                session.MessageId = msg.MessageId;
+            }
+            else
+            {
+                await _sender.Client.EditMessageText(
+                    session.ChatId,
+                    session.MessageId,
+                    textMsg,
+                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                    replyMarkup: new InlineKeyboardMarkup(rows),
+                    cancellationToken: ct);
+            }
+        }
+    }
+
+    private async Task HandleReceiptSplitCallbackAsync(ITelegramBotClient bot, CallbackQuery cq, string data, CancellationToken ct)
+    {
+        var parts = data.Split(':');
+        var action = parts[0];
+        var sessionId = parts[1];
+        
+        if (!_splitSessions.TryGetValue(sessionId, out var session))
+        {
+            await bot.AnswerCallbackQuery(cq.Id, "សម័យបានផុតកំណត់។ សូមផ្ញើរូបវិក្កយបត្រម្ដងទៀត។", cancellationToken: ct);
+            return;
+        }
+
+        if (action == "sp_item")
+        {
+            var itemIndex = int.Parse(parts[2]);
+            var item = session.Receipt.Items[itemIndex];
+
+            var rows = new List<IEnumerable<InlineKeyboardButton>>();
+            var friendsRow = new List<InlineKeyboardButton> { InlineKeyboardButton.WithCallbackData("🙋 ខ្ញុំ", $"sp_assign:{sessionId}:{itemIndex}:0") };
+
+            foreach (var friend in session.Friends)
+            {
+                friendsRow.Add(InlineKeyboardButton.WithCallbackData($"👤 {friend.Name}", $"sp_assign:{sessionId}:{itemIndex}:{friend.Id}"));
+                if (friendsRow.Count == 3)
+                {
+                    rows.Add(friendsRow);
+                    friendsRow = new List<InlineKeyboardButton>();
+                }
+            }
+            if (friendsRow.Any()) rows.Add(friendsRow);
+
+            rows.Add(new[] { InlineKeyboardButton.WithCallbackData("⬅️ ត្រឡប់", $"sp_back:{sessionId}") });
+
+            await bot.EditMessageText(
+                session.ChatId,
+                session.MessageId,
+                $"តើអ្នកណាចេញ <b>{BotText.Esc(item.Name)}</b>?",
+                parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                replyMarkup: new InlineKeyboardMarkup(rows),
+                cancellationToken: ct);
+
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+        }
+        else if (action == "sp_assign")
+        {
+            var itemIndex = int.Parse(parts[2]);
+            var personId = long.Parse(parts[3]);
+            
+            session.ItemAssignments[itemIndex] = personId;
+            await SendReceiptSplitMenuAsync(session, ct);
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+        }
+        else if (action == "sp_back")
+        {
+            await SendReceiptSplitMenuAsync(session, ct);
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+        }
+        else if (action == "sp_done")
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var txService = scope.ServiceProvider.GetRequiredService<ITransactionService>();
+            var debtService = scope.ServiceProvider.GetRequiredService<IDebtService>();
+
+            var userShareMinor = session.Receipt.TotalAmountMinor;
+            var friendShares = new Dictionary<long, long>();
+
+            for (int i = 0; i < session.Receipt.Items.Count; i++)
+            {
+                var assignedId = session.ItemAssignments.GetValueOrDefault(i, 0);
+                if (assignedId != 0)
+                {
+                    var price = session.Receipt.Items[i].PriceMinor;
+                    userShareMinor -= price;
+                    
+                    if (!friendShares.ContainsKey(assignedId))
+                        friendShares[assignedId] = 0;
+                    friendShares[assignedId] += price;
+                }
+            }
+
+            var rate = session.Receipt.Currency == "USD" ? _options.UsdToKhrRate : 1m;
+            
+            // Create expense for User's share
+            if (userShareMinor > 0)
+            {
+                await txService.CreateAsync(session.UserId, new CreateTransactionDto(
+                    TransactionType.Expense,
+                    userShareMinor,
+                    session.Receipt.Currency,
+                    null,
+                    "Split: "+session.Receipt.MerchantName,
+                    DateTime.UtcNow,
+                    rate
+                ));
+            }
+
+            // Create Debt for friends' shares
+            var splitNote = "Split: "+session.Receipt.MerchantName;
+            var friendNames = new List<string>();
+            foreach (var kvp in friendShares)
+            {
+                if (kvp.Value > 0)
+                {
+                    var friend = session.Friends.FirstOrDefault(f => f.Id == kvp.Key);
+                    if (friend != null)
+                    {
+                        friendNames.Add(friend.Name);
+                        await debtService.CreateAsync(session.UserId, new CreateDebtDto(
+                            friend.Id,
+                            DebtDirection.Receivable,
+                            kvp.Value,
+                            session.Receipt.Currency,
+                            DateTime.UtcNow.AddDays(7),
+                            splitNote
+                        ));
+                    }
+                }
+            }
+
+            _splitSessions.TryRemove(sessionId, out _);
+
+            var userExpStr = BotText.FormatMinor(userShareMinor, session.Receipt.Currency);
+            var msgText = $"✅ បានកត់ត្រាការបែងចែក <b>{BotText.Esc(session.Receipt.MerchantName)}</b>!\n";
+            msgText += $"ចំណាយរបស់អ្នក៖ {userExpStr}";
+            if (friendNames.Any())
+            {
+                msgText += $"\n👥 បែងចែកជាមួយ៖ {BotText.Esc(string.Join(", ", friendNames))}";
+            }
+
+            await bot.EditMessageText(
+                session.ChatId,
+                session.MessageId,
+                msgText,
+                parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                cancellationToken: ct);
+
+            await bot.AnswerCallbackQuery(cq.Id, "រួចរាល់!", cancellationToken: ct);
+        }
+    }
+}

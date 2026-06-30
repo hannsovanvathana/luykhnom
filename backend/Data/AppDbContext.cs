@@ -18,9 +18,13 @@ public class AppDbContext : DbContext
     public DbSet<Tontine> Tontines { get; set; } = null!;
     public DbSet<TontineMember> TontineMembers { get; set; } = null!;
     public DbSet<Wallet> Wallets { get; set; } = null!;
+    public DbSet<WalletShare> WalletShares { get; set; } = null!;
     public DbSet<Transfer> Transfers { get; set; } = null!;
     public DbSet<KhqrInvoice> KhqrInvoices => Set<KhqrInvoice>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<Gift> Gifts => Set<Gift>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -55,6 +59,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
             e.Property(x => x.RateSnapshot).HasColumnType("decimal(18,6)");
             e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.PlaceName).HasMaxLength(200);
             e.HasIndex(x => x.UserId);
             e.HasIndex(x => x.CategoryId);
             e.HasIndex(x => new { x.UserId, x.OccurredAt });
@@ -74,13 +79,20 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ----- Wallet + Transfer -----
+        // ----- Wallet + Transfer + WalletShare -----
         b.Entity<Wallet>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
             e.Property(x => x.Icon).HasMaxLength(40).IsRequired();
             e.HasIndex(x => x.UserId);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<WalletShare>(e =>
+        {
+            e.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.WalletId, x.UserId }).IsUnique();
+            e.HasOne(x => x.Wallet).WithMany().HasForeignKey(x => x.WalletId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
         });
         b.Entity<Transfer>(e =>
         {
@@ -177,6 +189,22 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.User).WithMany()
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+        // ----- Gift (social-obligation gifts / គ្រឿងជំនួន) -----
+        b.Entity<Gift>(e =>
+        {
+            e.Property(x => x.Direction).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.EventType).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+            e.Property(x => x.RateSnapshot).HasColumnType("decimal(18,6)");
+            e.Property(x => x.EventName).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.PersonId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            // Restrict (like Debt→Person) so a person with gift history can't be silently orphaned.
+            e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         // ----- Budget -----
         b.Entity<Budget>(e =>
         {

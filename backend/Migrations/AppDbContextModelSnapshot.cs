@@ -136,6 +136,9 @@ namespace LuyKnhom.Api.Migrations
                     b.Property<long>("PrincipalMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("PrincipalTransactionId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -203,6 +206,66 @@ namespace LuyKnhom.Api.Migrations
                         .HasFilter("[KhqrMd5] IS NOT NULL");
 
                     b.ToTable("DebtPayments");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.Gift", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("char(3)");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("EventName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<long>("PersonId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("RateSnapshot")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<long?>("TransactionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Gifts");
                 });
 
             modelBuilder.Entity("LuyKnhom.Api.Entities.Goal", b =>
@@ -378,6 +441,50 @@ namespace LuyKnhom.Api.Migrations
                     b.ToTable("Persons");
                 });
 
+            modelBuilder.Entity("LuyKnhom.Api.Entities.Subscription", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_minor");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)")
+                        .HasColumnName("currency");
+
+                    b.Property<int>("CycleDays")
+                        .HasColumnType("int")
+                        .HasColumnName("cycle_days");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("NextBillingDate")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("next_billing_date");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("subscriptions");
+                });
+
             modelBuilder.Entity("LuyKnhom.Api.Entities.Tontine", b =>
                 {
                     b.Property<long>("Id")
@@ -473,12 +580,25 @@ namespace LuyKnhom.Api.Migrations
                         .IsRequired()
                         .HasColumnType("char(3)");
 
+                    b.Property<bool>("IsTransfer")
+                        .HasColumnType("bit");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("PlaceName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<decimal>("RateSnapshot")
                         .HasColumnType("decimal(18,6)");
@@ -575,6 +695,9 @@ namespace LuyKnhom.Api.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<int>("Level")
+                        .HasColumnType("int");
+
                     b.Property<bool>("RoastMode")
                         .HasColumnType("bit");
 
@@ -585,6 +708,9 @@ namespace LuyKnhom.Api.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int>("XP")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TelegramUserId")
@@ -592,6 +718,36 @@ namespace LuyKnhom.Api.Migrations
                         .HasFilter("[TelegramUserId] IS NOT NULL");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.UserAchievement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("BadgeType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("badge_type");
+
+                    b.Property<DateTime>("UnlockedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("unlocked_at");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("user_achievements");
                 });
 
             modelBuilder.Entity("LuyKnhom.Api.Entities.Wallet", b =>
@@ -623,6 +779,38 @@ namespace LuyKnhom.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Wallets");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.WalletShare", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("SharedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WalletId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WalletId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WalletShares");
                 });
 
             modelBuilder.Entity("LuyKnhom.Api.Entities.Budget", b =>
@@ -684,6 +872,25 @@ namespace LuyKnhom.Api.Migrations
                     b.Navigation("Debt");
                 });
 
+            modelBuilder.Entity("LuyKnhom.Api.Entities.Gift", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Person");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("LuyKnhom.Api.Entities.Goal", b =>
                 {
                     b.HasOne("LuyKnhom.Api.Entities.User", "User")
@@ -728,6 +935,17 @@ namespace LuyKnhom.Api.Migrations
                 {
                     b.HasOne("LuyKnhom.Api.Entities.User", "User")
                         .WithMany("Persons")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.Subscription", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -786,6 +1004,17 @@ namespace LuyKnhom.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("LuyKnhom.Api.Entities.UserAchievement", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("LuyKnhom.Api.Entities.Wallet", b =>
                 {
                     b.HasOne("LuyKnhom.Api.Entities.User", "User")
@@ -795,6 +1024,25 @@ namespace LuyKnhom.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.WalletShare", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("LuyKnhom.Api.Entities.Wallet", "Wallet")
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Wallet");
                 });
 
             modelBuilder.Entity("LuyKnhom.Api.Entities.Category", b =>

@@ -119,7 +119,7 @@ import { formatMinor } from '../../core/money';
     }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .muted { color:var(--text-muted); font-size:14px; padding:var(--space-4) 0; text-align:center; }
     .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
 

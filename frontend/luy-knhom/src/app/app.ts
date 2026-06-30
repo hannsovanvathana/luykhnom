@@ -2,17 +2,20 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterOutlet, Router } from '@angular/router';
 import { TelegramService } from './core/telegram.service';
 import { AuthService } from './core/auth.service';
+import { PrefsService } from './core/prefs.service';
 import { SwUpdate } from '@angular/service-worker';
+import { PinLockComponent } from './features/shell/pin-lock';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, PinLockComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
 export class App implements OnInit {
   private tg = inject(TelegramService);
   private auth = inject(AuthService);
+  protected prefs = inject(PrefsService);
   private router = inject(Router);
   private swUpdate = inject(SwUpdate);
 

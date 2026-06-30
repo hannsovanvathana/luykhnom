@@ -1,9 +1,10 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DatePipe } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
-import { Currency, Money, WalletDto } from '../../core/models';
+import { Currency, Money, TransactionDto, WalletDto } from '../../core/models';
 import { formatMinor, toMinor } from '../../core/money';
 
 const WALLET_ICONS: Record<string, string> = {
@@ -15,7 +16,7 @@ const WALLET_ICONS: Record<string, string> = {
 
 @Component({
   selector: 'app-wallets',
-  imports: [FormsModule],
+  imports: [FormsModule, DatePipe],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">កាបូប</span>
@@ -33,11 +34,19 @@ const WALLET_ICONS: Record<string, string> = {
         <button class="btn btn--primary empty__cta" (click)="openNew()">បង្កើតកាបូប</button>
       </div>
     } @else {
+      <div class="networth">
+        <div class="networth__label">ទ្រព្យសរុប (Net worth)</div>
+        <div class="networth__vals">
+          @for (b of netWorth(); track b.currency) {
+            <span class="networth__v" [class.money--expense]="b.amountMinor < 0">{{ fmt(b) }}</span>
+          }
+        </div>
+      </div>
       <div class="list">
         @for (w of wallets(); track w.id) {
           <div class="wcard">
-            <div class="wcard__ic" [innerHTML]="icon(w.icon)"></div>
-            <div class="wcard__main">
+            <div class="wcard__ic" [innerHTML]="icon(w.icon)" (click)="openDetail(w)"></div>
+            <div class="wcard__main" (click)="openDetail(w)">
               <div class="wcard__name">{{ w.name }}</div>
               <div class="wcard__bals">
                 @for (b of w.balances; track b.currency) {
@@ -45,9 +54,14 @@ const WALLET_ICONS: Record<string, string> = {
                 }
               </div>
             </div>
-            <button class="wcard__del" (click)="remove(w)" aria-label="delete">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-            </button>
+            <div style="display: flex; gap: 4px;">
+              <button class="wcard__del" style="color: var(--accent);" (click)="openShare(w)" aria-label="share">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+              </button>
+              <button class="wcard__del" (click)="remove(w)" aria-label="delete">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+              </button>
+            </div>
           </div>
         }
       </div>
@@ -117,9 +131,54 @@ const WALLET_ICONS: Record<string, string> = {
         </div>
       </div>
     }
+
+    @if (showDetail()) {
+      <div class="modal-backdrop" (click)="showDetail.set(false)"></div>
+      <div class="modal modal--tall">
+        <h3 class="modal-title">{{ detailWallet()?.name }}</h3>
+        @if (detailLoading()) {
+          <p class="muted">កំពុងផ្ទុក…</p>
+        } @else if (detailTxns().length === 0) {
+          <p class="muted">មិនទាន់មានប្រតិបត្តិការក្នុងកាបូបនេះទេ</p>
+        } @else {
+          <div class="txn-list">
+            @for (t of detailTxns(); track t.id) {
+              <div class="txn hairline-b">
+                <div class="txn__l">
+                  <span class="txn__cat">{{ t.categoryNameKh ?? t.note ?? 'ផ្សេងៗ' }}</span>
+                  <span class="txn__date">{{ t.occurredAt | date:'dd MMM yyyy' }}</span>
+                </div>
+                <span class="txn__amt" [class.txn__amt--in]="t.type === 'Income'" [class.txn__amt--out]="t.type === 'Expense'">
+                  {{ t.type === 'Income' ? '+' : '−' }}{{ fmt(t.amount) }}
+                </span>
+              </div>
+            }
+          </div>
+        }
+        <div class="modal-actions">
+          <button class="btn btn--ghost" (click)="showDetail.set(false)">បិទ</button>
+        </div>
+      </div>
+    }
+
+    @if (showShare()) {
+      <div class="modal-backdrop" (click)="showShare.set(false)"></div>
+      <div class="modal">
+        <h3 class="modal-title">ចែករំលែកកាបូប</h3>
+        <div class="form-group">
+          <label>ឈ្មោះអ្នកប្រើប្រាស់ Telegram (@username)</label>
+          <input class="field" [(ngModel)]="sUsername" placeholder="@username" />
+        </div>
+        @if (err()) { <p class="err">{{ err() }}</p> }
+        <div class="modal-actions">
+          <button class="btn btn--ghost" (click)="showShare.set(false)">បិទ</button>
+          <button class="btn btn--primary" (click)="share()" [disabled]="busy()">ចែករំលែក</button>
+        </div>
+      </div>
+    }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .muted { color:var(--text-muted); font-size:14px; padding:var(--space-4) 0; text-align:center; }
     .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
     .empty span { display:flex; justify-content:center; color:var(--text-muted); margin-bottom:var(--space-2); }
@@ -135,6 +194,23 @@ const WALLET_ICONS: Record<string, string> = {
     .wcard__del:active { color:var(--danger); }
 
     .transfer-btn { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:var(--space-4); }
+
+    .networth { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-4); margin-bottom:var(--space-3); }
+    .networth__label { font-size:12px; color:var(--text-muted); margin-bottom:4px; }
+    .networth__vals { display:flex; flex-wrap:wrap; gap:var(--space-4); }
+    .networth__v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .wcard__main { cursor:pointer; }
+    .wcard__ic { cursor:pointer; }
+
+    .modal--tall { max-height:80vh; display:flex; flex-direction:column; }
+    .txn-list { overflow-y:auto; flex:1; margin:0 calc(-1 * var(--space-2)); }
+    .txn { display:flex; justify-content:space-between; align-items:center; padding:var(--space-3) var(--space-2); }
+    .txn__l { display:flex; flex-direction:column; gap:2px; min-width:0; }
+    .txn__cat { font-size:14px; font-weight:500; }
+    .txn__date { font-size:12px; color:var(--text-muted); }
+    .txn__amt { font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .txn__amt--in { color:var(--success); }
+    .txn__amt--out { color:var(--danger); }
 
     .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; }
     .modal { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:500px; background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding:var(--space-5); padding-bottom:calc(var(--space-5) + var(--safe-bottom)); z-index:1001; box-shadow:0 -4px 20px rgba(0,0,0,0.12); }
@@ -163,6 +239,24 @@ export class WalletsComponent implements OnInit {
 
   protected showNew = signal(false);
   protected showTransfer = signal(false);
+  protected showShare = signal(false);
+  protected showDetail = signal(false);
+
+  // Wallet detail (tap a wallet → its transactions)
+  protected detailWallet = signal<WalletDto | null>(null);
+  protected detailTxns = signal<TransactionDto[]>([]);
+  protected detailLoading = signal(false);
+
+  // Total balance across all wallets, summed per currency.
+  protected netWorth = computed<Money[]>(() => {
+    const totals = new Map<string, number>();
+    for (const w of this.wallets())
+      for (const b of w.balances)
+        totals.set(b.currency, (totals.get(b.currency) ?? 0) + b.amountMinor);
+    return [...totals.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([currency, amountMinor]) => ({ amountMinor, currency } as Money));
+  });
 
   protected readonly iconKeys = Object.keys(WALLET_ICONS);
   protected fName = '';
@@ -172,6 +266,9 @@ export class WalletsComponent implements OnInit {
   protected tTo: number | null = null;
   protected tAmount = 0;
   protected tCurrency: Currency = 'KHR';
+
+  protected sWalletId: number | null = null;
+  protected sUsername = '';
 
   ngOnInit(): void { this.load(); }
 
@@ -222,6 +319,43 @@ export class WalletsComponent implements OnInit {
     }).subscribe({
       next: () => { this.busy.set(false); this.showTransfer.set(false); this.tg.haptic(); this.load(); },
       error: (e) => { this.busy.set(false); this.err.set(e?.error?.error || 'ផ្ទេរមិនបាន'); },
+    });
+  }
+
+  openDetail(w: WalletDto): void {
+    this.detailWallet.set(w);
+    this.detailTxns.set([]);
+    this.detailLoading.set(true);
+    this.showDetail.set(true);
+    this.api.walletTransactions(w.id).subscribe({
+      next: (txns) => { this.detailTxns.set(txns); this.detailLoading.set(false); },
+      error: () => this.detailLoading.set(false),
+    });
+  }
+
+  openShare(w: WalletDto): void {
+    this.sWalletId = w.id;
+    this.sUsername = '';
+    this.err.set(null);
+    this.showShare.set(true);
+  }
+
+  share(): void {
+    if (!this.sWalletId || !this.sUsername.trim()) {
+      this.err.set('សូមបញ្ចូលឈ្មោះអ្នកប្រើប្រាស់ Telegram');
+      return;
+    }
+    this.busy.set(true);
+    this.api.shareWallet(this.sWalletId, this.sUsername.trim()).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.showShare.set(false);
+        this.tg.haptic();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.err.set(e?.error?.error || 'មិនអាចចែករំលែកបានទេ');
+      }
     });
   }
 

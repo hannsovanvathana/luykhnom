@@ -23,6 +23,9 @@ export interface UserDto {
   displayName: string;
   username?: string | null;
   bakongAccountId?: string | null;
+  roastMode: boolean;
+  xp: number;
+  level: number;
 }
 
 export interface AuthResponse {
@@ -43,17 +46,37 @@ export interface TransactionDto {
   occurredAt: string;
   createdAt: string;
   walletId?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  placeName?: string | null;
+  /** True for debt-financing transfers (hand-over/repayment): real cash moves, but NOT income/expense. */
+  isTransfer?: boolean;
 }
 
 export interface CreateTransaction {
   type: TxType;
   amountMinor: number;
-  currency: Currency;
+  currency: string;
   categoryId?: number | null;
   note?: string | null;
   occurredAt?: string | null;
   rateSnapshot?: number | null;
   walletId?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  placeName?: string | null;
+}
+
+export interface ReceiptItem {
+  name: string;
+  priceMinor: number;
+}
+
+export interface ReceiptParsedResult {
+  merchantName: string;
+  totalAmountMinor: number;
+  currency: string;
+  items: ReceiptItem[];
 }
 
 export interface WalletDto {
@@ -114,6 +137,12 @@ export interface AgingDto {
   days90PlusMinor: number;
 }
 
+export interface CategoryBudgetDto {
+  category: string;
+  spentMinor: number;
+  budgetMinor: number;
+}
+
 export interface CurrencyReportDto {
   currency: Currency;
   cashMinor: number;
@@ -127,11 +156,31 @@ export interface CurrencyReportDto {
   monthNetMinor: number;
   collectedMinor: number;
   overdueReceivableMinor: number;
+  accruedPenaltyMinor: number;
+  monthByCategory: CategoryBudgetDto[];
 }
 
 export interface FinancialReportDto {
   currencies: CurrencyReportDto[];
   generatedAt: string;
+  combinedNetWorthKhrMinor: number;
+  usdToKhrRate: number;
+}
+
+export interface TrendPointDto {
+  /** "yyyy-MM" */
+  month: string;
+  incomeMinor: number;
+  expenseMinor: number;
+}
+
+export interface CurrencyTrendDto {
+  currency: Currency;
+  months: TrendPointDto[];
+}
+
+export interface TrendsDto {
+  currencies: CurrencyTrendDto[];
 }
 
 export interface DebtDto {
@@ -225,6 +274,46 @@ export interface CreateGoalDto {
   targetDate?: string | null;
 }
 
+// ---- Social gifts (គ្រឿងជំនួន) ----
+export type GiftDirection = 'Given' | 'Received';
+export type SocialEventType =
+  | 'Wedding' | 'Funeral' | 'Housewarming' | 'Birthday' | 'Monk' | 'NewYear' | 'PchumBen' | 'Other';
+
+export interface GiftDto {
+  id: number;
+  personId: number;
+  personName: string;
+  direction: GiftDirection;
+  amount: Money;
+  eventType: SocialEventType;
+  eventName?: string | null;
+  date: string;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface CreateGiftDto {
+  direction: GiftDirection;
+  amountMinor: number;
+  currency: Currency;
+  eventType: SocialEventType;
+  personId?: number | null;
+  personName?: string | null;
+  eventName?: string | null;
+  date?: string | null;
+  note?: string | null;
+}
+
+export interface GiftReciprocityDto {
+  personId: number;
+  personName: string;
+  currency: Currency;
+  givenMinor: number;
+  receivedMinor: number;
+  netMinor: number;
+  lastGiftDate?: string | null;
+}
+
 export interface UpdateGoalDto {
   title: string;
   targetAmountMinor: number;
@@ -261,4 +350,58 @@ export interface CreateTontine {
   intervalDays: number;
   startDate: string;
   memberNames: string[];
+}
+
+export interface AssetEntryDto {
+  name: string;
+  type: string;
+  amount: Money;
+}
+
+export interface LiabilityEntryDto {
+  name: string;
+  type: string;
+  amount: Money;
+}
+
+export interface BalanceSheetDto {
+  totalAssets: Money;
+  totalLiabilities: Money;
+  netWorth: Money;
+  assets: AssetEntryDto[];
+  liabilities: LiabilityEntryDto[];
+}
+
+export interface PlCategoryDto {
+  categoryId: number;
+  categoryNameKh: string;
+  categoryNameEn: string;
+  icon: string;
+  totalAmount: Money;
+}
+
+export interface ProfitAndLossDto {
+  periodStart: string;
+  periodEnd: string;
+  totalIncome: Money;
+  totalExpense: Money;
+  netIncome: Money;
+  incomeByCategory: PlCategoryDto[];
+  expensesByCategory: PlCategoryDto[];
+}
+
+export interface RecurringBillDto {
+  name: string;
+  amountMinor: number;
+  currency: Currency;
+  categoryId?: number | null;
+  daysSinceLastPaid: number;
+  estimatedMonthlyCost: number;
+}
+
+export interface CashFlowProjectionDto {
+  totalBalanceKhr: number;
+  totalUpcomingBillsKhr: number;
+  safeToSpendKhr: number;
+  upcomingBills: RecurringBillDto[];
 }

@@ -76,7 +76,7 @@ public class WeeklyInsightJob
                 }
                 """;
 
-                var aiMsg = await _ai.GenerateInsightAsync(jsonStats, user.RoastMode, default);
+                var aiMsg = await _ai.GenerateInsightAsync(jsonStats, user.RoastMode, spellOutNumbers: false, default);
                 var msg = $"📊 <b>របាយការណ៍សប្ដាហ៍នេះ ({mainCurrency})</b>\n\n";
                 msg += $"អ្នកបានចាយអស់ <b>{FormatMinor(thisWeekTotal, mainCurrency)}</b>\n";
                 if (topCategory != null)

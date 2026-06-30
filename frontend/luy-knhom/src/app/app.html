@@ -1,3 +1,7 @@
+@if (prefs.isLocked()) {
+  <app-pin-lock />
+}
+
 @if (ready()) {
   <router-outlet />
 } @else {

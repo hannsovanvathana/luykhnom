@@ -23,7 +23,7 @@ public class MeController : ControllerBase
         var userId = User.GetUserId();
         var user = await _db.Users.FindAsync(userId);
         if (user is null) return NotFound();
-        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId));
+        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level));
     }
 
     /// <summary>Set the user's Bakong account id (name@bank) used for KHQR.</summary>
@@ -36,6 +36,16 @@ public class MeController : ControllerBase
             return BadRequest(new { error = "BakongAccountId is required" });
         user.BakongAccountId = dto.BakongAccountId.Trim();
         await _db.SaveChangesAsync();
-        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId));
+        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level));
+    }
+
+    [HttpPost("toggle-roast")]
+    public async Task<ActionResult<UserDto>> ToggleRoastMode()
+    {
+        var user = await _db.Users.FindAsync(User.GetUserId());
+        if (user is null) return NotFound();
+        user.RoastMode = !user.RoastMode;
+        await _db.SaveChangesAsync();
+        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level));
     }
 }

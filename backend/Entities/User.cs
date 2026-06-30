@@ -24,6 +24,9 @@ public class User
     /// <summary>True if the user wants AI to brutally roast them for bad spending.</summary>
     public bool RoastMode { get; set; } = false;
 
+    public int XP { get; set; } = 0;
+    public int Level { get; set; } = 1;
+
     public ICollection<Category> Categories { get; set; } = new List<Category>();
     public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
     public ICollection<Person> Persons { get; set; } = new List<Person>();

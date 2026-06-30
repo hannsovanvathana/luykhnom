@@ -1,216 +1,338 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { CurrencyReportDto, FinancialReportDto } from '../../core/models';
-import { formatMinor } from '../../core/money';
+import { BalanceSheetDto, ProfitAndLossDto, TrendsDto, FinancialReportDto } from '../../core/models';
+import { formatMoney, formatMinor } from '../../core/money';
+import { PrefsService } from '../../core/prefs.service';
 
 @Component({
-  selector: 'app-report',
-  imports: [DatePipe],
+  selector: 'app-reports',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
+
+    /* Header */
+    .dh { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
+    .dh__t { font-size:24px; font-weight:700; letter-spacing:-0.02em; }
+
+    /* Segment control */
+    .seg { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:12px; padding:4px; margin-bottom:var(--space-5); gap:4px; }
+    .seg__b {
+      flex:1; border:none; background:transparent; color:var(--text-muted); padding:10px;
+      border-radius:9px; font-weight:500; cursor:pointer; font-family:var(--font-app);
+      font-size:14px; transition:background 0.15s, color 0.15s;
+    }
+    .seg__b--on { background:var(--surface); color:var(--accent); }
+
+    /* Dashboard */
+    .dash { display:flex; flex-direction:column; gap:var(--space-5); }
+    .dash__grid {
+      display:grid; grid-template-columns:1fr 1fr; gap:var(--space-3);
+    }
+    .dash__card {
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);
+      padding:var(--space-4); display:flex; flex-direction:column; align-items:center; justify-content:center;
+      text-align:center;
+    }
+    .dash__card:nth-child(3) { grid-column: 1 / -1; padding:var(--space-5) var(--space-4); }
+    .dash__card--income { border-top:3px solid var(--success); }
+    .dash__card--expense { border-top:3px solid var(--danger); }
+    .dash__card--net { border-top:3px solid var(--accent); }
+    .dash__lbl { font-size:13px; color:var(--text-muted); margin-bottom:4px; font-weight:500; }
+    .dash__val { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
+    .dash__card:nth-child(3) .dash__val { font-size:28px; }
+
+    /* Sub header */
+    .sub-hdr { font-size:16px; font-weight:600; margin:0 0 var(--space-3); color:var(--text); }
+
+    /* Lists */
+    .list { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); overflow:hidden; margin-bottom:var(--space-4); }
+    .row {
+      display:flex; align-items:center; gap:var(--space-3); padding:13px var(--space-4);
+      width:100%; border:none; border-bottom:0.5px solid var(--hairline); background:transparent;
+      text-align:left; font-family:var(--font-app);
+    }
+    .row:last-child { border-bottom:none; }
+    .row__icon {
+      width:40px; height:40px; border-radius:12px; flex-shrink:0; background:var(--bg);
+      display:inline-flex; align-items:center; justify-content:center; font-size:18px; color:var(--text-muted);
+    }
+    .row__icon--income { background:var(--success-soft); color:var(--success); }
+    .row__icon--expense { background:var(--danger-soft); color:var(--danger); }
+    .row__main { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:2px; }
+    .row__t { font-weight:500; font-size:14px; line-height:1.4; color:var(--text); }
+    .row__s { font-size:13px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .row__right { font-weight:600; font-size:15px; font-variant-numeric:tabular-nums; }
+    .tx-success { color:var(--success); }
+    .tx-danger { color:var(--danger); }
+
+    /* Combined net worth banner */
+    .combined {
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);
+      padding:var(--space-5); text-align:center;
+    }
+    .combined__lbl { font-size:13px; color:var(--text-muted); font-weight:500; }
+    .combined__val { font-size:30px; font-weight:600; letter-spacing:-0.02em; margin-top:4px; text-align:center; color:var(--text); }
+    .combined__note { font-size:12px; color:var(--text-muted); margin-top:6px; line-height:1.6; }
+
+    /* Trend chart card */
+    .chart-card {
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);
+      padding:var(--space-5) var(--space-4) var(--space-4);
+    }
+    .chart-card__head { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); gap:var(--space-3); }
+    .chart-legend { display:flex; gap:var(--space-3); }
+    .chart-legend__item { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted); }
+    .dot { width:9px; height:9px; border-radius:3px; display:inline-block; }
+    .dot--in { background:var(--success); }
+    .dot--ex { background:var(--danger); }
+
+    .chart { display:flex; align-items:flex-end; gap:var(--space-2); height:140px; }
+    .chart__col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; height:100%; }
+    .chart__bars { flex:1; width:100%; display:flex; align-items:flex-end; justify-content:center; gap:3px; }
+    .chart__bar {
+      width:42%; max-width:14px; min-height:2px; border-radius:4px 4px 0 0;
+      transition:height .3s var(--ease-out);
+    }
+    .chart__bar--in { background:var(--success); }
+    .chart__bar--ex { background:var(--danger); }
+    .chart__x { font-size:11px; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+
+    .chart-totals { display:flex; gap:var(--space-4); margin-top:var(--space-4); padding-top:var(--space-4); border-top:0.5px solid var(--hairline); }
+    .chart-total { flex:1; }
+    .chart-total__lbl { font-size:12px; color:var(--text-muted); }
+    .chart-total__val { font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; margin-top:2px; }
+
+    .empty { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-6); text-align:center; color:var(--text-muted); font-size:15px; line-height:1.7; }
+  `],
   template: `
-    <header class="app-bar">
-      <button class="icon-btn" (click)="back()" aria-label="back">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
-      <span class="app-bar__title">របាយការណ៍ហិរញ្ញវត្ថុ</span>
-      <span class="app-bar__spacer"></span>
+    <header class="dh">
+      <h1 class="dh__t">របាយការណ៍ (Reports)</h1>
     </header>
 
-    @if (loading()) {
-      <p class="muted">កំពុងផ្ទុក…</p>
-    } @else if (!block()) {
-      <div class="empty">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="40" height="40"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8"/></svg>
-        <p>មិនទាន់មានទិន្នន័យ</p>
+    <div class="seg">
+      <button class="seg__b" [class.seg__b--on]="tab() === 'BS'" (click)="tab.set('BS')">ទ្រព្យសុទ្ធ (Net Worth)</button>
+      <button class="seg__b" [class.seg__b--on]="tab() === 'PL'" (click)="tab.set('PL')">ចំណូលចំណាយ (P&L)</button>
+      <button class="seg__b" [class.seg__b--on]="tab() === 'TR'" (click)="tab.set('TR')">និន្នាការ (Trends)</button>
+    </div>
+
+    @if (tab() === 'BS') {
+      <div class="dash">
+        @if (hasMultiCurrency()) {
+          <div class="combined anim-in">
+            <div class="combined__lbl">ទ្រព្យសម្បត្តិសុទ្ធសរុប (KHR)</div>
+            <div class="combined__val money" [class.tx-danger]="(report()?.combinedNetWorthKhrMinor ?? 0) < 0">{{ combinedNetWorth() }}</div>
+            <div class="combined__note">រួមបញ្ចូល USD បម្លែងតាមអត្រា ≈ {{ usdRateText() }}៛/$</div>
+          </div>
+        }
+        <div class="dash__grid">
+          <div class="dash__card dash__card--income anim-in" style="animation-delay: 0.05s">
+            <div class="dash__lbl">ទ្រព្យសកម្ម (Assets)</div>
+            <div class="dash__val tx-success">{{ formatMoney(bs()?.totalAssets) }}</div>
+          </div>
+          <div class="dash__card dash__card--expense anim-in" style="animation-delay: 0.1s">
+            <div class="dash__lbl">បំណុល (Liabilities)</div>
+            <div class="dash__val tx-danger">{{ formatMoney(bs()?.totalLiabilities) }}</div>
+          </div>
+          <div class="dash__card dash__card--net anim-in" style="animation-delay: 0.15s">
+            <div class="dash__lbl">ទ្រព្យសុទ្ធ (Net Worth)</div>
+            <div class="dash__val" [class.tx-danger]="(bs()?.netWorth?.amountMinor ?? 0) < 0" [class.tx-success]="(bs()?.netWorth?.amountMinor ?? 0) >= 0">
+              {{ formatMoney(bs()?.netWorth) }}
+            </div>
+          </div>
+        </div>
+
+        @if (bs()?.assets?.length) {
+          <h2 class="sub-hdr anim-in" style="animation-delay: 0.2s">ទ្រព្យសកម្ម (Assets)</h2>
+          <div class="list anim-in" style="animation-delay: 0.25s">
+            @for (a of bs()?.assets; track a.name) {
+              <div class="row">
+                <div class="row__icon row__icon--income"><i class="bi bi-wallet2"></i></div>
+                <div class="row__main">
+                  <div class="row__t">{{ a.name }}</div>
+                  <div class="row__s">{{ a.type }}</div>
+                </div>
+                <div class="row__right tx-success">{{ formatMoney(a.amount) }}</div>
+              </div>
+            }
+          </div>
+        }
+
+        @if (bs()?.liabilities?.length) {
+          <h2 class="sub-hdr anim-in" style="animation-delay: 0.3s">បំណុល (Liabilities)</h2>
+          <div class="list anim-in" style="animation-delay: 0.35s">
+            @for (l of bs()?.liabilities; track l.name) {
+              <div class="row">
+                <div class="row__icon row__icon--expense"><i class="bi bi-bank"></i></div>
+                <div class="row__main">
+                  <div class="row__t">{{ l.name }}</div>
+                  <div class="row__s">{{ l.type }}</div>
+                </div>
+                <div class="row__right tx-danger">{{ formatMoney(l.amount) }}</div>
+              </div>
+            }
+          </div>
+        }
       </div>
-    } @else {
-      @if (report()!.currencies.length > 1) {
-        <div class="seg">
-          @for (c of report()!.currencies; track c.currency) {
-            <button class="seg__b" [class.seg__b--on]="cur() === c.currency" (click)="cur.set(c.currency)">{{ c.currency }}</button>
+    }
+
+    @if (tab() === 'PL') {
+      <div class="dash">
+        <div class="dash__grid">
+          <div class="dash__card dash__card--income anim-in" style="animation-delay: 0.05s">
+            <div class="dash__lbl">ចំណូល (Income)</div>
+            <div class="dash__val tx-success">{{ formatMoney(pl()?.totalIncome) }}</div>
+          </div>
+          <div class="dash__card dash__card--expense anim-in" style="animation-delay: 0.1s">
+            <div class="dash__lbl">ចំណាយ (Expense)</div>
+            <div class="dash__val tx-danger">{{ formatMoney(pl()?.totalExpense) }}</div>
+          </div>
+          <div class="dash__card dash__card--net anim-in" style="animation-delay: 0.15s">
+            <div class="dash__lbl">ចំណេញសុទ្ធ (Net Income)</div>
+            <div class="dash__val" [class.tx-danger]="(pl()?.netIncome?.amountMinor ?? 0) < 0" [class.tx-success]="(pl()?.netIncome?.amountMinor ?? 0) >= 0">
+              {{ formatMoney(pl()?.netIncome) }}
+            </div>
+          </div>
+        </div>
+
+        @if (pl()?.incomeByCategory?.length) {
+          <h2 class="sub-hdr anim-in" style="animation-delay: 0.2s">ចំណូលតាមប្រភេទ (Income by Category)</h2>
+          <div class="list anim-in" style="animation-delay: 0.25s">
+            @for (c of pl()?.incomeByCategory; track c.categoryId) {
+              <div class="row">
+                <div class="row__icon row__icon--income"><i class="bi bi-{{ c.icon }}"></i></div>
+                <div class="row__main">
+                  <div class="row__t">{{ c.categoryNameKh }}</div>
+                  <div class="row__s">{{ c.categoryNameEn }}</div>
+                </div>
+                <div class="row__right tx-success">{{ formatMoney(c.totalAmount) }}</div>
+              </div>
+            }
+          </div>
+        }
+
+        @if (pl()?.expensesByCategory?.length) {
+          <h2 class="sub-hdr anim-in" style="animation-delay: 0.3s">ចំណាយតាមប្រភេទ (Expense by Category)</h2>
+          <div class="list anim-in" style="animation-delay: 0.35s">
+            @for (c of pl()?.expensesByCategory; track c.categoryId) {
+              <div class="row">
+                <div class="row__icon row__icon--expense"><i class="bi bi-{{ c.icon }}"></i></div>
+                <div class="row__main">
+                  <div class="row__t">{{ c.categoryNameKh }}</div>
+                  <div class="row__s">{{ c.categoryNameEn }}</div>
+                </div>
+                <div class="row__right tx-danger">{{ formatMoney(c.totalAmount) }}</div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (tab() === 'TR') {
+      <div class="dash">
+        <div class="combined anim-in">
+          <div class="combined__lbl">ទ្រព្យសម្បត្តិសុទ្ធសរុប (KHR)</div>
+          <div class="combined__val money" [class.tx-danger]="(report()?.combinedNetWorthKhrMinor ?? 0) < 0">{{ combinedNetWorth() }}</div>
+          @if (hasMultiCurrency()) {
+            <div class="combined__note">រួមបញ្ចូល USD បម្លែងតាមអត្រា ≈ {{ usdRateText() }}៛/$</div>
           }
         </div>
-      }
 
-      @if (block(); as b) {
-        <!-- Net worth statement -->
-        <section class="card card--pad networth">
-          <div class="nw__label">ទ្រព្យសម្បត្តិសុទ្ធ</div>
-          <div class="nw__value money" [class.money--expense]="b.netWorthMinor < 0">{{ fmt(b.netWorthMinor) }}</div>
-          <div class="nw__rows">
-            <div class="nw__row">
-              <span class="nw__k">សាច់ប្រាក់ក្នុងដៃ</span>
-              <span class="money nw__v">{{ fmt(b.cashMinor) }}</span>
-            </div>
-            <div class="nw__row">
-              <span class="nw__k">+ គេជំពាក់ខ្ញុំ (ត្រូវទារ)</span>
-              <span class="money nw__v money--income">{{ fmt(b.receivableMinor) }}</span>
-            </div>
-            <div class="nw__row">
-              <span class="nw__k">− ខ្ញុំជំពាក់គេ (ត្រូវសង)</span>
-              <span class="money nw__v money--expense">{{ fmt(b.payableMinor) }}</span>
-            </div>
+        @if (trendCharts().length === 0) {
+          <div class="empty anim-in">
+            <p>មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់សម្រាប់និន្នាការ</p>
           </div>
-        </section>
-
-        <!-- KPIs -->
-        <div class="kpis">
-          <div class="kpi">
-            <div class="kpi__v">{{ collectionRate(b) }}</div>
-            <div class="kpi__k">អត្រាប្រមូលបាន</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi__v" [class.kpi__v--bad]="overdueRate(b) !== '—' && b.overdueReceivableMinor > 0">{{ overdueRate(b) }}</div>
-            <div class="kpi__k">បំណុលហួសកំណត់</div>
-          </div>
-        </div>
-
-        <!-- This month P&L -->
-        <h2 class="section-title">លទ្ធផលប្រតិបត្តិការ ខែនេះ</h2>
-        <section class="card pnl">
-          <div class="pnl__col">
-            <div class="pnl__k">ចំណូល</div>
-            <div class="money money--income pnl__v">{{ fmt(b.monthIncomeMinor) }}</div>
-          </div>
-          <div class="pnl__col">
-            <div class="pnl__k">ចំណាយ</div>
-            <div class="money money--expense pnl__v">{{ fmt(b.monthExpenseMinor) }}</div>
-          </div>
-          <div class="pnl__col">
-            <div class="pnl__k">សុទ្ធ</div>
-            <div class="money pnl__v" [class.money--income]="b.monthNetMinor >= 0" [class.money--expense]="b.monthNetMinor < 0">{{ fmt(b.monthNetMinor) }}</div>
-          </div>
-        </section>
-
-        <!-- AR aging -->
-        @if (b.receivableMinor > 0) {
-          <h2 class="section-title">អាយុបំណុលត្រូវទារ (AR Aging)</h2>
-          <section class="card aging">
-            @for (r of agingRows(b.receivableAging); track r.label) {
-              <div class="aging__row hairline-b">
-                <span class="aging__k">{{ r.label }}</span>
-                <span class="money aging__v" [class.aging__v--late]="r.late && r.minor > 0">{{ fmt(r.minor) }}</span>
-              </div>
-            }
-          </section>
         }
 
-        <!-- AP aging -->
-        @if (b.payableMinor > 0) {
-          <h2 class="section-title">អាយុបំណុលត្រូវសង (AP Aging)</h2>
-          <section class="card aging">
-            @for (r of agingRows(b.payableAging); track r.label) {
-              <div class="aging__row hairline-b">
-                <span class="aging__k">{{ r.label }}</span>
-                <span class="money aging__v" [class.aging__v--late]="r.late && r.minor > 0">{{ fmt(r.minor) }}</span>
+        @for (ch of trendCharts(); track ch.currency) {
+          <div class="chart-card anim-in">
+            <div class="chart-card__head">
+              <h2 class="sub-hdr" style="margin:0">និន្នាការ ៦ ខែ · {{ ch.currency }}</h2>
+              <div class="chart-legend">
+                <span class="chart-legend__item"><i class="dot dot--in"></i>ចំណូល</span>
+                <span class="chart-legend__item"><i class="dot dot--ex"></i>ចំណាយ</span>
               </div>
-            }
-          </section>
+            </div>
+            <div class="chart" role="img" [attr.aria-label]="'និន្នាការចំណូលចំណាយ ' + ch.currency">
+              @for (b of ch.bars; track b.month) {
+                <div class="chart__col">
+                  <div class="chart__bars">
+                    <div class="chart__bar chart__bar--in" [style.height.%]="b.incomeH" [attr.title]="fmt(b.incomeMinor, ch.currency)"></div>
+                    <div class="chart__bar chart__bar--ex" [style.height.%]="b.expenseH" [attr.title]="fmt(b.expenseMinor, ch.currency)"></div>
+                  </div>
+                  <div class="chart__x">{{ b.label }}</div>
+                </div>
+              }
+            </div>
+            <div class="chart-totals">
+              <div class="chart-total">
+                <div class="chart-total__lbl">ចំណូលសរុប</div>
+                <div class="chart-total__val tx-success">{{ fmt(ch.totalIncome, ch.currency) }}</div>
+              </div>
+              <div class="chart-total">
+                <div class="chart-total__lbl">ចំណាយសរុប</div>
+                <div class="chart-total__val tx-danger">{{ fmt(ch.totalExpense, ch.currency) }}</div>
+              </div>
+            </div>
+          </div>
         }
-
-        <div class="method">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-          <span>ទ្រព្យសម្បត្តិសុទ្ធ = សាច់ប្រាក់ (ចំណូល − ចំណាយ) + គេជំពាក់ខ្ញុំ − ខ្ញុំជំពាក់គេ។ គិតដោយឡែកតាមរូបិយប័ណ្ណ (មិនបម្លែងរូបិយប័ណ្ណ)។</span>
-        </div>
-        <p class="generated">ធ្វើបច្ចុប្បន្នភាព៖ {{ report()!.generatedAt | date:'d MMM y, HH:mm' }}</p>
-      }
+      </div>
     }
-  `,
-  styles: [`
-    :host { display:block; padding:var(--space-4); }
-    .muted { color:var(--text-muted); font-size:14px; padding:var(--space-4) 0; text-align:center; }
-    .empty { display:flex; flex-direction:column; align-items:center; gap:var(--space-3); padding:var(--space-6); color:var(--text-muted); text-align:center; }
-
-    .seg { display:flex; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:4px; margin-bottom:var(--space-4); gap:4px; }
-    .seg__b { flex:1; border:none; background:transparent; color:var(--text-muted); padding:9px; border-radius:9px; font-weight:500; font-size:13px; font-family:var(--font-app); cursor:pointer; }
-    .seg__b--on { background:var(--accent-soft); color:var(--accent); }
-
-    .networth { text-align:center; margin-bottom:var(--space-4); }
-    .nw__label { font-size:13px; color:var(--text-muted); }
-    .nw__value { font-size:30px; font-weight:600; text-align:center; margin:var(--space-1) 0 var(--space-4); font-variant-numeric:tabular-nums; }
-    .nw__rows { display:flex; flex-direction:column; gap:var(--space-2); text-align:left; }
-    .nw__row { display:flex; justify-content:space-between; align-items:center; font-size:14px; }
-    .nw__k { color:var(--text-muted); }
-    .nw__v { font-weight:500; }
-
-    .section-title { font-size:14px; font-weight:600; margin:0 0 var(--space-2); color:var(--text); }
-
-    .pnl { display:flex; padding:var(--space-4); margin-bottom:var(--space-4); }
-    .pnl__col { flex:1; text-align:center; }
-    .pnl__k { font-size:12px; color:var(--text-muted); margin-bottom:4px; }
-    .pnl__v { font-size:15px; font-weight:600; text-align:center; }
-
-    .aging { padding:0 var(--space-4); margin-bottom:var(--space-4); }
-    .aging__row { display:flex; justify-content:space-between; align-items:center; padding:12px 0; }
-    .aging__row:last-child { border-bottom:none; }
-    .aging__k { font-size:13.5px; color:var(--text); }
-    .aging__v { font-size:13.5px; font-weight:500; }
-    .aging__v--late { color:var(--danger); }
-
-    .generated { text-align:center; font-size:11.5px; color:var(--text-tertiary); margin-top:var(--space-2); }
-
-    .kpis { display:flex; gap:var(--space-3); margin-bottom:var(--space-4); }
-    .kpi { flex:1; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-3) var(--space-4); text-align:center; }
-    .kpi__v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--success); }
-    .kpi__v--bad { color:var(--danger); }
-    .kpi__k { font-size:11.5px; color:var(--text-muted); margin-top:2px; }
-
-    .method { display:flex; align-items:flex-start; gap:6px; font-size:11.5px; line-height:1.7; color:var(--text-muted); background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-3); margin-top:var(--space-2); }
-    .method svg { flex-shrink:0; margin-top:2px; color:var(--text-tertiary); }
-  `],
+  `
 })
 export class ReportComponent implements OnInit {
-  private api = inject(ApiService);
-  private router = inject(Router);
+  api = inject(ApiService);
+  prefs = inject(PrefsService);
 
-  protected loading = signal(true);
-  protected report = signal<FinancialReportDto | null>(null);
-  protected cur = signal<string>('KHR');
+  tab = signal<'BS' | 'PL' | 'TR'>('BS');
+  bs = signal<BalanceSheetDto | null>(null);
+  pl = signal<ProfitAndLossDto | null>(null);
+  trends = signal<TrendsDto | null>(null);
+  report = signal<FinancialReportDto | null>(null);
 
-  protected block = computed<CurrencyReportDto | undefined>(() => {
-    const r = this.report();
-    if (!r || r.currencies.length === 0) return undefined;
-    return r.currencies.find((c) => c.currency === this.cur()) ?? r.currencies[0];
+  formatMoney = formatMoney;
+
+  /** KHR-equivalent total net worth across all currencies (USD converted at the snapshot rate). */
+  combinedNetWorth = computed(() => formatMinor(this.report()?.combinedNetWorthKhrMinor ?? 0, 'KHR'));
+  /** True once more than one currency is in play, so the combined figure is meaningful to explain. */
+  hasMultiCurrency = computed(() => (this.report()?.currencies?.length ?? 0) > 1);
+  usdRate = computed(() => this.report()?.usdToKhrRate ?? 0);
+  usdRateText = computed(() => Math.round(this.usdRate()).toLocaleString('en-US'));
+
+  /** Bar-chart view model per currency: bottom-anchored income/expense bars scaled to the series max. */
+  trendCharts = computed(() => {
+    const t = this.trends();
+    if (!t) return [];
+    return t.currencies.map((c) => {
+      const max = Math.max(1, ...c.months.flatMap((m) => [m.incomeMinor, m.expenseMinor]));
+      return {
+        currency: c.currency,
+        totalIncome: c.months.reduce((s, m) => s + m.incomeMinor, 0),
+        totalExpense: c.months.reduce((s, m) => s + m.expenseMinor, 0),
+        bars: c.months.map((m) => ({
+          month: m.month,
+          label: m.month.slice(5), // "MM"
+          incomeMinor: m.incomeMinor,
+          expenseMinor: m.expenseMinor,
+          incomeH: Math.round((m.incomeMinor / max) * 100),
+          expenseH: Math.round((m.expenseMinor / max) * 100),
+        })),
+      };
+    });
   });
 
-  protected fmt = (minor: number) => formatMinor(minor, (this.block()?.currency ?? 'KHR') as 'KHR' | 'USD');
+  fmt = (minor: number, cur: 'KHR' | 'USD') => formatMinor(minor, cur);
 
-  ngOnInit(): void {
-    this.api.financialReport().subscribe({
-      next: (r) => {
-        this.report.set(r);
-        if (r.currencies.length > 0) this.cur.set(r.currencies[0].currency);
-        this.loading.set(false);
-      },
-      error: () => this.loading.set(false),
-    });
+  ngOnInit() {
+    this.loadData();
   }
 
-  protected agingRows(a: { currentMinor: number; days1to30Minor: number; days31to60Minor: number; days61to90Minor: number; days90PlusMinor: number }) {
-    return [
-      { label: 'មិនទាន់ដល់កំណត់', minor: a.currentMinor, late: false },
-      { label: 'ហួស ១–៣០ ថ្ងៃ', minor: a.days1to30Minor, late: true },
-      { label: 'ហួស ៣១–៦០ ថ្ងៃ', minor: a.days31to60Minor, late: true },
-      { label: 'ហួស ៦១–៩០ ថ្ងៃ', minor: a.days61to90Minor, late: true },
-      { label: 'ហួស ៩០+ ថ្ងៃ', minor: a.days90PlusMinor, late: true },
-    ];
-  }
-
-  /** Share of total receivables ever raised that has been collected. */
-  protected collectionRate(b: CurrencyReportDto): string {
-    const denom = b.collectedMinor + b.receivableMinor;
-    if (denom <= 0) return '—';
-    return Math.round((b.collectedMinor / denom) * 100) + '%';
-  }
-
-  /** Share of outstanding receivables that is past due. */
-  protected overdueRate(b: CurrencyReportDto): string {
-    if (b.receivableMinor <= 0) return '—';
-    return Math.round((b.overdueReceivableMinor / b.receivableMinor) * 100) + '%';
-  }
-
-  back(): void {
-    this.router.navigate(['/insights']);
+  loadData() {
+    const cur = this.prefs.currency();
+    this.api.getBalanceSheet(cur).subscribe(res => this.bs.set(res));
+    this.api.getProfitAndLoss(cur).subscribe(res => this.pl.set(res));
+    this.api.trends(6).subscribe(res => this.trends.set(res));
+    this.api.financialReport().subscribe({ next: (r) => this.report.set(r), error: () => {} });
   }
 }

@@ -38,8 +38,8 @@ public class DebtsController : ControllerBase
         => Ok(await _service.ListAsync(User.GetUserId(), direction, status));
 
     [HttpGet("dashboard")]
-    public async Task<ActionResult<DebtDashboardDto>> Dashboard()
-        => Ok(await _service.GetDashboardAsync(User.GetUserId()));
+    public async Task<ActionResult<DebtDashboardDto>> Dashboard([FromQuery] string currency = "KHR")
+        => Ok(await _service.GetDashboardAsync(User.GetUserId(), currency));
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult<DebtDetailDto>> Get(long id)
@@ -142,6 +142,14 @@ public class DebtsController : ControllerBase
     public async Task<ActionResult<IEnumerable<DebtDto>>> CreateInstallments(long id, CreateInstallmentDto dto)
     {
         var result = await _service.CreateInstallmentsAsync(User.GetUserId(), id, dto);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    /// <summary>Bad-debt write-off: mark an uncollectible receivable, keeping the record.</summary>
+    [HttpPost("{id:long}/write-off")]
+    public async Task<ActionResult<DebtDetailDto>> WriteOff(long id)
+    {
+        var result = await _service.WriteOffAsync(User.GetUserId(), id);
         return result is null ? NotFound() : Ok(result);
     }
 }

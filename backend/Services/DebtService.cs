@@ -11,13 +11,14 @@ public interface IDebtService
     Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto);
     Task<IReadOnlyList<DebtDto>> ListAsync(long userId, DebtDirection? direction, DebtStatus? status);
     Task<DebtDetailDto?> GetAsync(long userId, long id);
-    Task<DebtDashboardDto> GetDashboardAsync(long userId);
+    Task<DebtDashboardDto> GetDashboardAsync(long userId, string currency);
     Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto);
     Task<DebtDetailDto?> SubmitProofAsync(long userId, long debtId, SubmitProofDto dto);
     Task<DebtDetailDto?> VerifyPaymentAsync(long userId, long debtId, long paymentId, VerifyPaymentDto dto);
     Task<DebtDetailDto?> DeletePaymentAsync(long userId, long debtId, long paymentId);
     Task<DebtDetailDto?> UpdateAsync(long userId, long id, UpdateDebtDto dto);
     Task<IReadOnlyList<DebtDto>?> CreateInstallmentsAsync(long userId, long debtId, CreateInstallmentDto dto);
+    Task<DebtDetailDto?> WriteOffAsync(long userId, long debtId);
     Task<bool> DeleteAsync(long userId, long id);
 }
 
@@ -60,9 +61,30 @@ public class DebtService : IDebtService
         _db.Debts.Add(debt);
         await _db.SaveChangesAsync();
 
+        // Record the cash hand-over as a TRANSFER (counts toward the cash balance / net
+        // worth, but excluded from the P&L and monthly income/expense totals): lending money
+        // is cash OUT, taking on a payable is cash IN. This keeps net worth correct — lending
+        // 100 is cash −100 + receivable +100 = no change.
+        var principalTxn = new Transaction
+        {
+            UserId = userId,
+            Type = debt.Direction == DebtDirection.Receivable ? TransactionType.Expense : TransactionType.Income,
+            AmountMinor = debt.PrincipalMinor,
+            Currency = currency,
+            RateSnapshot = currency == "USD" ? 4100m : 1m,
+            IsTransfer = true,
+            Note = (debt.Direction == DebtDirection.Receivable ? "ឱ្យខ្ចី · " : "ខ្ចីពី · ") + person.Name,
+            OccurredAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+        };
+        _db.Transactions.Add(principalTxn);
+        await _db.SaveChangesAsync();
+        debt.PrincipalTransactionId = principalTxn.Id;
+        await _db.SaveChangesAsync();
+
         if (debt.Direction == DebtDirection.Receivable)
         {
-            try 
+            try
             {
                 // Auto-generate KHQR upon creation as requested
                 await _khqr.GenerateForDebtAsync(userId, debt.Id);
@@ -117,11 +139,12 @@ public class DebtService : IDebtService
         return new DebtDetailDto(MapDebt(debt, debt.Person.Name, paid, debt.Person.TelegramUserId != null, debt.Person.TrustScore, debt.Person.Phone, debt.Person.TelegramUsername), payments);
     }
 
-    public async Task<DebtDashboardDto> GetDashboardAsync(long userId)
+    public async Task<DebtDashboardDto> GetDashboardAsync(long userId, string currency)
     {
+        var normCurrency = CurrencyRules.Normalize(currency);
         var allDebts = await _db.Debts
             .Include(d => d.Payments)
-            .Where(d => d.UserId == userId)
+            .Where(d => d.UserId == userId && d.Currency == normCurrency)
             .ToListAsync();
 
         long receivableRemaining = 0;
@@ -166,17 +189,14 @@ public class DebtService : IDebtService
             }
         }
 
-        // Hardcoding to KHR for dashboard summary for now. In a real app, currency conversion to a base currency is required.
-        string baseCurrency = "KHR";
-
         return new DebtDashboardDto(
-            new Money(receivableRemaining, baseCurrency),
-            new Money(payableRemaining, baseCurrency),
-            new Money(collectedThisMonth, baseCurrency),
-            new Money(outstandingTotal, baseCurrency),
-            new Money(overdueTotal, baseCurrency),
-            new Money(incomeFromCollection, baseCurrency),
-            new Money(expenseFromRepayment, baseCurrency)
+            new Money(receivableRemaining, normCurrency),
+            new Money(payableRemaining, normCurrency),
+            new Money(collectedThisMonth, normCurrency),
+            new Money(outstandingTotal, normCurrency),
+            new Money(overdueTotal, normCurrency),
+            new Money(incomeFromCollection, normCurrency),
+            new Money(expenseFromRepayment, normCurrency)
         );
     }
 
@@ -194,8 +214,8 @@ public class DebtService : IDebtService
         if (currency != debt.Currency)
             throw new ArgumentException($"Payment currency must match debt currency ({debt.Currency})");
 
-        // Post a matching income/expense so debts flow into the money totals:
-        // a receivable repaid = income; paying off a payable = expense.
+        // Post the cash movement as a TRANSFER (cash in/out, but NOT P&L income/expense):
+        // a receivable repaid = cash in; paying off a payable = cash out.
         var txnType = debt.Direction == DebtDirection.Receivable ? TransactionType.Income : TransactionType.Expense;
         var txn = new Transaction
         {
@@ -204,6 +224,7 @@ public class DebtService : IDebtService
             AmountMinor = dto.AmountMinor,
             Currency = currency,
             RateSnapshot = currency == "USD" ? 4100m : 1m,
+            IsTransfer = true,
             Note = (debt.Direction == DebtDirection.Receivable ? "សងបំណុលពី " : "សងបំណុលឱ្យ ") + debt.Person.Name,
             OccurredAt = DateTime.UtcNow,
             CreatedAt = DateTime.UtcNow
@@ -291,6 +312,7 @@ public class DebtService : IDebtService
                 AmountMinor = payment.AmountMinor,
                 Currency = payment.Currency,
                 RateSnapshot = payment.Currency == "USD" ? 4100m : 1m,
+                IsTransfer = true,
                 Note = (debt.Direction == DebtDirection.Receivable ? "សងបំណុលពី " : "សងបំណុលឱ្យ ") + debt.Person.Name,
                 OccurredAt = DateTime.UtcNow,
                 CreatedAt = DateTime.UtcNow
@@ -439,6 +461,26 @@ public class DebtService : IDebtService
         return result;
     }
 
+    public async Task<DebtDetailDto?> WriteOffAsync(long userId, long debtId)
+    {
+        var debt = await _db.Debts
+            .Include(d => d.Person)
+            .Include(d => d.Payments)
+            .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
+        if (debt is null) return null;
+
+        // Bad-debt write-off: mark uncollectible (drops out of AR) and ding the
+        // person's trust score. The record is kept for history (unlike delete).
+        debt.Status = DebtStatus.Cancelled;
+        var note = debt.Note;
+        debt.Note = string.IsNullOrWhiteSpace(note) ? "សរសេរចេញ (write-off)" : $"{note} · សរសេរចេញ (write-off)";
+        if (debt.Direction == DebtDirection.Receivable)
+            debt.Person.TrustScore = Math.Max(0, debt.Person.TrustScore - 200);
+        await _db.SaveChangesAsync();
+
+        return await GetAsync(userId, debtId);
+    }
+
     public async Task<bool> DeleteAsync(long userId, long id)
     {
         var debt = await _db.Debts
@@ -448,6 +490,17 @@ public class DebtService : IDebtService
 
         var invoices = await _db.KhqrInvoices.Where(x => x.DebtId == id).ToListAsync();
         _db.KhqrInvoices.RemoveRange(invoices);
+
+        // Reverse the cash-transfer transactions this debt posted: the principal hand-over
+        // plus any repayment transactions linked to its payments.
+        var txnIds = new List<long>();
+        if (debt.PrincipalTransactionId is { } ptxId) txnIds.Add(ptxId);
+        txnIds.AddRange(debt.Payments.Where(p => p.TransactionId != null).Select(p => p.TransactionId!.Value));
+        if (txnIds.Count > 0)
+        {
+            var linkedTxns = await _db.Transactions.Where(t => t.UserId == userId && txnIds.Contains(t.Id)).ToListAsync();
+            _db.Transactions.RemoveRange(linkedTxns);
+        }
 
         _db.DebtPayments.RemoveRange(debt.Payments);
         _db.Debts.Remove(debt);

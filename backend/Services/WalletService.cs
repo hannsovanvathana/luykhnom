@@ -12,6 +12,8 @@ public interface IWalletService
     Task<WalletDto?> UpdateAsync(long userId, long id, UpdateWalletDto dto);
     Task<bool> DeleteAsync(long userId, long id);
     Task<TransferDto> CreateTransferAsync(long userId, CreateTransferDto dto);
+    Task<bool> ShareAsync(long userId, long walletId, string targetUsername);
+    Task<IReadOnlyList<TransactionDto>?> GetTransactionsAsync(long userId, long walletId);
 }
 
 public class WalletService : IWalletService
@@ -37,26 +39,33 @@ public class WalletService : IWalletService
 
     public async Task<IReadOnlyList<WalletDto>> ListAsync(long userId)
     {
+        var sharedWalletIds = await _db.WalletShares
+            .Where(ws => ws.UserId == userId)
+            .Select(ws => ws.WalletId)
+            .ToListAsync();
+
         var wallets = await _db.Wallets
-            .Where(w => w.UserId == userId)
+            .Where(w => w.UserId == userId || sharedWalletIds.Contains(w.Id))
             .OrderBy(w => w.CreatedAt)
             .ToListAsync();
         if (wallets.Count == 0) return new List<WalletDto>();
 
+        var walletIds = wallets.Select(w => w.Id).ToList();
+
         var txnRows = await _db.Transactions
-            .Where(t => t.UserId == userId && t.WalletId != null)
+            .Where(t => t.WalletId != null && walletIds.Contains(t.WalletId.Value))
             .GroupBy(t => new { t.WalletId, t.Currency, t.Type })
             .Select(g => new { g.Key.WalletId, g.Key.Currency, g.Key.Type, Sum = g.Sum(x => x.AmountMinor) })
             .ToListAsync();
 
         var trIn = await _db.Transfers
-            .Where(t => t.UserId == userId)
+            .Where(t => walletIds.Contains(t.ToWalletId))
             .GroupBy(t => new { t.ToWalletId, t.Currency })
             .Select(g => new { WalletId = g.Key.ToWalletId, g.Key.Currency, Sum = g.Sum(x => x.AmountMinor) })
             .ToListAsync();
 
         var trOut = await _db.Transfers
-            .Where(t => t.UserId == userId)
+            .Where(t => walletIds.Contains(t.FromWalletId))
             .GroupBy(t => new { t.FromWalletId, t.Currency })
             .Select(g => new { WalletId = g.Key.FromWalletId, g.Key.Currency, Sum = g.Sum(x => x.AmountMinor) })
             .ToListAsync();
@@ -127,6 +136,12 @@ public class WalletService : IWalletService
             .CountAsync();
         if (owned != 2) throw new ArgumentException("Invalid wallet");
 
+        // Overdraw guard: don't let a transfer pull more than the source wallet holds in
+        // that currency. (Wallets can otherwise go negative since transactions are unguarded.)
+        var sourceBalance = await WalletBalanceAsync(dto.FromWalletId, currency);
+        if (dto.AmountMinor > sourceBalance)
+            throw new ArgumentException("Insufficient balance in the source wallet");
+
         var t = new Transfer
         {
             UserId = userId,
@@ -142,4 +157,67 @@ public class WalletService : IWalletService
         await _db.SaveChangesAsync();
         return new TransferDto(t.Id, t.FromWalletId, t.ToWalletId, new Money(t.AmountMinor, t.Currency), t.Note, t.OccurredAt);
     }
+
+    /// <summary>Current balance of one wallet in one currency (txns ± transfers).</summary>
+    private async Task<long> WalletBalanceAsync(long walletId, string currency)
+    {
+        var txn = await _db.Transactions
+            .Where(t => t.WalletId == walletId && t.Currency == currency)
+            .GroupBy(t => t.Type)
+            .Select(g => new { Type = g.Key, Sum = g.Sum(x => x.AmountMinor) })
+            .ToListAsync();
+        long bal = 0;
+        foreach (var r in txn) bal += r.Type == TransactionType.Income ? r.Sum : -r.Sum;
+
+        bal += await _db.Transfers.Where(t => t.ToWalletId == walletId && t.Currency == currency)
+            .SumAsync(t => (long?)t.AmountMinor) ?? 0;
+        bal -= await _db.Transfers.Where(t => t.FromWalletId == walletId && t.Currency == currency)
+            .SumAsync(t => (long?)t.AmountMinor) ?? 0;
+        return bal;
+    }
+
+    /// <summary>Transactions assigned to one wallet (newest first). Null if the wallet isn't
+    /// the user's or shared with them.</summary>
+    public async Task<IReadOnlyList<TransactionDto>?> GetTransactionsAsync(long userId, long walletId)
+    {
+        var owns = await _db.Wallets.AnyAsync(w => w.Id == walletId && w.UserId == userId);
+        var shared = await _db.WalletShares.AnyAsync(ws => ws.WalletId == walletId && ws.UserId == userId);
+        if (!owns && !shared) return null;
+
+        return await _db.Transactions
+            .Where(t => t.WalletId == walletId)
+            .OrderByDescending(t => t.OccurredAt).ThenByDescending(t => t.Id)
+            .Select(t => new TransactionDto(
+                t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
+                t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
+            .ToListAsync();
+    }
+
+    public async Task<bool> ShareAsync(long userId, long walletId, string targetUsername)
+    {
+        var owns = await _db.Wallets.AnyAsync(w => w.Id == walletId && w.UserId == userId);
+        if (!owns) throw new ArgumentException("Wallet not found or not yours");
+
+        // targetUsername could be with or without @
+        targetUsername = targetUsername.TrimStart('@');
+        var targetUser = await _db.Users.FirstOrDefaultAsync(u => u.Username == targetUsername);
+        if (targetUser is null) throw new ArgumentException($"User @{targetUsername} not found");
+
+        if (targetUser.Id == userId) throw new ArgumentException("Cannot share with yourself");
+
+        var exists = await _db.WalletShares.AnyAsync(ws => ws.WalletId == walletId && ws.UserId == targetUser.Id);
+        if (exists) return true; // Already shared
+
+        _db.WalletShares.Add(new WalletShare
+        {
+            WalletId = walletId,
+            UserId = targetUser.Id,
+            Role = "Editor",
+            SharedAt = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync();
+        return true;
+    }
 }
+

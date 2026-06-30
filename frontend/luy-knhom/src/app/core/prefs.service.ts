@@ -1,0 +1,118 @@
+import { Injectable, signal, effect } from '@angular/core';
+import { Currency } from './models';
+
+@Injectable({
+  providedIn: 'root'
+})
+export class PrefsService {
+  private readonly THEME_KEY = 'lk_theme_color';
+  private readonly PIN_KEY = 'lk_pin_lock';
+
+  private readonly WALLET_KEY = 'lk_last_wallet';
+  private readonly LOCATION_KEY = 'lk_location_enabled';
+
+  private _currency = signal<Currency>((localStorage.getItem('prefs_currency') as Currency) || 'KHR');
+  public readonly currency = this._currency.asReadonly();
+
+  /** Last wallet used on add — pre-selected next time so balances stay assigned. */
+  readonly lastWalletId = signal<number | null>(
+    localStorage.getItem(this.WALLET_KEY) ? Number(localStorage.getItem(this.WALLET_KEY)) : null);
+
+  /** Whether to capture location on new transactions. Defaults ON (opt-out). */
+  readonly locationEnabled = signal<boolean>(localStorage.getItem(this.LOCATION_KEY) !== '0');
+
+  // Default accent = the Apple-clean muted green (matches --accent in styles.scss).
+  readonly themeColor = signal<string>(localStorage.getItem(this.THEME_KEY) || '#34C759');
+  readonly pin = signal<string | null>(localStorage.getItem(this.PIN_KEY));
+  readonly isLocked = signal<boolean>(!!localStorage.getItem(this.PIN_KEY));
+
+  constructor() {
+    // Migrate the legacy default green to the new Apple-clean accent so existing
+    // users pick up the redesign instead of staying on the old #1e9e6a.
+    if (localStorage.getItem(this.THEME_KEY) === '#1e9e6a') {
+      this.themeColor.set('#34C759');
+    }
+
+    effect(() => {
+      const color = this.themeColor();
+      document.documentElement.style.setProperty('--accent', color);
+      if (color.startsWith('#') && color.length === 7) {
+        const r = parseInt(color.slice(1, 3), 16);
+        const g = parseInt(color.slice(3, 5), 16);
+        const b = parseInt(color.slice(5, 7), 16);
+        document.documentElement.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.15)`);
+      }
+      localStorage.setItem(this.THEME_KEY, color);
+    });
+
+    effect(() => {
+      const p = this.pin();
+      if (p) localStorage.setItem(this.PIN_KEY, p);
+      else localStorage.removeItem(this.PIN_KEY);
+    });
+  }
+
+  setCurrency(c: Currency) {
+    this._currency.set(c);
+    localStorage.setItem('prefs_currency', c);
+  }
+
+  setTheme(colorHex: string): void {
+    this.themeColor.set(colorHex);
+  }
+
+  setLastWallet(id: number | null): void {
+    this.lastWalletId.set(id);
+    if (id == null) localStorage.removeItem(this.WALLET_KEY);
+    else localStorage.setItem(this.WALLET_KEY, String(id));
+  }
+
+  setLocationEnabled(on: boolean): void {
+    this.locationEnabled.set(on);
+    localStorage.setItem(this.LOCATION_KEY, on ? '1' : '0');
+  }
+
+  // NOTE: this is a *soft lock* — a client-side convenience gate to deter casual
+  // snooping, NOT real security (the check runs in the browser and can be bypassed by
+  // anyone with the device + dev tools). We store a salted SHA-256 of the PIN so the
+  // raw 4 digits aren't sitting in localStorage in clear text.
+  private static readonly PIN_SALT = 'luyknhom::pin::v1';
+
+  private async hashPin(raw: string): Promise<string> {
+    const data = new TextEncoder().encode(PrefsService.PIN_SALT + raw);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  /** Pass the raw PIN to set it (stored hashed), or null to disable the lock. */
+  async setPin(newPin: string | null): Promise<void> {
+    if (!newPin) {
+      this.pin.set(null);
+      this.isLocked.set(false);
+      return;
+    }
+    this.pin.set(await this.hashPin(newPin));
+    // Don't lock the user out of the session they just set it in — the gate engages on
+    // the next app launch (isLocked is seeded from stored-PIN presence on load).
+    this.isLocked.set(false);
+  }
+
+  async unlock(enteredPin: string): Promise<boolean> {
+    const stored = this.pin();
+    if (!stored) { this.isLocked.set(false); return true; }
+    const hash = await this.hashPin(enteredPin);
+    // Accept the hash; also accept a legacy clear-text PIN once, then upgrade it.
+    if (stored === hash || stored === enteredPin) {
+      if (stored === enteredPin) this.pin.set(hash); // migrate old plaintext → hash
+      this.isLocked.set(false);
+      return true;
+    }
+    return false;
+  }
+
+  lock(): void {
+    if (this.pin()) {
+      this.isLocked.set(true);
+    }
+  }
+}

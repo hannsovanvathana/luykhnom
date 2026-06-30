@@ -3,6 +3,7 @@ using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LuyKnhom.Api.Entities;
 
 namespace LuyKnhom.Api.Controllers;
 
@@ -33,6 +34,15 @@ public class TransactionsController : ControllerBase
         ));
     }
 
+    [HttpPost("scan-items")]
+    public async Task<ActionResult<ReceiptParsedResultDto>> ScanItems([FromBody] ScanRequest req)
+    {
+        var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, HttpContext.RequestAborted);
+        if (parsed is null) return BadRequest(new { error = "Could not parse receipt items." });
+        
+        return Ok(parsed);
+    }
+
     [HttpPost]
     public async Task<ActionResult<TransactionDto>> Create([FromBody] CreateTransactionDto dto)
     {
@@ -48,12 +58,43 @@ public class TransactionsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<TransactionDto>>> List([FromQuery] string? month)
-        => Ok(await _service.ListAsync(User.GetUserId(), month ?? ""));
+    public async Task<ActionResult<IReadOnlyList<TransactionDto>>> List([FromQuery] string? month, [FromQuery] string? query)
+        => Ok(await _service.ListAsync(User.GetUserId(), month ?? "", query));
+
+    [HttpGet("export")]
+    public async Task<IActionResult> Export([FromQuery] string? month)
+    {
+        var txs = await _service.ListAsync(User.GetUserId(), month ?? "");
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Date,Type,Category,Amount,Currency,Note");
+        
+        foreach (var t in txs)
+        {
+            var date = t.OccurredAt.ToString("yyyy-MM-dd HH:mm");
+            var type = t.Type == TransactionType.Income ? "Income" : "Expense";
+            var cat = $"\"{t.CategoryNameKh ?? ""}\"";
+            var amount = t.Amount.Currency == "USD" ? (t.Amount.AmountMinor / 100m).ToString(System.Globalization.CultureInfo.InvariantCulture) : t.Amount.AmountMinor.ToString();
+            var note = $"\"{t.Note?.Replace("\"", "\"\"") ?? ""}\"";
+            sb.AppendLine($"{date},{type},{cat},{amount},{t.Amount.Currency},{note}");
+        }
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+        var fileName = $"LuyKnhom_{month ?? DateTime.UtcNow.ToString("yyyy-MM")}.csv";
+        return File(bytes, "text/csv", fileName);
+    }
 
     [HttpGet("summary")]
     public async Task<ActionResult<MonthlySummaryDto>> Summary([FromQuery] string? month)
         => Ok(await _service.SummaryAsync(User.GetUserId(), month ?? ""));
+
+    /// <summary>Geo-tagged transactions for the spending map. <c>months</c>=0 → all time.</summary>
+    [HttpGet("locations")]
+    public async Task<ActionResult<IReadOnlyList<TransactionDto>>> Locations([FromQuery] int months = 1)
+        => Ok(await _service.GetLocationsAsync(User.GetUserId(), months));
+
+    [HttpGet("cashflow")]
+    public async Task<ActionResult<CashFlowProjectionDto>> CashFlow()
+        => Ok(await _service.GetCashFlowProjectionAsync(User.GetUserId()));
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult<TransactionDto>> Get(long id)

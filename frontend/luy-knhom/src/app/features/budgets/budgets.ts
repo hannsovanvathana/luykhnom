@@ -94,7 +94,7 @@ interface Budget {
     </div>
   `,
   styles: [`
-    .page { display: flex; flex-direction: column; min-height: 100vh; background: var(--bg); }
+    .page { display: flex; flex-direction: column; min-height: var(--app-height); background: var(--bg); }
     .header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4); background: var(--surface); position: sticky; top: 0; z-index: 10; border-bottom: 0.5px solid var(--hairline); }
     .header h1 { font-size: 17px; font-weight: 600; margin: 0; }
     .back-btn { background: none; border: none; color: var(--accent); padding: 0; cursor: pointer; display: flex; }

@@ -1,11 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
-  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto
+  TontineDto, CreateTontine, WalletDto, CreateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
+  BalanceSheetDto, ProfitAndLossDto, CashFlowProjectionDto, ReceiptParsedResult, TrendsDto,
+  GiftDto, CreateGiftDto, GiftReciprocityDto
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -20,6 +22,9 @@ export class ApiService {
   setBakongAccount(bakongAccountId: string): Observable<UserDto> {
     return this.http.put<UserDto>(`${this.base}/me/bakong-account`, { bakongAccountId });
   }
+  toggleRoastMode(): Observable<UserDto> {
+    return this.http.post<UserDto>(`${this.base}/me/toggle-roast`, {});
+  }
 
   // ---- Categories ----
   listCategories(type?: TxType): Observable<CategoryDto[]> {
@@ -32,8 +37,18 @@ export class ApiService {
   listTransactions(month: string): Observable<TransactionDto[]> {
     return this.http.get<TransactionDto[]>(`${this.base}/transactions`, { params: { month } });
   }
+  exportTransactionsCsv(month: string): Observable<Blob> {
+    return this.http.get(`${this.base}/transactions/export`, { params: { month }, responseType: 'blob' });
+  }
+  /** Geo-tagged transactions for the spending map. months=0 → all time. */
+  transactionLocations(months: number): Observable<TransactionDto[]> {
+    return this.http.get<TransactionDto[]>(`${this.base}/transactions/locations`, { params: { months: String(months) } });
+  }
   summary(month: string): Observable<MonthlySummary> {
     return this.http.get<MonthlySummary>(`${this.base}/transactions/summary`, { params: { month } });
+  }
+  getCashFlowProjection(): Observable<CashFlowProjectionDto> {
+    return this.http.get<CashFlowProjectionDto>(`${this.base}/transactions/cashflow`);
   }
   createTransaction(dto: CreateTransaction): Observable<TransactionDto> {
     return this.http.post<TransactionDto>(`${this.base}/transactions`, dto);
@@ -49,6 +64,10 @@ export class ApiService {
   }
   scanReceipt(base64Image: string): Observable<CreateTransaction> {
     return this.http.post<CreateTransaction>(`${this.base}/transactions/scan`, { base64Image });
+  }
+
+  scanReceiptItems(base64Image: string): Observable<ReceiptParsedResult> {
+    return this.http.post<ReceiptParsedResult>(`${this.base}/transactions/scan-items`, { base64Image });
   }
 
   // ---- Persons ----
@@ -101,8 +120,8 @@ export class ApiService {
   collectAllDebts(): Observable<{ message: string }> {
     return this.http.post<{ message: string }>(`${this.base}/debts/collect-all`, {});
   }
-  getDebtDashboard(): Observable<import('./models').DebtDashboardDto> {
-    return this.http.get<import('./models').DebtDashboardDto>(`${this.base}/debts/dashboard`);
+  getDebtDashboard(currency: string = 'KHR'): Observable<import('./models').DebtDashboardDto> {
+    return this.http.get<import('./models').DebtDashboardDto>(`${this.base}/debts/dashboard?currency=${currency}`);
   }
   submitProof(debtId: number, dto: { amountMinor: number; currency: string; receiptImageBase64: string; note?: string | null }): Observable<DebtDetail> {
     return this.http.post<DebtDetail>(`${this.base}/debts/${debtId}/proofs`, dto);
@@ -112,6 +131,9 @@ export class ApiService {
   }
   createInstallments(debtId: number, dto: { count: number; intervalDays: number }): Observable<import('./models').DebtDto[]> {
     return this.http.post<import('./models').DebtDto[]>(`${this.base}/debts/${debtId}/installments`, dto);
+  }
+  writeOffDebt(debtId: number): Observable<DebtDetail> {
+    return this.http.post<DebtDetail>(`${this.base}/debts/${debtId}/write-off`, {});
   }
 
   // ---- KHQR ----
@@ -142,6 +164,10 @@ export class ApiService {
   financialReport(): Observable<FinancialReportDto> {
     return this.http.get<FinancialReportDto>(`${this.base}/insights/financial-report`);
   }
+  /** Trailing monthly income/expense per currency (default 6 months, 1–24). */
+  trends(months = 6): Observable<TrendsDto> {
+    return this.http.get<TrendsDto>(`${this.base}/insights/trends`, { params: { months: String(months) } });
+  }
 
   // ---- Notifications ----
   listNotifications(): Observable<NotificationDto[]> {
@@ -163,6 +189,22 @@ export class ApiService {
   }
   deleteGoal(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/goals/${id}`);
+  }
+
+  // ---- Social gifts (គ្រឿងជំនួន) ----
+  listGifts(personId?: number): Observable<GiftDto[]> {
+    const params: Record<string, string> = {};
+    if (personId != null) params['personId'] = String(personId);
+    return this.http.get<GiftDto[]>(`${this.base}/gifts`, { params });
+  }
+  createGift(dto: CreateGiftDto): Observable<GiftDto> {
+    return this.http.post<GiftDto>(`${this.base}/gifts`, dto);
+  }
+  giftReciprocity(): Observable<GiftReciprocityDto[]> {
+    return this.http.get<GiftReciprocityDto[]>(`${this.base}/gifts/reciprocity`);
+  }
+  deleteGift(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/gifts/${id}`);
   }
 
   // ---- Tontines (ឆេតៀម) ----
@@ -189,7 +231,26 @@ export class ApiService {
   deleteWallet(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/wallets/${id}`);
   }
+  walletTransactions(id: number): Observable<TransactionDto[]> {
+    return this.http.get<TransactionDto[]>(`${this.base}/wallets/${id}/transactions`);
+  }
   createTransfer(dto: CreateTransfer): Observable<unknown> {
     return this.http.post(`${this.base}/wallets/transfer`, dto);
+  }
+
+  shareWallet(walletId: number, targetUsername: string): Observable<unknown> {
+    return this.http.post(`${this.base}/wallets/${walletId}/share`, { targetUsername });
+  }
+
+  // ---- Reports ----
+  getBalanceSheet(currency: string = 'KHR'): Observable<BalanceSheetDto> {
+    return this.http.get<BalanceSheetDto>(`${this.base}/reports/balance-sheet`, { params: { currency } });
+  }
+  
+  getProfitAndLoss(currency: string = 'KHR', start?: string, end?: string): Observable<ProfitAndLossDto> {
+    let p = new HttpParams().set('currency', currency);
+    if (start) p = p.set('start', start);
+    if (end) p = p.set('end', end);
+    return this.http.get<ProfitAndLossDto>(`${this.base}/reports/profit-and-loss`, { params: p });
   }
 }

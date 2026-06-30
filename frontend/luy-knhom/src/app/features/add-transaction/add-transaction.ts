@@ -1,9 +1,10 @@
-import { Component, OnInit, computed, inject, signal, HostListener } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
+import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
 import { CategoryDto, Currency, TxType, WalletDto } from '../../core/models';
 import { toMinor, formatMinor } from '../../core/money';
@@ -11,6 +12,7 @@ import { categoryIconSvg } from '../../core/category-icon';
 
 @Component({
   selector: 'app-add-transaction',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule],
   template: `
     <header class="ah">
@@ -94,7 +96,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     </button>
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
 
     /* Header */
     .ah { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
@@ -115,8 +117,8 @@ import { categoryIconSvg } from '../../core/category-icon';
       border-radius:9px; font-weight:500; cursor:pointer; font-family:var(--font-app);
       font-size:14px; transition:background 0.15s, color 0.15s;
     }
-    .seg__b--expense { background:rgba(210,85,63,0.12); color:var(--danger); }
-    .seg__b--income { background:rgba(30,158,106,0.12); color:var(--success); }
+    .seg__b--expense { background:var(--danger-soft); color:var(--danger); }
+    .seg__b--income { background:var(--success-soft); color:var(--success); }
 
     /* Amount card */
     .amount-card {
@@ -205,7 +207,8 @@ export class AddTransactionComponent implements OnInit {
   private sanitizer = inject(DomSanitizer);
 
   protected type = signal<TxType>('Expense');
-  protected currency = signal<Currency>('KHR');
+  protected prefs = inject(PrefsService);
+  protected currency = this.prefs.currency;
   protected amountStr = signal<string>('0');
   /** Evaluated numeric amount (supports math expressions like "20+15"). */
   protected get amount(): number {
@@ -230,6 +233,9 @@ export class AddTransactionComponent implements OnInit {
   protected busy = signal(false);
   protected err = signal<string | null>(null);
   protected editId = signal<number | null>(null);
+  protected latitude = signal<number | null>(null);
+  protected longitude = signal<number | null>(null);
+  protected placeName = signal<string | null>(null);
 
   // Frequency smarts (derived from recent history, no AI): how often each category
   // is used, and the most common amount per category for one-tap pre-fill.
@@ -248,8 +254,29 @@ export class AddTransactionComponent implements OnInit {
 
   ngOnInit(): void {
     this.api.listCategories().subscribe((cs) => this.allCats.set(cs));
-    this.api.listWallets().subscribe((w) => this.wallets.set(w));
+    this.api.listWallets().subscribe((ws) => {
+      this.wallets.set(ws);
+      // Pre-select the last-used wallet (if it still exists) so money keeps getting
+      // assigned — otherwise wallet balances look empty. Only when not editing.
+      if (this.editId() === null && this.walletId() === null) {
+        const last = this.prefs.lastWalletId();
+        if (last != null && ws.some((w) => w.id === last)) this.walletId.set(last);
+      }
+    });
     this.loadUsageStats();
+
+    // Capture geolocation (opt-out via Settings), then reverse-geocode to a place name.
+    if (this.prefs.locationEnabled() && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          this.latitude.set(pos.coords.latitude);
+          this.longitude.set(pos.coords.longitude);
+          this.reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {}, // Ignore errors (e.g. user denied)
+        { timeout: 10000, enableHighAccuracy: false }
+      );
+    }
 
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
@@ -257,7 +284,7 @@ export class AddTransactionComponent implements OnInit {
       this.editId.set(id);
       this.api.getTransaction(id).subscribe((t) => {
         this.type.set(t.type);
-        this.currency.set(t.amount.currency);
+        this.prefs.setCurrency(t.amount.currency);
         const amountNum = t.amount.currency === 'USD' ? t.amount.amountMinor / 100 : t.amount.amountMinor;
         this.amountStr.set(amountNum.toString());
         this.note = t.note || '';
@@ -281,7 +308,7 @@ export class AddTransactionComponent implements OnInit {
   }
   toggleCurrency(): void {
     this.tg.haptic();
-    this.currency.set(this.currency() === 'KHR' ? 'USD' : 'KHR');
+    this.prefs.setCurrency(this.currency() === 'KHR' ? 'USD' : 'KHR');
   }
   selectCategory(id: number): void {
     this.tg.haptic();
@@ -290,7 +317,7 @@ export class AddTransactionComponent implements OnInit {
     if (!this.editId() && this.amountStr() === '0') {
       const usual = this.usualAmount.get(id);
       if (usual && usual.minor > 0) {
-        this.currency.set(usual.currency);
+        this.prefs.setCurrency(usual.currency);
         const display = usual.currency === 'USD' ? usual.minor / 100 : usual.minor;
         this.amountStr.set(String(display));
       }
@@ -407,6 +434,24 @@ export class AddTransactionComponent implements OnInit {
     this.router.navigateByUrl('/home');
   }
 
+  /** Best-effort reverse geocode (OpenStreetMap Nominatim) → a short place label.
+   * Never blocks saving: failures are silently ignored. */
+  private reverseGeocode(lat: number, lon: number): void {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=18&addressdetails=1`;
+    fetch(url, { headers: { 'Accept': 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        const a = d.address ?? {};
+        // Prefer a specific place (shop/amenity/road), fall back to area then display_name.
+        const name = a.shop || a.amenity || a.building || a.road || a.neighbourhood
+          || a.suburb || a.village || a.town || a.city
+          || (typeof d.display_name === 'string' ? d.display_name.split(',')[0] : null);
+        if (name) this.placeName.set(String(name).slice(0, 200));
+      })
+      .catch(() => {});
+  }
+
   save(): void {
     if (!this.canSave()) return;
     this.busy.set(true);
@@ -420,11 +465,16 @@ export class AddTransactionComponent implements OnInit {
       occurredAt: new Date(this.date).toISOString(),
       rateSnapshot: this.currency() === 'USD' ? 4100 : null,
       walletId: this.walletId(),
+      latitude: this.latitude(),
+      longitude: this.longitude(),
+      placeName: this.placeName(),
     };
     const id = this.editId();
     const req$ = id ? this.api.updateTransaction(id, dto) : this.api.createTransaction(dto);
     req$.subscribe({
       next: () => {
+        // Remember the wallet so it's pre-selected next time.
+        this.prefs.setLastWallet(this.walletId());
         this.tg.haptic();
         this.router.navigateByUrl('/home');
       },

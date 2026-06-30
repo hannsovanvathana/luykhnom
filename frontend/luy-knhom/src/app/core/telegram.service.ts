@@ -62,10 +62,11 @@ export class TelegramService {
       // Stop an accidental swipe-down from minimising/closing the Mini App while
       // the user is scrolling a list (Bot API 7.7+; no-op on older clients).
       this.wa.disableVerticalSwipes?.();
-      // Match the Telegram header/background to the app surfaces so there is no
-      // colour seam at the top. Keyword args follow the user's light/dark theme.
-      this.wa.setHeaderColor?.('secondary_bg_color');
-      this.wa.setBackgroundColor?.('secondary_bg_color');
+      // The app is a fixed light-neutral (Apple-clean) theme regardless of the
+      // user's Telegram light/dark setting, so pin the Telegram header/background
+      // to our screen surface (#F2F2F7) — no dark seam for dark-theme users.
+      this.wa.setHeaderColor?.('#F2F2F7');
+      this.wa.setBackgroundColor?.('#F2F2F7');
       // Webview-safe height: never trust 100vh inside the Telegram container.
       // Drive --app-height from viewportStableHeight and keep it in sync.
       this.syncViewportHeight();

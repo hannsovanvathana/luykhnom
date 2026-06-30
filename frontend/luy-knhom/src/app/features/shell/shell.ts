@@ -14,26 +14,26 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
     <div class="shell">
       <main class="shell__content"><router-outlet /></main>
 
-      <nav class="tabbar">
-        <a class="tab" routerLink="/home" routerLinkActive="tab--active">
-          <span class="tab__icon" [innerHTML]="iconHome"></span>
+      <nav class="tabbar" aria-label="រុករកមេ">
+        <a class="tab" routerLink="/home" routerLinkActive="tab--active" aria-label="ទំព័រដើម">
+          <span class="tab__icon" aria-hidden="true" [innerHTML]="iconHome"></span>
           <span class="tab__label">ទំព័រដើម</span>
         </a>
-        <a class="tab" routerLink="/debts" routerLinkActive="tab--active">
-          <span class="tab__icon" [innerHTML]="iconDebt"></span>
+        <a class="tab" routerLink="/debts" routerLinkActive="tab--active" aria-label="បំណុល">
+          <span class="tab__icon" aria-hidden="true" [innerHTML]="iconDebt"></span>
           <span class="tab__label">បំណុល</span>
         </a>
-        <a class="tab tab--add" routerLink="/add" routerLinkActive="tab--active">
-          <span class="tab__plus">
+        <a class="tab tab--add" routerLink="/add" routerLinkActive="tab--active" aria-label="បន្ថែមប្រតិបត្តិការ">
+          <span class="tab__plus" aria-hidden="true">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </span>
         </a>
-        <a class="tab" routerLink="/insights" routerLinkActive="tab--active">
-          <span class="tab__icon" [innerHTML]="iconStats"></span>
+        <a class="tab" routerLink="/insights" routerLinkActive="tab--active" aria-label="ស្ថិតិ">
+          <span class="tab__icon" aria-hidden="true" [innerHTML]="iconStats"></span>
           <span class="tab__label">ស្ថិតិ</span>
         </a>
-        <a class="tab" routerLink="/settings" routerLinkActive="tab--active">
-          <span class="tab__icon" [innerHTML]="iconSettings"></span>
+        <a class="tab" routerLink="/settings" routerLinkActive="tab--active" aria-label="កំណត់">
+          <span class="tab__icon" aria-hidden="true" [innerHTML]="iconSettings"></span>
           <span class="tab__label">កំណត់</span>
         </a>
       </nav>
@@ -51,47 +51,35 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
       width: 100%;
       position: relative;
     }
-    @media (min-width: 501px) {
-      .shell {
-        border-left: 0.5px solid var(--hairline);
-        border-right: 0.5px solid var(--hairline);
-        box-shadow: 0 0 32px rgba(0, 0, 0, 0.02);
-        background: var(--surface);
-      }
-    }
+    
     .shell__content {
       flex:1;
-      /* Clear Telegram's header / the notch at the top, and the fixed tab bar
-         (64px) + the home indicator at the bottom. Uses Telegram-aware insets. */
       padding-top:var(--safe-top);
       padding-bottom:calc(64px + var(--space-5) + var(--safe-bottom));
-    }
-    .tabbar {
-      position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
       width: 100%;
+    }
+        .tabbar {
+      position: fixed;
+      left: var(--space-4);
+      right: var(--space-4);
+      margin: 0 auto;
+      width: calc(100% - var(--space-4) * 2);
       max-width: 500px;
-      bottom: 0;
+      bottom: calc(var(--safe-bottom) + var(--space-4));
       display: flex;
       align-items: center;
       justify-content: space-around;
-      /* Solid background — a translucent backdrop-filter blur here janks scrolling
-         badly on mobile webviews. The hairline keeps the separation clean. */
       background: var(--surface);
-      border-top: 0.5px solid var(--hairline);
-      /* Bar content sits in a fixed 64px row; padding-bottom lifts it above the
-         home indicator without shrinking the tap targets. */
-      min-height: 64px;
-      padding-bottom: var(--safe-bottom);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: var(--glass-border);
+      border-radius: var(--radius-xl);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.10);
+      min-height: 68px;
+      padding: 0 var(--space-2);
       z-index: 100;
     }
-    @media (min-width: 501px) {
-      .tabbar {
-        border-left: 0.5px solid var(--hairline);
-        border-right: 0.5px solid var(--hairline);
-      }
-    }
+    
     .tab {
       display:flex; flex-direction:column; align-items:center; gap:3px;
       text-decoration:none; color:var(--text-muted); font-size:10px;
@@ -105,11 +93,83 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
     .tab__plus {
       display:flex; align-items:center; justify-content:center;
       width:54px; height:54px; margin-top:-22px; border-radius:50%;
-      background:var(--accent-grad); color:var(--accent-text);
-      box-shadow:var(--shadow-accent);
+      background:var(--accent); color:var(--accent-text);
+      box-shadow:var(--shadow-md);
       transition:transform 0.15s ease;
     }
     .tab__plus:active { transform:scale(0.94); }
+
+    /* Desktop/Tablet Responsive Overrides */
+    @media (min-width: 768px) {
+      .shell {
+        max-width: 1200px;
+        flex-direction: row;
+        align-items: flex-start;
+        border-left: 0.5px solid var(--hairline);
+        border-right: 0.5px solid var(--hairline);
+        box-shadow: 0 0 32px rgba(0, 0, 0, 0.02);
+        background: var(--surface);
+      }
+      .shell__content {
+        padding-bottom: var(--space-5); /* Remove bottom bar padding */
+        padding-top: var(--space-5);
+        padding-left: 0; width: auto; flex: 1; overflow-x: hidden;
+        background: var(--surface);
+        min-height: 100dvh;
+      }
+      .tabbar {
+        position: sticky;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        margin: 0;
+        width: 240px;
+        max-width: 240px;
+        height: 100dvh;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: flex-start;
+        border-right: 0.5px solid var(--hairline);
+        border-top: none;
+        padding-top: var(--space-6);
+        padding-left: var(--space-4);
+        padding-right: var(--space-4);
+        background: var(--bg);
+      }
+      .tab {
+        flex-direction: row;
+        width: 100%;
+        font-size: 15px;
+        padding: 12px 16px;
+        margin-bottom: var(--space-2);
+        border-radius: var(--radius-md);
+      }
+      .tab:hover {
+        background: var(--bg);
+      }
+      .tab--active {
+        background: var(--accent-soft);
+      }
+      .tab__plus {
+        margin-top: 0;
+        width: 100%;
+        height: 48px;
+        border-radius: var(--radius-md);
+        gap: 8px;
+      }
+      .tab__plus::after {
+        content: "បន្ថែមប្រតិបត្តិការ";
+        font-size: 15px;
+        font-weight: 500;
+        font-family: var(--font-app);
+      }
+      .tab--add {
+        width: 100%;
+        margin-top: var(--space-4);
+        padding: 0;
+      }
+      .tab--add:hover { background: none; }
+    }
   `],
 })
 export class ShellComponent {
@@ -121,3 +181,5 @@ export class ShellComponent {
   iconStats: SafeHtml = this.sanitizer.bypassSecurityTrustHtml(ICON_STATS);
   iconSettings: SafeHtml = this.sanitizer.bypassSecurityTrustHtml(ICON_SETTINGS);
 }
+
+

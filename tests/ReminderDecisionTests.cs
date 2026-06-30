@@ -44,10 +44,12 @@ public class ReminderDecisionTests
     }
 
     [Fact]
-    public void Rejects_manual_reminder_during_active_cooldown()
+    public void Manual_reminder_bypasses_cooldown()
     {
         var lastReminded = CurrentTime.AddMinutes(-10); // 10 mins ago (cooldown is 30 mins)
 
+        // Product decision (ReminderDecision.cs): manual reminders have NO rate limit — the
+        // owner can re-send whenever they want. The cooldown only governs automated sends.
         var (canRemind, channel, skipReason) = ReminderDecision.Decide(
             DebtDirection.Receivable,
             remaining: 5000L,
@@ -57,9 +59,9 @@ public class ReminderDecisionTests
             cooldown: Cooldown,
             currentUtc: CurrentTime);
 
-        Assert.False(canRemind);
-        Assert.Equal(ReminderChannel.Skipped, channel);
-        Assert.Contains("បានរំលឹករួចហើយ (សូមរង់ចាំ", skipReason);
+        Assert.True(canRemind);
+        Assert.Equal(ReminderChannel.DebtorTelegram, channel);
+        Assert.Null(skipReason);
     }
 
     [Fact]
@@ -82,10 +84,11 @@ public class ReminderDecisionTests
     }
 
     [Fact]
-    public void Ignores_cooldown_for_automated_reminders()
+    public void Automated_reminder_respects_cooldown()
     {
-        var lastReminded = CurrentTime.AddMinutes(-10); // 10 mins ago
+        var lastReminded = CurrentTime.AddMinutes(-10); // 10 mins ago (cooldown is 30 mins)
 
+        // Automated sends honor the cooldown so a debtor is never double-pinged by the system.
         var (canRemind, channel, skipReason) = ReminderDecision.Decide(
             DebtDirection.Receivable,
             remaining: 5000L,
@@ -95,9 +98,9 @@ public class ReminderDecisionTests
             cooldown: Cooldown,
             currentUtc: CurrentTime);
 
-        Assert.True(canRemind);
-        Assert.Equal(ReminderChannel.DebtorTelegram, channel);
-        Assert.Null(skipReason);
+        Assert.False(canRemind);
+        Assert.Equal(ReminderChannel.Skipped, channel);
+        Assert.Contains("បានរំលឹករួចហើយ", skipReason);
     }
 
     [Fact]

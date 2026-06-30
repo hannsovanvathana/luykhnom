@@ -57,13 +57,13 @@ public class DailyInsightsJob
                 if (balance > 0)
                 {
                     var safeToSpend = balance / remainingDays;
-                    var message = $"💡 **ទិន្នន័យប្រចាំថ្ងៃរបស់អ្នក**\n\n" +
-                                  $"សមតុល្យខែនេះ: {balance:N0}៛\n" +
-                                  $"ថ្ងៃសល់ក្នុងខែ: {remainingDays} ថ្ងៃ\n\n" +
-                                  $"✨ **អ្នកអាចចាយបាន {safeToSpend:N0}៛ ក្នុងមួយថ្ងៃ**\n" +
+                    var message = $"💡 <b>ទិន្នន័យប្រចាំថ្ងៃរបស់អ្នក</b>\n\n" +
+                                  $"សមតុល្យខែនេះ៖ {balance:N0}៛\n" +
+                                  $"ថ្ងៃសល់ក្នុងខែ៖ {remainingDays} ថ្ងៃ\n\n" +
+                                  $"✨ <b>អ្នកអាចចាយបាន {safeToSpend:N0}៛ ក្នុងមួយថ្ងៃ</b>\n" +
                                   $"ដោយមានសុវត្ថិភាពដើម្បីកុំឲ្យអស់លុយមុនដាច់ខែ!";
-                                  
-                    await _sender.Client.SendMessage(user.TelegramUserId!.Value, message, parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+
+                    await _sender.Client.SendMessage(user.TelegramUserId!.Value, message, parseMode: Telegram.Bot.Types.Enums.ParseMode.Html);
                 }
             }
             catch (Exception ex)

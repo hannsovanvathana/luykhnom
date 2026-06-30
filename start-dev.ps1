@@ -1,6 +1,6 @@
 # start-dev.ps1 — launches the whole លុយខ្ញុំ dev stack and prints the public URL.
 # Run from the project root:   .\start-dev.ps1
-# It opens 3 windows (backend, frontend, tunnel) and prints the URL to paste into BotFather.
+# It opens up to 3 windows (backend, frontend, tunnel) and prints the URL to paste into BotFather.
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -8,9 +8,16 @@ $cloudflared = "C:\Program Files (x86)\cloudflared\cloudflared.exe"
 
 Write-Host "`n=== Starting លុយខ្ញុំ dev stack ===" -ForegroundColor Cyan
 
+# Cleanup orphaned processes from previous runs to free ports (ignore errors)
+Write-Host "Cleaning up old processes..." -ForegroundColor Gray
+taskkill /F /IM node.exe /T 2>$null
+taskkill /F /IM cloudflared.exe /T 2>$null
+
 # 1) Backend (ASP.NET Core) on http://localhost:5023
 Write-Host "1/3  Backend  -> http://localhost:5023"
 Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$root\backend'; dotnet run" | Out-Null
+
+
 
 # 2) Frontend (Angular dev server) on http://localhost:4200
 Write-Host "2/3  Frontend -> http://localhost:4200"

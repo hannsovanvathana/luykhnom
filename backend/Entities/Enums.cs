@@ -40,3 +40,25 @@ public enum KhqrStatus
     Paid,
     Expired
 }
+
+/// <summary>Direction of a social gift (គ្រឿងជំនួន) relative to the user.</summary>
+public enum GiftDirection
+{
+    /// <summary>The user gave a gift (បានឱ្យ).</summary>
+    Given,
+    /// <summary>The user received a gift (បានទទួល).</summary>
+    Received
+}
+
+/// <summary>The social occasion a gift is tied to.</summary>
+public enum SocialEventType
+{
+    Wedding,      // មង្គលការ
+    Funeral,      // បុណ្យសព
+    Housewarming, // ឡើងផ្ទះ
+    Birthday,     // ខួបកំណើត
+    Monk,         // បុណ្យ/ធម៌
+    NewYear,      // ចូលឆ្នាំ
+    PchumBen,     // ភ្ជុំបិណ្ឌ
+    Other
+}

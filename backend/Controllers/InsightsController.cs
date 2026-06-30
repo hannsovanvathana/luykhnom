@@ -16,11 +16,15 @@ public class InsightsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IAiService _ai;
+    private readonly IConfiguration _config;
+    private readonly IFinanceStatsService _stats;
 
-    public InsightsController(AppDbContext db, IAiService ai)
+    public InsightsController(AppDbContext db, IAiService ai, IConfiguration config, IFinanceStatsService stats)
     {
         _db = db;
         _ai = ai;
+        _config = config;
+        _stats = stats;
     }
 
     private long GetUserId() => long.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
@@ -33,8 +37,8 @@ public class InsightsController : ControllerBase
 
         var userId = GetUserId();
         var roast = await _db.Users.Where(u => u.Id == userId).Select(u => u.RoastMode).FirstOrDefaultAsync(ct);
-        var stats = await BuildStatsJsonAsync(userId, ct);
-        var summary = await _ai.GenerateInsightAsync(stats, roast, ct);
+        var stats = await _stats.BuildStatsJsonAsync(userId, ct);
+        var summary = await _ai.GenerateInsightAsync(stats, roast, spellOutNumbers: false, ct);
         return Ok(new { summary, aiEnabled = true });
     }
 
@@ -47,7 +51,7 @@ public class InsightsController : ControllerBase
         if (string.IsNullOrWhiteSpace(req.Question)) return BadRequest(new { error = "Question is required." });
         if (!_ai.IsEnabled) return Ok(new { answer = (string?)null, aiEnabled = false });
 
-        var stats = await BuildStatsJsonAsync(GetUserId(), ct);
+        var stats = await _stats.BuildStatsJsonAsync(GetUserId(), ct);
         var answer = await _ai.AnswerQuestionAsync(req.Question, stats, ct);
         return Ok(new { answer, aiEnabled = true });
     }
@@ -80,13 +84,22 @@ public class InsightsController : ControllerBase
     }
 
     public record AgingDto(long CurrentMinor, long Days1to30Minor, long Days31to60Minor, long Days61to90Minor, long Days90PlusMinor);
+    public record CategoryBudgetDto(string Category, long SpentMinor, long BudgetMinor);
     public record CurrencyReportDto(
         string Currency,
         long CashMinor, long ReceivableMinor, long PayableMinor, long NetWorthMinor,
         AgingDto ReceivableAging, AgingDto PayableAging,
         long MonthIncomeMinor, long MonthExpenseMinor, long MonthNetMinor,
-        long CollectedMinor, long OverdueReceivableMinor);
-    public record FinancialReportDto(IReadOnlyList<CurrencyReportDto> Currencies, DateTime GeneratedAt);
+        long CollectedMinor, long OverdueReceivableMinor,
+        long AccruedPenaltyMinor,
+        IReadOnlyList<CategoryBudgetDto> MonthByCategory);
+    public record FinancialReportDto(
+        IReadOnlyList<CurrencyReportDto> Currencies, DateTime GeneratedAt,
+        long CombinedNetWorthKhrMinor, decimal UsdToKhrRate);
+
+    public record TrendPointDto(string Month, long IncomeMinor, long ExpenseMinor);
+    public record CurrencyTrendDto(string Currency, IReadOnlyList<TrendPointDto> Months);
+    public record TrendsDto(IReadOnlyList<CurrencyTrendDto> Currencies);
 
     /// <summary>
     /// Accountant-grade snapshot per currency (no FX conversion, per the money rule):
@@ -99,10 +112,14 @@ public class InsightsController : ControllerBase
         var userId = GetUserId();
         var now = DateTime.UtcNow;
         var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var budgetMonth = DateTime.Parse($"{now:yyyy-MM}-01").ToUniversalTime().Date; // matches BudgetsController
 
+        // Financing transfers (debt principal hand-overs + repayments) are flagged IsTransfer:
+        // they move real cash (counted below) but are NOT operating income/expense (excluded
+        // from P&L). This matches every other report (balance-sheet, P&L, summary, AI stats).
         var txs = await _db.Transactions
             .Where(t => t.UserId == userId)
-            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt })
+            .Select(t => new { t.Id, t.Type, t.Currency, t.AmountMinor, t.OccurredAt, t.CategoryId, CategoryName = t.Category != null ? t.Category.NameKh : null, t.IsTransfer })
             .ToListAsync(ct);
 
         var debts = await _db.Debts
@@ -110,21 +127,33 @@ public class InsightsController : ControllerBase
             .Where(d => d.UserId == userId && d.Status != DebtStatus.Cancelled)
             .ToListAsync(ct);
 
+        var budgets = await _db.Budgets
+            .Include(b => b.Category)
+            .Where(b => b.UserId == userId && b.Month == budgetMonth)
+            .ToListAsync(ct);
+
+        var rate = decimal.TryParse(_config["Telegram:UsdToKhrRate"], out var r) && r > 0 ? r : 4100m;
+
         var currencies = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var t in txs) currencies.Add(t.Currency);
         foreach (var d in debts) currencies.Add(d.Currency);
         if (currencies.Count == 0) currencies.Add("KHR");
 
         var blocks = new List<CurrencyReportDto>();
+        var netWorthByCurrency = new List<(string Currency, long NetWorthMinor)>();
         foreach (var cur in currencies)
         {
-            var income = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
-            var expense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense).Sum(t => t.AmountMinor);
-            var monthIncome = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
-            var monthExpense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
-            var cash = income - expense;
+            var curTxs = txs.Where(t => t.Currency == cur).ToList();
+            // Operating P&L excludes financing transfers (lending isn't expense, collecting isn't income).
+            var op = curTxs.Where(t => !t.IsTransfer).ToList();
+            var monthIncome = op.Where(t => t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthExpense = op.Where(t => t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            // Cash = ALL transactions incl. transfers — the principal hand-over already moved
+            // real cash (lend = cash out, repay/collect = cash in).
+            var cashIn = curTxs.Where(t => t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
+            var cashOut = curTxs.Where(t => t.Type == TransactionType.Expense).Sum(t => t.AmountMinor);
 
-            long receivable = 0, payable = 0, collected = 0;
+            long receivable = 0, payable = 0, collected = 0, accruedPenalty = 0;
             var ar = new long[5];
             var ap = new long[5];
             foreach (var d in debts.Where(d => d.Currency == cur))
@@ -134,8 +163,17 @@ public class InsightsController : ControllerBase
                 var b = AgeBucket(d.DueDate, now);
                 if (d.Direction == DebtDirection.Receivable)
                 {
-                    collected += approved;                              // all-time collected (for collection-rate KPI)
-                    if (remaining > 0 && d.Status != DebtStatus.Paid) { receivable += remaining; ar[b] += remaining; }
+                    collected += approved;
+                    if (remaining > 0 && d.Status != DebtStatus.Paid)
+                    {
+                        receivable += remaining; ar[b] += remaining;
+                        // Accrued penalty = remaining × rate/week × weeks overdue (info only).
+                        if (d.PenaltyRate > 0 && d.DueDate is { } due && due.Date < now.Date)
+                        {
+                            var weeks = (now.Date - due.Date).Days / 7m;
+                            accruedPenalty += (long)Math.Round(remaining * d.PenaltyRate * weeks, MidpointRounding.AwayFromZero);
+                        }
+                    }
                 }
                 else if (remaining > 0 && d.Status != DebtStatus.Paid)
                 {
@@ -144,15 +182,64 @@ public class InsightsController : ControllerBase
             }
             var overdueReceivable = ar[1] + ar[2] + ar[3] + ar[4];
 
+            // Real cash balance (transfers already reflect debt hand-overs/repayments).
+            var cash = cashIn - cashOut;
+            var netWorth = cash + receivable - payable;
+            netWorthByCurrency.Add((cur, netWorth));
+
+            // Month operating expense by category, joined with this month's budgets.
+            var catSpend = op
+                .Where(t => t.Type == TransactionType.Expense && t.OccurredAt >= monthStart)
+                .GroupBy(t => new { t.CategoryId, Name = t.CategoryName ?? "ផ្សេងៗ" })
+                .Select(g => new { g.Key.CategoryId, g.Key.Name, Spent = g.Sum(t => t.AmountMinor) })
+                .ToList();
+            var byCategory = catSpend
+                .Select(c => new CategoryBudgetDto(
+                    c.Name, c.Spent,
+                    budgets.FirstOrDefault(bg => bg.CategoryId == c.CategoryId && bg.Currency == cur)?.AmountMinor ?? 0))
+                .OrderByDescending(c => c.SpentMinor)
+                .ToList();
+
             blocks.Add(new CurrencyReportDto(
-                cur, cash, receivable, payable, cash + receivable - payable,
+                cur, cash, receivable, payable, netWorth,
                 new AgingDto(ar[0], ar[1], ar[2], ar[3], ar[4]),
                 new AgingDto(ap[0], ap[1], ap[2], ap[3], ap[4]),
                 monthIncome, monthExpense, monthIncome - monthExpense,
-                collected, overdueReceivable));
+                collected, overdueReceivable, accruedPenalty, byCategory));
         }
 
-        return Ok(new FinancialReportDto(blocks, now));
+        var combinedKhr = TrendAnalytics.CombineNetWorthKhr(netWorthByCurrency, rate);
+        return Ok(new FinancialReportDto(blocks, now, combinedKhr, rate));
+    }
+
+    /// <summary>
+    /// Trailing monthly income/expense series per currency (default 6 months, 1–24).
+    /// Operating only — financing transfers are excluded, matching the P&amp;L and summary.
+    /// Each currency's series is zero-filled across the whole window so the chart is continuous.
+    /// </summary>
+    [HttpGet("trends")]
+    public async Task<ActionResult<TrendsDto>> Trends([FromQuery] int months = 6, CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+        var now = DateTime.UtcNow;
+        months = Math.Clamp(months, 1, 24);
+        var firstMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc)
+            .AddMonths(-(months - 1));
+
+        var rows = await _db.Transactions
+            .Where(t => t.UserId == userId && t.OccurredAt >= firstMonth)
+            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt, t.IsTransfer })
+            .ToListAsync(ct);
+
+        var lite = rows.Select(r => new TrendAnalytics.TxLite(r.Type, r.Currency, r.AmountMinor, r.OccurredAt, r.IsTransfer));
+        var trends = TrendAnalytics.BuildTrends(lite, now, months);
+
+        var dto = new TrendsDto(trends
+            .Select(c => new CurrencyTrendDto(
+                c.Currency,
+                c.Months.Select(m => new TrendPointDto(m.Month, m.IncomeMinor, m.ExpenseMinor)).ToList()))
+            .ToList());
+        return Ok(dto);
     }
 
     /// <summary>0=current/not due, 1=1-30, 2=31-60, 3=61-90, 4=90+ days past due.</summary>
@@ -164,41 +251,5 @@ public class InsightsController : ControllerBase
         if (days <= 60) return 2;
         if (days <= 90) return 3;
         return 4;
-    }
-
-    /// <summary>Compact JSON of the last 3 months (per-currency totals + current-month category breakdown) for the AI.</summary>
-    private async Task<string> BuildStatsJsonAsync(long userId, CancellationToken ct)
-    {
-        var now = DateTime.UtcNow;
-        var since = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-2);
-
-        var txs = await _db.Transactions
-            .Include(t => t.Category)
-            .Where(t => t.UserId == userId && t.OccurredAt >= since)
-            .ToListAsync(ct);
-
-        var months = txs
-            .GroupBy(t => new { t.OccurredAt.Year, t.OccurredAt.Month })
-            .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month)
-            .Select(mg => new
-            {
-                month = $"{mg.Key.Year:D4}-{mg.Key.Month:D2}",
-                byCurrency = mg.GroupBy(t => t.Currency).Select(cg => new
-                {
-                    currency = cg.Key,
-                    incomeMinor = cg.Where(t => t.Type == TransactionType.Income).Sum(t => t.AmountMinor),
-                    expenseMinor = cg.Where(t => t.Type == TransactionType.Expense).Sum(t => t.AmountMinor),
-                }),
-            });
-
-        var thisMonth = $"{now.Year:D4}-{now.Month:D2}";
-        var byCategory = txs
-            .Where(t => t.Type == TransactionType.Expense && $"{t.OccurredAt.Year:D4}-{t.OccurredAt.Month:D2}" == thisMonth)
-            .GroupBy(t => new { Name = t.Category != null ? t.Category.NameKh : "ផ្សេងៗ", t.Currency })
-            .Select(g => new { category = g.Key.Name, currency = g.Key.Currency, expenseMinor = g.Sum(t => t.AmountMinor) })
-            .OrderByDescending(x => x.expenseMinor)
-            .Take(12);
-
-        return JsonSerializer.Serialize(new { today = now.ToString("yyyy-MM-dd"), thisMonth, months, thisMonthByCategory = byCategory });
     }
 }
