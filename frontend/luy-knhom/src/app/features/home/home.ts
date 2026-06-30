@@ -37,22 +37,22 @@ import { categoryIconSvg } from '../../core/category-icon';
     </header>
 
     <section class="balance card">
-      <div class="balance__label">សមតុល្យខែនេះ · {{ month }}</div>
+      <div class="balance__label">សាច់ប្រាក់សរុប</div>
       <div class="balance__amounts">
-        <div class="money balance__primary" [class.money--expense]="khr().balanceMinor < 0">
-          {{ fmtCur(khr().balanceMinor, 'KHR') }}
+        <div class="money balance__primary" [class.money--expense]="totalCashKhr() < 0">
+          {{ fmtCur(totalCashKhr(), 'KHR') }}
         </div>
-        <div class="money balance__secondary" [class.money--expense]="usd().balanceMinor < 0">
-          {{ fmtCur(usd().balanceMinor, 'USD') }}
+        <div class="money balance__secondary" [class.money--expense]="totalCashUsd() < 0">
+          {{ fmtCur(totalCashUsd(), 'USD') }}
         </div>
       </div>
       <div class="balance__split">
         <div class="balance__col">
-          <div class="balance__col-label">ចំណូល</div>
+          <div class="balance__col-label">ចំណូលខែនេះ</div>
           <div class="money money--income balance__col-val">{{ fmt(active().incomeMinor) }}</div>
         </div>
         <div class="balance__col">
-          <div class="balance__col-label">ចំណាយ</div>
+          <div class="balance__col-label">ចំណាយខែនេះ</div>
           <div class="money money--expense balance__col-val">{{ fmt(active().expenseMinor) }}</div>
         </div>
       </div>
@@ -75,13 +75,15 @@ import { categoryIconSvg } from '../../core/category-icon';
         <span>តាមនិន្នាការ ខែនេះអ្នកនឹងចាយ ~<strong class="money money--expense">{{ fmt(projectedExpense()) }}</strong></span>
       </div>
     }
-      <button class="networth card" type="button" (click)="go('/report')">
-        <div class="networth__left">
-          <div class="networth__label">ទ្រព្យសម្បត្តិសុទ្ធ</div>
-          <div class="money networth__val" [class.money--expense]="netWorth()! < 0">{{ fmt(netWorth()!) }}</div>
-        </div>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="networth__chevron"><polyline points="9 18 15 12 9 6"/></svg>
-      </button>
+      @if (netWorth() !== null) {
+        <button class="networth card" type="button" (click)="go('/report')">
+          <div class="networth__left">
+            <div class="networth__label">ទ្រព្យសម្បត្តិសុទ្ធ (រួមបញ្ចូលបំណុល)</div>
+            <div class="money networth__val" [class.money--expense]="netWorth()! < 0">{{ fmt(netWorth()!) }}</div>
+          </div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="networth__chevron"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      }
 
     <section class="quick">
       <button class="qa" type="button" (click)="go('/add')">
@@ -238,11 +240,11 @@ import { categoryIconSvg } from '../../core/category-icon';
     .lvl-badge { font-size:11px; font-weight:500; color:var(--accent); background:var(--accent-soft); padding:2px 7px; border-radius:99px; margin-left:6px; }
 
     .networth { display:flex; align-items:center; justify-content:space-between; width:100%; gap:var(--space-3);
-      padding:var(--space-4); margin-bottom:var(--space-4); border:var(--glass-border);
-      background:var(--surface); backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
-      border-radius:var(--radius-xl); box-shadow:var(--glass-shadow); cursor:pointer; text-align:left; font-family:var(--font-app); transition:transform 0.2s; }
-    .networth:active { transform:scale(0.98); }
-    .networth:active { background:var(--bg); }
+      padding:var(--space-4); margin-bottom:var(--space-4); border:0.5px solid var(--hairline);
+      background:var(--surface); box-shadow:var(--shadow-sm);
+      border-radius:var(--radius-lg); cursor:pointer; text-align:left; font-family:var(--font-app);
+      transition:transform .12s var(--ease-out), background .15s var(--ease-out); }
+    .networth:active { transform:scale(0.98); background:var(--bg); }
     .networth__label { font-size:12.5px; color:var(--text-muted); }
     .networth__val { font-size:20px; font-weight:600; text-align:left; font-variant-numeric:tabular-nums; margin-top:2px; }
     .networth__chevron { color:var(--text-muted); opacity:0.5; flex-shrink:0; }
@@ -290,16 +292,18 @@ import { categoryIconSvg } from '../../core/category-icon';
     .forecast svg { color: var(--danger); flex-shrink: 0; }
     .forecast .money--expense { font-size: 13px; }
 
-    /* Quick-action tiles */
-    .quick { display:grid; grid-template-columns:repeat(4, 1fr); gap:var(--space-3); margin-bottom:var(--space-5); }
+    /* Quick-action tiles — 3 columns so the 6 tiles form 2 even rows
+       (4 columns left an awkward half-empty last row and cramped Khmer labels). */
+    .quick { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-3); margin-bottom:var(--space-5); }
     .qa {
       display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-2);
       background: var(--surface);
       border: 0.5px solid var(--hairline);
       border-radius: var(--radius-lg);
-      padding: var(--space-3) var(--space-2); min-height:90px; cursor:pointer;
+      padding: var(--space-4) var(--space-2); min-height:88px; cursor:pointer;
       font-family:var(--font-app); color:var(--text);
       box-shadow: var(--shadow-sm);
+      transition: transform .12s var(--ease-out), background .15s var(--ease-out);
     }
     .qa:active { transform:scale(0.96); background:var(--surface-2); }
     .qa__icon {
@@ -409,6 +413,18 @@ export class HomeComponent implements OnInit {
     const block = r.currencies?.find((c) => c.currency === this.currency());
     return block ? block.netWorthMinor : null;
   });
+
+  /** Total cash on hand per currency = all income − all expenses (incl. debt
+   *  hand-overs/repayments). This is the user's "how much do I actually have now"
+   *  number — salary in, spending out, lending/borrowing all flow through it.
+   *  Falls back to this-month balance until the report loads. */
+  private cashFor(cur: Currency): number {
+    const block = this.report()?.currencies?.find((c) => c.currency === cur);
+    if (block) return block.cashMinor;
+    return (this.sum()?.currencies?.find((c) => c.currency === cur)?.balanceMinor) ?? 0;
+  }
+  protected totalCashKhr = computed(() => this.cashFor('KHR'));
+  protected totalCashUsd = computed(() => this.cashFor('USD'));
 
   /** Consecutive days (ending today, or yesterday if nothing logged yet today) with a transaction. */
   protected streak = computed(() => {

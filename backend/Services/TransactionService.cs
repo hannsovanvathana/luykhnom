@@ -132,7 +132,8 @@ public class TransactionService : ITransactionService
             var msg = $"ប្រភេទ «{catName}» ហួសថវិកាខែនេះហើយ! ថវិកា {FormatMinor(budget.AmountMinor, tx.Currency)} · "
                     + $"ចាយ {FormatMinor(spentAfter, tx.Currency)} (លើស {FormatMinor(over, tx.Currency)})";
 
-            await _notify.CreateAsync(userId, "⚠️ ហួសថវិកា", msg, "/budgets");
+            // In-app notification title stays emoji-free (Mini App = clean icons only).
+            await _notify.CreateAsync(userId, "ហួសថវិកា", msg, "/budgets");
 
             var ownerTg = await _db.Users.Where(u => u.Id == userId)
                 .Select(u => u.TelegramUserId).FirstOrDefaultAsync();

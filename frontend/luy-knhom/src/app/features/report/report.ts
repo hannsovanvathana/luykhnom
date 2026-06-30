@@ -1,8 +1,10 @@
 import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
-import { BalanceSheetDto, ProfitAndLossDto, TrendsDto, FinancialReportDto } from '../../core/models';
+import { BalanceSheetDto, ProfitAndLossDto, TrendsDto, FinancialReportDto, TxType } from '../../core/models';
 import { formatMoney, formatMinor } from '../../core/money';
+import { categoryIconSvg } from '../../core/category-icon';
 import { PrefsService } from '../../core/prefs.service';
 
 @Component({
@@ -57,6 +59,7 @@ import { PrefsService } from '../../core/prefs.service';
       width:40px; height:40px; border-radius:12px; flex-shrink:0; background:var(--bg);
       display:inline-flex; align-items:center; justify-content:center; font-size:18px; color:var(--text-muted);
     }
+    .row__icon svg { width:20px; height:20px; display:block; }
     .row__icon--income { background:var(--success-soft); color:var(--success); }
     .row__icon--expense { background:var(--danger-soft); color:var(--danger); }
     .row__main { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:2px; }
@@ -147,7 +150,7 @@ import { PrefsService } from '../../core/prefs.service';
           <div class="list anim-in" style="animation-delay: 0.25s">
             @for (a of bs()?.assets; track a.name) {
               <div class="row">
-                <div class="row__icon row__icon--income"><i class="bi bi-wallet2"></i></div>
+                <div class="row__icon row__icon--income"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h16v-5"/><path d="M18 12a2 2 0 000 4h4v-4z"/></svg></div>
                 <div class="row__main">
                   <div class="row__t">{{ a.name }}</div>
                   <div class="row__s">{{ a.type }}</div>
@@ -163,7 +166,7 @@ import { PrefsService } from '../../core/prefs.service';
           <div class="list anim-in" style="animation-delay: 0.35s">
             @for (l of bs()?.liabilities; track l.name) {
               <div class="row">
-                <div class="row__icon row__icon--expense"><i class="bi bi-bank"></i></div>
+                <div class="row__icon row__icon--expense"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6"/><path d="M5 10v9M19 10v9M9 10v9M15 10v9"/><path d="M3 21h18"/></svg></div>
                 <div class="row__main">
                   <div class="row__t">{{ l.name }}</div>
                   <div class="row__s">{{ l.type }}</div>
@@ -200,7 +203,7 @@ import { PrefsService } from '../../core/prefs.service';
           <div class="list anim-in" style="animation-delay: 0.25s">
             @for (c of pl()?.incomeByCategory; track c.categoryId) {
               <div class="row">
-                <div class="row__icon row__icon--income"><i class="bi bi-{{ c.icon }}"></i></div>
+                <div class="row__icon row__icon--income" [innerHTML]="catIcon(c.categoryNameKh, 'Income')"></div>
                 <div class="row__main">
                   <div class="row__t">{{ c.categoryNameKh }}</div>
                   <div class="row__s">{{ c.categoryNameEn }}</div>
@@ -216,7 +219,7 @@ import { PrefsService } from '../../core/prefs.service';
           <div class="list anim-in" style="animation-delay: 0.35s">
             @for (c of pl()?.expensesByCategory; track c.categoryId) {
               <div class="row">
-                <div class="row__icon row__icon--expense"><i class="bi bi-{{ c.icon }}"></i></div>
+                <div class="row__icon row__icon--expense" [innerHTML]="catIcon(c.categoryNameKh, 'Expense')"></div>
                 <div class="row__main">
                   <div class="row__t">{{ c.categoryNameKh }}</div>
                   <div class="row__s">{{ c.categoryNameEn }}</div>
@@ -284,6 +287,12 @@ import { PrefsService } from '../../core/prefs.service';
 export class ReportComponent implements OnInit {
   api = inject(ApiService);
   prefs = inject(PrefsService);
+  private sanitizer = inject(DomSanitizer);
+
+  // Clean inline-SVG category icon (replaces the old broken Bootstrap <i bi-…>).
+  catIcon(nameKh: string | null | undefined, type: TxType): SafeHtml {
+    return this.sanitizer.bypassSecurityTrustHtml(categoryIconSvg(nameKh, type));
+  }
 
   tab = signal<'BS' | 'PL' | 'TR'>('BS');
   bs = signal<BalanceSheetDto | null>(null);
