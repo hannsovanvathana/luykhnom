@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth.service';
 import { PrefsService } from '../../core/prefs.service';
 import { Currency, Money, TransactionDto, WalletDto } from '../../core/models';
 import { formatMinor, toMinor } from '../../core/money';
+import { categoryIconSvg } from '../../core/category-icon';
 
 const WALLET_ICONS: Record<string, string> = {
   cash:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>`,
@@ -138,15 +139,20 @@ const WALLET_ICONS: Record<string, string> = {
     @if (showDetail()) {
       <div class="modal-backdrop" (click)="showDetail.set(false)"></div>
       <div class="modal modal--tall">
+        <div class="modal-handle"></div>
         <h3 class="modal-title">{{ detailWallet()?.name }}</h3>
         @if (detailLoading()) {
           <p class="muted">កំពុងផ្ទុក…</p>
         } @else if (detailTxns().length === 0) {
-          <p class="muted">មិនទាន់មានប្រតិបត្តិការក្នុងកាបូបនេះទេ</p>
+          <div class="detail-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="36" height="36"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
+            <p>មិនទាន់មានប្រតិបត្តិការក្នុងកាបូបនេះទេ</p>
+          </div>
         } @else {
           <div class="txn-list">
             @for (t of detailTxns(); track t.id) {
               <div class="txn hairline-b">
+                <div class="txn__chip txn__chip--{{ t.type.toLowerCase() }}" [innerHTML]="txnIcon(t)"></div>
                 <div class="txn__l">
                   <span class="txn__cat">{{ t.categoryNameKh ?? t.note ?? 'ផ្សេងៗ' }}</span>
                   <span class="txn__date">{{ t.occurredAt | date:'dd MMM yyyy' }}</span>
@@ -158,9 +164,7 @@ const WALLET_ICONS: Record<string, string> = {
             }
           </div>
         }
-        <div class="modal-actions">
-          <button class="btn btn--ghost" (click)="showDetail.set(false)">បិទ</button>
-        </div>
+        <button class="btn btn--ghost modal-close" (click)="showDetail.set(false)">បិទ</button>
       </div>
     }
 
@@ -209,15 +213,23 @@ const WALLET_ICONS: Record<string, string> = {
     .wcard__main { cursor:pointer; }
     .wcard__ic { cursor:pointer; }
 
-    .modal--tall { max-height:80vh; display:flex; flex-direction:column; }
-    .txn-list { overflow-y:auto; flex:1; margin:0 calc(-1 * var(--space-2)); }
-    .txn { display:flex; justify-content:space-between; align-items:center; padding:var(--space-3) var(--space-2); }
-    .txn__l { display:flex; flex-direction:column; gap:2px; min-width:0; }
-    .txn__cat { font-size:14px; font-weight:500; }
+    /* Telegram-safe height: use --app-height, never vh (vh overshoots the webview). */
+    .modal--tall { max-height:calc(var(--app-height) * 0.82); display:flex; flex-direction:column; }
+    .modal-handle { width:36px; height:4px; border-radius:99px; background:var(--hairline); margin:-6px auto var(--space-3); flex-shrink:0; }
+    .txn-list { overflow-y:auto; flex:1; min-height:0; margin:0 calc(-1 * var(--space-2)); }
+    .txn { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3) var(--space-2); }
+    .txn__chip { width:38px; height:38px; border-radius:11px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; }
+    .txn__chip svg { width:19px; height:19px; display:block; }
+    .txn__chip--income { background:var(--success-soft); color:var(--success); }
+    .txn__chip--expense { background:var(--danger-soft); color:var(--danger); }
+    .txn__l { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+    .txn__cat { font-size:14px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .txn__date { font-size:12px; color:var(--text-muted); }
-    .txn__amt { font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .txn__amt { font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; flex-shrink:0; }
     .txn__amt--in { color:var(--success); }
     .txn__amt--out { color:var(--danger); }
+    .detail-empty { display:flex; flex-direction:column; align-items:center; gap:var(--space-2); padding:var(--space-6) 0; color:var(--text-muted); text-align:center; font-size:14px; }
+    .modal-close { margin-top:var(--space-4); flex-shrink:0; }
 
     .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; }
     .modal { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:500px; background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding:var(--space-5); padding-bottom:calc(var(--space-5) + var(--safe-bottom)); z-index:1001; box-shadow:0 -4px 20px rgba(0,0,0,0.12); }
@@ -314,6 +326,9 @@ export class WalletsComponent implements OnInit {
   protected fmt = (m: Money) => formatMinor(m.amountMinor, m.currency);
   icon(key: string): SafeHtml {
     return this.sanitizer.bypassSecurityTrustHtml(WALLET_ICONS[key] ?? WALLET_ICONS['wallet']);
+  }
+  txnIcon(t: TransactionDto): SafeHtml {
+    return this.sanitizer.bypassSecurityTrustHtml(categoryIconSvg(t.categoryNameKh, t.type));
   }
 
   openNew(): void { this.fName = ''; this.fIcon = 'cash'; this.err.set(null); this.showNew.set(true); }
