@@ -320,9 +320,13 @@ a { color: var(--text-link); }
 @keyframes slide-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 .anim-in { animation: fade-up .26s var(--ease-out) both; }
+/* Routed screen entrance: opacity-only (NO transform). A transform here makes
+   the routed host a containing block for position:fixed children on iOS, which
+   anchors bottom-sheet modals to the screen's content instead of the viewport
+   (the "empty gap below the close button" bug). Keep it a plain fade. */
 .shell__content > *:not(router-outlet) {
   display: block;
-  animation: fade-up .26s var(--ease-out) both;
+  animation: fade-in .26s var(--ease-out) both;
 }
 
 /* List rows: subtle stagger (max 8) for a polished reveal */
