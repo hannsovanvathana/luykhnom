@@ -137,34 +137,35 @@ const WALLET_ICONS: Record<string, string> = {
     }
 
     @if (showDetail()) {
-      <div class="modal-backdrop" (click)="showDetail.set(false)"></div>
-      <div class="modal modal--tall">
-        <div class="modal-handle"></div>
-        <h3 class="modal-title">{{ detailWallet()?.name }}</h3>
-        @if (detailLoading()) {
-          <p class="muted">កំពុងផ្ទុក…</p>
-        } @else if (detailTxns().length === 0) {
-          <div class="detail-empty">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="36" height="36"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
-            <p>មិនទាន់មានប្រតិបត្តិការក្នុងកាបូបនេះទេ</p>
-          </div>
-        } @else {
-          <div class="txn-list">
-            @for (t of detailTxns(); track t.id) {
-              <div class="txn hairline-b">
-                <div class="txn__chip txn__chip--{{ t.type.toLowerCase() }}" [innerHTML]="txnIcon(t)"></div>
-                <div class="txn__l">
-                  <span class="txn__cat">{{ t.categoryNameKh ?? t.note ?? 'ផ្សេងៗ' }}</span>
-                  <span class="txn__date">{{ t.occurredAt | date:'dd MMM yyyy' }}</span>
+      <div class="sheet-backdrop" (click)="showDetail.set(false)">
+        <div class="sheet" (click)="$event.stopPropagation()">
+          <div class="modal-handle"></div>
+          <h3 class="modal-title">{{ detailWallet()?.name }}</h3>
+          @if (detailLoading()) {
+            <p class="muted">កំពុងផ្ទុក…</p>
+          } @else if (detailTxns().length === 0) {
+            <div class="detail-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="36" height="36"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
+              <p>មិនទាន់មានប្រតិបត្តិការក្នុងកាបូបនេះទេ</p>
+            </div>
+          } @else {
+            <div class="txn-list">
+              @for (t of detailTxns(); track t.id) {
+                <div class="txn hairline-b">
+                  <div class="txn__chip txn__chip--{{ t.type.toLowerCase() }}" [innerHTML]="txnIcon(t)"></div>
+                  <div class="txn__l">
+                    <span class="txn__cat">{{ t.categoryNameKh ?? t.note ?? 'ផ្សេងៗ' }}</span>
+                    <span class="txn__date">{{ t.occurredAt | date:'dd MMM yyyy' }}</span>
+                  </div>
+                  <span class="txn__amt" [class.txn__amt--in]="t.type === 'Income'" [class.txn__amt--out]="t.type === 'Expense'">
+                    {{ t.type === 'Income' ? '+' : '−' }}{{ fmt(t.amount) }}
+                  </span>
                 </div>
-                <span class="txn__amt" [class.txn__amt--in]="t.type === 'Income'" [class.txn__amt--out]="t.type === 'Expense'">
-                  {{ t.type === 'Income' ? '+' : '−' }}{{ fmt(t.amount) }}
-                </span>
-              </div>
-            }
-          </div>
-        }
-        <button class="btn btn--ghost modal-close" (click)="showDetail.set(false)">បិទ</button>
+              }
+            </div>
+          }
+          <button class="btn btn--ghost modal-close" (click)="showDetail.set(false)">បិទ</button>
+        </div>
       </div>
     }
 
@@ -213,6 +214,24 @@ const WALLET_ICONS: Record<string, string> = {
     .wcard__main { cursor:pointer; }
     .wcard__ic { cursor:pointer; }
 
+    /* Bottom sheet: backdrop is a fixed flex container, the sheet is its child
+       anchored to the bottom (align-items:flex-end). This does NOT rely on the
+       sheet's own bottom:0 resolving to the viewport — robust even if an
+       ancestor ever becomes a containing block. Telegram-safe height too. */
+    .sheet-backdrop {
+      position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.5);
+      display:flex; align-items:flex-end; justify-content:center;
+      animation:fade-in .2s var(--ease-out, ease-out) both;
+    }
+    .sheet {
+      position:relative; width:100%; max-width:500px;
+      max-height:calc(var(--app-height) * 0.85); display:flex; flex-direction:column;
+      background:var(--surface); border-radius:var(--radius-xl) var(--radius-xl) 0 0;
+      padding:var(--space-5); padding-bottom:calc(var(--space-5) + var(--safe-bottom));
+      box-shadow:0 -4px 20px rgba(0,0,0,0.12);
+      animation:slide-up .26s var(--ease-out, ease-out) both;
+    }
+    @keyframes slide-up { from { transform:translateY(8%); opacity:.6; } to { transform:none; opacity:1; } }
     /* Telegram-safe height: use --app-height, never vh (vh overshoots the webview). */
     .modal--tall { max-height:calc(var(--app-height) * 0.82); display:flex; flex-direction:column; }
     .modal-handle { width:36px; height:4px; border-radius:99px; background:var(--hairline); margin:-6px auto var(--space-3); flex-shrink:0; }
