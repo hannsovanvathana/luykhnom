@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DatePipe } from '@angular/common';
+import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
@@ -24,7 +24,7 @@ const WALLET_ICONS: Record<string, string> = {
 
 @Component({
   selector: 'app-wallets',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">កាបូប</span>
@@ -165,42 +165,6 @@ const WALLET_ICONS: Record<string, string> = {
       </div>
     }
 
-    @if (showDetail()) {
-      <div class="sheet-backdrop" (click)="showDetail.set(false)">
-        <div class="sheet" (click)="$event.stopPropagation()">
-          <div class="modal-handle"></div>
-          <div class="sheet-head">
-            <span class="sheet-head__btn sheet-head__btn--spacer"></span>
-            <h3 class="sheet-head__title">{{ detailWallet()?.name }}</h3>
-            <button class="sheet-head__btn sheet-head__btn--save" (click)="showDetail.set(false)">បិទ</button>
-          </div>
-          @if (detailLoading()) {
-            <p class="muted">កំពុងផ្ទុក…</p>
-          } @else if (detailTxns().length === 0) {
-            <div class="detail-empty">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="36" height="36"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/></svg>
-              <p>មិនទាន់មានប្រតិបត្តិការក្នុងកាបូបនេះទេ</p>
-            </div>
-          } @else {
-            <div class="txn-list">
-              @for (t of detailTxns(); track t.id) {
-                <div class="txn hairline-b">
-                  <div class="txn__chip txn__chip--{{ t.type.toLowerCase() }}" [innerHTML]="txnIcon(t)"></div>
-                  <div class="txn__l">
-                    <span class="txn__cat">{{ t.categoryNameKh ?? t.note ?? 'ផ្សេងៗ' }}</span>
-                    <span class="txn__date">{{ t.occurredAt | date:'dd MMM yyyy' }}</span>
-                  </div>
-                  <span class="txn__amt" [class.txn__amt--in]="t.type === 'Income'" [class.txn__amt--out]="t.type === 'Expense'">
-                    {{ t.type === 'Income' ? '+' : '−' }}{{ fmt(t.amount) }}
-                  </span>
-                </div>
-              }
-            </div>
-          }
-        </div>
-      </div>
-    }
-
     @if (showShare()) {
       <div class="sheet-backdrop" (click)="showShare.set(false)">
         <div class="sheet" (click)="$event.stopPropagation()">
@@ -329,6 +293,7 @@ export class WalletsComponent implements OnInit {
   private tg = inject(TelegramService);
   private sanitizer = inject(DomSanitizer);
   private auth = inject(AuthService);
+  private router = inject(Router);
   protected prefs = inject(PrefsService);
 
   protected wallets = signal<WalletDto[]>([]);
@@ -492,14 +457,7 @@ export class WalletsComponent implements OnInit {
   }
 
   openDetail(w: WalletDto): void {
-    this.detailWallet.set(w);
-    this.detailTxns.set([]);
-    this.detailLoading.set(true);
-    this.showDetail.set(true);
-    this.api.walletTransactions(w.id).subscribe({
-      next: (txns) => { this.detailTxns.set(txns); this.detailLoading.set(false); },
-      error: () => this.detailLoading.set(false),
-    });
+    this.router.navigate(['/wallets', w.id]);
   }
 
   openShare(w: WalletDto): void {

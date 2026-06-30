@@ -26,6 +26,7 @@ export const routes: Routes = [
       { path: 'tontine', loadComponent: () => import('./features/tontine/tontine').then((m) => m.TontineComponent) },
       { path: 'gifts', loadComponent: () => import('./features/gifts/gifts').then((m) => m.GiftsComponent) },
       { path: 'wallets', loadComponent: () => import('./features/wallets/wallets').then((m) => m.WalletsComponent) },
+      { path: 'wallets/:id', loadComponent: () => import('./features/wallets/wallet-detail').then((m) => m.WalletDetailComponent) },
       { path: 'scan', loadComponent: () => import('./features/scan/scan').then((m) => m.ScanComponent) },
       { path: 'chat', loadComponent: () => import('./features/chat/chat').then((m) => m.ChatComponent) },
       { path: 'map', loadComponent: () => import('./features/map/map').then((m) => m.MapComponent) },
