@@ -56,21 +56,22 @@ const WALLET_ICONS: Record<string, string> = {
       <div class="list">
         @for (w of wallets(); track w.id) {
           <div class="wcard">
-            <div class="wcard__ic" [innerHTML]="icon(w.icon)" (click)="openDetail(w)"></div>
-            <div class="wcard__main" (click)="openDetail(w)">
-              <div class="wcard__name">{{ w.name }}</div>
-              <div class="wcard__bals">
-                <span class="money" [class.money--expense]="walletTotal(w) < 0">{{ fmtM(walletTotal(w), currency()) }}</span>
-              </div>
-            </div>
-            <div style="display: flex; gap: 4px;">
-              <button class="wcard__del" (click)="openEdit(w)" aria-label="edit">
+            <button class="wcard__open" (click)="openDetail(w)" aria-label="open wallet">
+              <span class="wcard__ic" [innerHTML]="icon(w.icon)"></span>
+              <span class="wcard__main">
+                <span class="wcard__name">{{ w.name }}</span>
+                <span class="money wcard__bal" [class.money--expense]="walletTotal(w) < 0">{{ fmtM(walletTotal(w), currency()) }}</span>
+              </span>
+              <svg class="wcard__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+            <div class="wcard__acts">
+              <button class="wcard__act" (click)="openEdit(w)" aria-label="edit">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
               </button>
-              <button class="wcard__del" style="color: var(--accent);" (click)="openShare(w)" aria-label="share">
+              <button class="wcard__act wcard__act--share" (click)="openShare(w)" aria-label="share">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
               </button>
-              <button class="wcard__del" (click)="remove(w)" aria-label="delete">
+              <button class="wcard__act wcard__act--del" (click)="remove(w)" aria-label="delete">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
               </button>
             </div>
@@ -227,14 +228,21 @@ const WALLET_ICONS: Record<string, string> = {
     .empty span { display:flex; justify-content:center; color:var(--text-muted); margin-bottom:var(--space-2); }
 
     .list { display:flex; flex-direction:column; gap:var(--space-2); }
-    .wcard { display:flex; align-items:center; gap:var(--space-3); background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-3) var(--space-4); }
-    .wcard__ic { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--accent-soft); color:var(--accent); flex-shrink:0; }
-    .wcard__main { flex:1; min-width:0; }
-    .wcard__name { font-size:14.5px; font-weight:600; }
-    .wcard__bals { display:flex; flex-wrap:wrap; gap:var(--space-3); margin-top:2px; }
-    .wcard__bals .money { font-size:13px; font-weight:600; }
-    .wcard__del { background:none; border:none; color:var(--text-muted); cursor:pointer; padding:6px; display:flex; }
-    .wcard__del:active { color:var(--danger); }
+    .wcard { display:flex; align-items:center; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding-right:var(--space-2); overflow:hidden; }
+    /* The whole left area is one big tappable target → opens the wallet detail. */
+    .wcard__open { flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-3); background:none; border:none; cursor:pointer; font-family:var(--font-app); text-align:left; padding:var(--space-3) var(--space-4); color:var(--text); }
+    .wcard__open:active { background:var(--surface-2); }
+    .wcard__ic { width:44px; height:44px; border-radius:13px; display:inline-flex; align-items:center; justify-content:center; background:var(--accent-soft); color:var(--accent); flex-shrink:0; }
+    .wcard__main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+    .wcard__name { font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .wcard__bal { font-size:16px; font-weight:700; text-align:left; font-variant-numeric:tabular-nums; }
+    .wcard__chev { color:var(--text-tertiary); flex-shrink:0; }
+    /* Action buttons: 38px tap targets, clearly separated by a hairline. */
+    .wcard__acts { display:flex; align-items:center; gap:2px; padding-left:var(--space-2); border-left:0.5px solid var(--hairline); flex-shrink:0; }
+    .wcard__act { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:var(--text-muted); cursor:pointer; transition:background .15s ease, color .15s ease; }
+    .wcard__act:active { background:var(--surface-2); transform:scale(0.92); }
+    .wcard__act--share { color:var(--accent); }
+    .wcard__act--del:active { color:var(--danger); }
 
     .transfer-btn { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:var(--space-4); }
 
