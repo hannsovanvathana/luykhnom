@@ -17,7 +17,7 @@ import { categoryIconSvg } from '../../core/category-icon';
   imports: [FormsModule],
   template: `
     <header class="ah">
-      <button class="ah__back" (click)="back()">
+      <button class="ah__back" (click)="back()" aria-label="ត្រឡប់">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
       <h1 class="ah__title">{{ editId() ? 'កែប្រតិបត្តិការ' : 'បន្ថែមប្រតិបត្តិការ' }}</h1>
@@ -53,7 +53,7 @@ import { categoryIconSvg } from '../../core/category-icon';
 
     <div class="numpad">
       @for (btn of ['1','2','3','4','5','6','7','8','9','.','0','back']; track btn) {
-        <button class="numpad__btn" (click)="numpadTap(btn)">
+        <button class="numpad__btn" (click)="numpadTap(btn)" [attr.aria-label]="btn === 'back' ? 'លុបលេខ' : btn">
           @if (btn === 'back') {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M21 4H8l-7 8 7 8h13a2 2 0 002-2V6a2 2 0 00-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
           } @else {
@@ -90,6 +90,9 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
 
     @if (err()) { <p class="err">{{ err() }}</p> }
+    @else if (amount > 0 && categoryId() === null) {
+      <p class="save-hint">ជ្រើសរើសប្រភេទ​មុន​នឹង​រក្សាទុក</p>
+    }
 
     <button class="save" [class.save--expense]="type() === 'Expense'" [class.save--income]="type() === 'Income'"
       [disabled]="!canSave() || busy()" (click)="save()">
@@ -189,6 +192,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     .field:focus { border-color:var(--accent); }
 
     .err { color:var(--danger); font-size:13px; margin-top:var(--space-2); }
+    .save-hint { color:var(--text-muted); font-size:12.5px; margin-top:var(--space-2); text-align:center; }
 
     .save {
       width:100%; margin-top:var(--space-5); background:var(--accent); color:var(--accent-text);
