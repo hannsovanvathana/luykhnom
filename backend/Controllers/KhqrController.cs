@@ -30,6 +30,19 @@ public class KhqrController : ControllerBase
         catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
+    /// <summary>Generate a standalone "collect money" KHQR for an amount (or open
+    /// amount when amountMinor is 0/absent), using the user's Bakong account.</summary>
+    [HttpPost("api/khqr/generate")]
+    public async Task<ActionResult<KhqrResultDto>> Generate([FromBody] GenerateKhqrDto dto)
+    {
+        try
+        {
+            return Ok(await _service.GenerateAsync(User.GetUserId(), dto.AmountMinor, dto.Currency ?? "KHR"));
+        }
+        catch (ArgumentException ex) { return NotFound(new { error = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
     /// <summary>Return the QR as a PNG image.</summary>
     [HttpGet("api/khqr/{invoiceId:long}/image")]
     public async Task<IActionResult> Image(long invoiceId)

@@ -11,6 +11,9 @@ public record KhqrResultDto(
 
 public record SetBakongAccountDto(string BakongAccountId);
 
+/// <summary>Generate a standalone KHQR. AmountMinor 0 → open-amount (static) QR.</summary>
+public record GenerateKhqrDto(long AmountMinor = 0, string? Currency = "KHR");
+
 /// <summary>Set the user's USD→KHR exchange rate (1 USD = N KHR).</summary>
 public record SetExchangeRateDto(decimal UsdToKhrRate);
 

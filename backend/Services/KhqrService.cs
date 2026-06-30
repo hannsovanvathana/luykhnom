@@ -11,6 +11,9 @@ namespace LuyKnhom.Api.Services;
 public interface IKhqrService
 {
     Task<KhqrResultDto> GenerateForDebtAsync(long userId, long debtId);
+    /// <summary>Generate a standalone "collect money" KHQR. amountMinor &lt;= 0 → an
+    /// open-amount (static) QR the payer types the amount into.</summary>
+    Task<KhqrResultDto> GenerateAsync(long userId, long amountMinor, string currency);
     Task<byte[]?> GetImageAsync(long userId, long invoiceId);
 }
 
@@ -80,6 +83,63 @@ public class KhqrService : IKhqrService
         return new KhqrResultDto(
             invoice.Id, qrString, md5, Convert.ToBase64String(png),
             new Money(remaining, debt.Currency), debt.Person.Name, expiresAt);
+    }
+
+    public async Task<KhqrResultDto> GenerateAsync(long userId, long amountMinor, string currency)
+    {
+        var user = await _db.Users.FindAsync(userId)
+                   ?? throw new ArgumentException("User not found");
+        if (string.IsNullOrWhiteSpace(user.BakongAccountId))
+            throw new InvalidOperationException("Set your Bakong account id first");
+
+        currency = CurrencyRules.Normalize(currency);
+        if (!CurrencyRules.IsSupported(currency)) currency = CurrencyRules.Base;
+
+        var hasAmount = amountMinor > 0;
+        // Bakong expects whole riel for KHR and a 2-decimal value for USD.
+        var amount = currency == "USD" ? amountMinor / 100.0 : amountMinor;
+        var expiresAt = DateTime.UtcNow.AddDays(1);
+
+        var info = new IndividualInfo
+        {
+            BakongAccountID = user.BakongAccountId,
+            MerchantName = string.IsNullOrWhiteSpace(user.DisplayName) ? "LuyKnhom" : user.DisplayName,
+            MerchantCity = "Phnom Penh",
+            Currency = currency == "USD" ? KHQRCurrency.USD : KHQRCurrency.KHR,
+            // 0 → a static/open-amount QR (payer types the amount).
+            Amount = hasAmount ? amount : 0,
+            BillNumber = $"PAY{DateTime.UtcNow:yyMMddHHmmss}",
+            ExpirationTimestamp = new DateTimeOffset(expiresAt).ToUnixTimeMilliseconds()
+        };
+
+        var response = BakongKHQR.GenerateIndividual(info);
+        if (response?.Data is null || string.IsNullOrEmpty(response.Data.QR))
+            throw new InvalidOperationException(
+                $"KHQR generation failed: {response?.Status?.Message ?? "unknown error"}");
+
+        var qrString = response.Data.QR;
+        var md5 = response.Data.MD5;
+
+        var invoice = new KhqrInvoice
+        {
+            UserId = userId,
+            DebtId = null,
+            AmountMinor = amountMinor > 0 ? amountMinor : 0,
+            Currency = currency,
+            Md5 = md5,
+            QrString = qrString,
+            Status = KhqrStatus.Pending,
+            ExpiresAt = expiresAt,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.KhqrInvoices.Add(invoice);
+        await _db.SaveChangesAsync();
+
+        var png = RenderPng(qrString);
+        return new KhqrResultDto(
+            invoice.Id, qrString, md5, Convert.ToBase64String(png),
+            new Money(invoice.AmountMinor, currency),
+            string.IsNullOrWhiteSpace(user.DisplayName) ? "LuyKnhom" : user.DisplayName, expiresAt);
     }
 
     public async Task<byte[]?> GetImageAsync(long userId, long invoiceId)

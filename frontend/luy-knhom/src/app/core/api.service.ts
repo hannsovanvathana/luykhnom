@@ -3,6 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
+  Currency,
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
   TontineDto, CreateTontine, WalletDto, CreateWallet, UpdateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
@@ -142,6 +143,10 @@ export class ApiService {
   // ---- KHQR ----
   generateKhqr(debtId: number): Observable<KhqrResult> {
     return this.http.post<KhqrResult>(`${this.base}/debts/${debtId}/khqr`, {});
+  }
+  /** Standalone "collect money" KHQR. amountMinor 0 → open-amount (payer types it). */
+  createKhqr(amountMinor: number, currency: Currency): Observable<KhqrResult> {
+    return this.http.post<KhqrResult>(`${this.base}/khqr/generate`, { amountMinor, currency });
   }
   /** Live invoice status — does an on-demand Bakong check + settle server-side. */
   khqrStatus(invoiceId: number): Observable<{ invoiceId: number; status: 'Pending' | 'Paid' | 'Expired' }> {
