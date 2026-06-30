@@ -66,7 +66,7 @@ interface TopPlace { name: string; total: number; currency: string; count: numbe
     .places { position:absolute; left:var(--space-3); right:var(--space-3); bottom:var(--space-3); z-index:3; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); box-shadow:0 4px 16px rgba(0,0,0,.12); overflow:hidden; }
     .places__handle { width:100%; display:flex; align-items:center; justify-content:space-between; background:none; border:none; padding:var(--space-3) var(--space-4); font-size:13px; font-weight:600; color:var(--text); cursor:pointer; }
     .places__handle svg { transition:transform .2s ease; }
-    .places__list { max-height:40vh; overflow-y:auto; padding:0 var(--space-4) var(--space-3); }
+    .places__list { max-height:calc(var(--app-height) * 0.4); overflow-y:auto; padding:0 var(--space-4) var(--space-3); }
     .places__row { display:flex; justify-content:space-between; align-items:center; padding:var(--space-2) 0; border-top:0.5px solid var(--hairline); }
     .places__name { font-size:13px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .places__amt { font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--danger); flex-shrink:0; margin-left:var(--space-3); }

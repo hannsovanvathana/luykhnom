@@ -380,7 +380,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     .notif-panel__content {
       position:relative; background: var(--surface);
       border-radius:var(--radius-xl) var(--radius-xl) 0 0; border-top: 0.5px solid var(--hairline);
-      max-height:80vh; min-height:40vh; display:flex; flex-direction:column;
+      max-height:calc(var(--app-height) * 0.8); min-height:calc(var(--app-height) * 0.4); display:flex; flex-direction:column;
       box-shadow: 0 -8px 30px rgba(0,0,0,0.12);
       animation: slideUp 0.28s var(--ease-out);
       padding-bottom: var(--safe-bottom);
