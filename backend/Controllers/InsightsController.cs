@@ -132,7 +132,11 @@ public class InsightsController : ControllerBase
             .Where(b => b.UserId == userId && b.Month == budgetMonth)
             .ToListAsync(ct);
 
-        var rate = decimal.TryParse(_config["Telegram:UsdToKhrRate"], out var r) && r > 0 ? r : 4100m;
+        // Prefer the user's configured USD→KHR rate; fall back to config, then 4100.
+        var userRate = await _db.Users.Where(u => u.Id == userId)
+            .Select(u => (decimal?)u.UsdToKhrRate).FirstOrDefaultAsync(ct);
+        var rate = userRate is > 0 ? userRate.Value
+            : (decimal.TryParse(_config["Telegram:UsdToKhrRate"], out var r) && r > 0 ? r : 4100m);
 
         var currencies = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var t in txs) currencies.Add(t.Currency);

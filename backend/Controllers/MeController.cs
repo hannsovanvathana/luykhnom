@@ -23,7 +23,7 @@ public class MeController : ControllerBase
         var userId = User.GetUserId();
         var user = await _db.Users.FindAsync(userId);
         if (user is null) return NotFound();
-        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level));
+        return Ok(ToDto(user));
     }
 
     /// <summary>Set the user's Bakong account id (name@bank) used for KHQR.</summary>
@@ -36,7 +36,21 @@ public class MeController : ControllerBase
             return BadRequest(new { error = "BakongAccountId is required" });
         user.BakongAccountId = dto.BakongAccountId.Trim();
         await _db.SaveChangesAsync();
-        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level));
+        return Ok(ToDto(user));
+    }
+
+    /// <summary>Set the user's USD→KHR exchange rate (1 USD = N KHR).</summary>
+    [HttpPut("exchange-rate")]
+    public async Task<ActionResult<UserDto>> SetExchangeRate([FromBody] SetExchangeRateDto dto)
+    {
+        var user = await _db.Users.FindAsync(User.GetUserId());
+        if (user is null) return NotFound();
+        // Sanity bounds: a 1 USD → N KHR rate well outside [1000, 100000] is a typo.
+        if (dto.UsdToKhrRate < 1000m || dto.UsdToKhrRate > 100000m)
+            return BadRequest(new { error = "អត្រាប្ដូរប្រាក់ត្រូវនៅចន្លោះ 1000 និង 100000" });
+        user.UsdToKhrRate = decimal.Round(dto.UsdToKhrRate, 6);
+        await _db.SaveChangesAsync();
+        return Ok(ToDto(user));
     }
 
     [HttpPost("toggle-roast")]
@@ -46,6 +60,9 @@ public class MeController : ControllerBase
         if (user is null) return NotFound();
         user.RoastMode = !user.RoastMode;
         await _db.SaveChangesAsync();
-        return Ok(new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level));
+        return Ok(ToDto(user));
     }
+
+    private static UserDto ToDto(Entities.User u) =>
+        new(u.Id, u.DisplayName, u.Username, u.BakongAccountId, u.RoastMode, u.XP, u.Level, u.UsdToKhrRate);
 }

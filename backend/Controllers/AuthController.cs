@@ -66,6 +66,6 @@ public class AuthController : ControllerBase
 
         var token = _jwt.Issue(user);
         return Ok(new AuthResponse(token,
-            new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level)));
+            new UserDto(user.Id, user.DisplayName, user.Username, user.BakongAccountId, user.RoastMode, user.XP, user.Level, user.UsdToKhrRate)));
     }
 }

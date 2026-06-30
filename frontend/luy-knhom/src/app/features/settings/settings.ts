@@ -80,6 +80,22 @@ import { PinLockComponent } from '../shell/pin-lock';
       <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background: #5856d6" (click)="prefs.setTheme('#5856d6')"></button>
     </section>
 
+    <h2 class="lbl">អត្រាប្ដូរប្រាក់ (USD → KHR)</h2>
+    <div class="field-row rate-row">
+      <span class="rate-prefix">1 $ =</span>
+      <input class="field" type="number" inputmode="numeric" [(ngModel)]="rate" placeholder="4100" />
+      <span class="rate-suffix">៛</span>
+      <button class="save" (click)="saveRate()" [disabled]="busy()">រក្សាទុក</button>
+    </div>
+    <p class="hint">ប្រើសម្រាប់បម្លែង USD ↔ KHR ក្នុងរបាយការណ៍ និងប្រតិបត្តិការ USD។</p>
+    @if (rateSaved()) {
+      <p class="ok">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+        បានរក្សាទុក
+      </p>
+    }
+    @if (rateErr()) { <p class="rate-err">{{ rateErr() }}</p> }
+
     <h2 class="lbl">គណនី Bakong (សម្រាប់ KHQR)</h2>
     <div class="field-row">
       <input class="field" [(ngModel)]="bakong" placeholder="name@bank" />
@@ -118,6 +134,10 @@ import { PinLockComponent } from '../shell/pin-lock';
     .save { padding:0 var(--space-4); border:none; border-radius:var(--radius-md);
       background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .hint { color:var(--text-muted); font-size:12px; margin-top:var(--space-2); }
+    .rate-row { align-items:center; }
+    .rate-prefix, .rate-suffix { font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; flex:0 0 auto; }
+    .rate-row .field { text-align:center; font-variant-numeric:tabular-nums; }
+    .rate-err { color:var(--danger); font-size:12.5px; margin-top:var(--space-2); }
     .ok { color:var(--success); display:flex; align-items:center; gap:5px; font-size:13px; }
     .logout { width:100%; margin-top:var(--space-6); background:transparent; color:var(--danger);
       border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); }
@@ -133,14 +153,42 @@ export class SettingsComponent implements OnInit {
   private router = inject(Router);
 
   protected bakong = '';
+  protected rate = 4100;
   protected busy = signal(false);
   protected saved = signal(false);
+  protected rateSaved = signal(false);
+  protected rateErr = signal<string | null>(null);
   protected showPinSetup = signal(false);
 
   ngOnInit(): void {
     this.api.me().subscribe((u) => {
       this.auth.setUser(u);
       this.bakong = u.bakongAccountId || '';
+      this.rate = u.usdToKhrRate || 4100;
+    });
+  }
+
+  saveRate(): void {
+    const r = Number(this.rate);
+    this.rateErr.set(null);
+    this.rateSaved.set(false);
+    if (!r || r < 1000 || r > 100000) {
+      this.rateErr.set('អត្រាប្ដូរប្រាក់ត្រូវនៅចន្លោះ 1000 និង 100000');
+      return;
+    }
+    this.busy.set(true);
+    this.api.setExchangeRate(r).subscribe({
+      next: (u) => {
+        this.auth.setUser(u);
+        this.rate = u.usdToKhrRate;
+        this.busy.set(false);
+        this.rateSaved.set(true);
+        this.tg.haptic();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.rateErr.set(e?.error?.error || 'រក្សាទុកមិនបាន');
+      },
     });
   }
 

@@ -26,6 +26,8 @@ export interface UserDto {
   roastMode: boolean;
   xp: number;
   level: number;
+  /** User-configured USD→KHR exchange rate (1 USD = N KHR). */
+  usdToKhrRate: number;
 }
 
 export interface AuthResponse {

@@ -22,6 +22,9 @@ export class ApiService {
   setBakongAccount(bakongAccountId: string): Observable<UserDto> {
     return this.http.put<UserDto>(`${this.base}/me/bakong-account`, { bakongAccountId });
   }
+  setExchangeRate(usdToKhrRate: number): Observable<UserDto> {
+    return this.http.put<UserDto>(`${this.base}/me/exchange-rate`, { usdToKhrRate });
+  }
   toggleRoastMode(): Observable<UserDto> {
     return this.http.post<UserDto>(`${this.base}/me/toggle-roast`, {});
   }

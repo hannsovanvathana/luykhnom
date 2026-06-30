@@ -38,6 +38,7 @@ public class AppDbContext : DbContext
             e.Property(x => x.Username).HasMaxLength(100);
             e.Property(x => x.LanguageCode).HasMaxLength(10);
             e.Property(x => x.BakongAccountId).HasMaxLength(100);
+            e.Property(x => x.UsdToKhrRate).HasColumnType("decimal(18,6)").HasDefaultValue(4100m);
         });
 
         // ----- Category -----

@@ -146,6 +146,22 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Apply any pending EF migrations on startup so a fresh pull / new column is
+// reflected in the database without a manual `dotnet ef database update`.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    try
+    {
+        if (db.Database.GetPendingMigrations().Any())
+            db.Database.Migrate();
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Startup database migration failed.");
+    }
+}
+
 // ---- HTTP pipeline ----
 if (app.Environment.IsDevelopment())
 {

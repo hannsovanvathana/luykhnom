@@ -4,6 +4,7 @@ import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
 import { CategoryDto, Currency, TxType, WalletDto } from '../../core/models';
@@ -205,6 +206,7 @@ export class AddTransactionComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private tg = inject(TelegramService);
   private sanitizer = inject(DomSanitizer);
+  private auth = inject(AuthService);
 
   protected type = signal<TxType>('Expense');
   protected prefs = inject(PrefsService);
@@ -463,7 +465,7 @@ export class AddTransactionComponent implements OnInit {
       categoryId: this.categoryId(),
       note: this.note || null,
       occurredAt: new Date(this.date).toISOString(),
-      rateSnapshot: this.currency() === 'USD' ? 4100 : null,
+      rateSnapshot: this.currency() === 'USD' ? (this.auth.user()?.usdToKhrRate || 4100) : null,
       walletId: this.walletId(),
       latitude: this.latitude(),
       longitude: this.longitude(),

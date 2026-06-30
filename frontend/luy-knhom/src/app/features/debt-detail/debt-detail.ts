@@ -77,10 +77,13 @@ import { formatMoney, toMinor } from '../../core/money';
               }
             </button>
 
+            <!-- KHQR is "collect money", so it only makes sense for Receivable
+                 (គេជំពាក់ខ្ញុំ) debts. Hidden for Payable (ខ្ញុំជំពាក់គេ) — you
+                 can't QR-collect a debt you owe. -->
+            <button class="act act--accent" (click)="genKhqr()" [disabled]="khqrBusy()">
+              {{ khqrBusy() ? 'កំពុង…' : 'ទារលុយ / KHQR' }}
+            </button>
           }
-          <button class="act act--accent" (click)="genKhqr()" [disabled]="khqrBusy()">
-            {{ khqrBusy() ? 'កំពុង…' : 'ទារលុយ / KHQR' }}
-          </button>
         }
       </div>
 

@@ -51,18 +51,9 @@ import { TelegramService } from '../../core/telegram.service';
     }
 
     <div class="seg">
-      <button class="seg__b" [class.seg__b--on]="dir() === 'Receivable'" (click)="dir.set('Receivable')">
-        <span class="seg__dot seg__dot--income"></span>
-        គេជំពាក់ខ្ញុំ
-      </button>
-      <button class="seg__b" [class.seg__b--on2]="dir() === 'Payable'" (click)="dir.set('Payable')">
-        <span class="seg__dot seg__dot--expense"></span>
-        ខ្ញុំជំពាក់គេ
-      </button>
-      <button class="seg__b" [class.seg__b--on3]="dir() === 'Shame'" (click)="dir.set('Shame')">
-        <span class="seg__dot" style="background:var(--text)"></span>
-        បញ្ជីខ្មៅ
-      </button>
+      <button class="seg__b" [class.seg__b--on]="dir() === 'Receivable'" (click)="dir.set('Receivable')">គេជំពាក់ខ្ញុំ</button>
+      <button class="seg__b" [class.seg__b--on2]="dir() === 'Payable'" (click)="dir.set('Payable')">ខ្ញុំជំពាក់គេ</button>
+      <button class="seg__b" [class.seg__b--on3]="dir() === 'Shame'" (click)="dir.set('Shame')">បញ្ជីខ្មៅ</button>
     </div>
 
     @if (loading()) {
@@ -147,23 +138,21 @@ import { TelegramService } from '../../core/telegram.service';
     .dash__vals { display:flex; flex-direction:column; gap:2px; margin-top:2px; }
     .dash__val { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }
 
+    /* Three equal-width tabs, no dots — labels share the row evenly and never
+       clip. Active tab is conveyed by its soft-colored background + text. */
     .seg {
-      display:flex; background:var(--surface); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px;
-      overflow-x: auto; scrollbar-width: none;
+      display:flex; background:var(--surface); border:0.5px solid var(--hairline);
+      border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px;
     }
-    .seg::-webkit-scrollbar { display: none; }
     .seg__b {
-      flex:1; min-width: max-content; border:none; background:transparent; color:var(--text-muted); padding:10px 12px;
-      border-radius:9px; font-weight:500; cursor:pointer; font-family:var(--font-app); font-size:13px;
-      display:flex; align-items:center; justify-content:center; gap:6px;
+      flex:1 1 0; min-width:0; border:none; background:transparent; color:var(--text-muted);
+      padding:9px 4px; border-radius:9px; font-weight:500; cursor:pointer; font-family:var(--font-app);
+      font-size:12.5px; line-height:1.4; white-space:nowrap; text-align:center;
       transition:background 0.15s, color 0.15s;
     }
     .seg__b--on { background:var(--success-soft); color:var(--success); }
     .seg__b--on2 { background:var(--danger-soft); color:var(--danger); }
-    .seg__b--on3 { background:var(--surface-2); color:var(--text); }
-    .seg__dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
-    .seg__dot--income { background:var(--success); }
-    .seg__dot--expense { background:var(--danger); }
+    .seg__b--on3 { background:var(--surface-2, var(--bg)); color:var(--text); }
 
     .muted { color:var(--text-muted); font-size:14px; }
 

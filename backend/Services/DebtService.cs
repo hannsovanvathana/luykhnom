@@ -35,6 +35,15 @@ public class DebtService : IDebtService
         _sender = sender;
     }
 
+    /// <summary>The user's configured USD→KHR rate, used as the snapshot for USD
+    /// transfer transactions. Falls back to 4100 if unset.</summary>
+    private async Task<decimal> GetUserUsdRateAsync(long userId)
+    {
+        var rate = await _db.Users.Where(u => u.Id == userId)
+            .Select(u => (decimal?)u.UsdToKhrRate).FirstOrDefaultAsync();
+        return rate is > 0 ? rate.Value : 4100m;
+    }
+
     public async Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto)
     {
         var currency = CurrencyRules.Normalize(dto.Currency);
@@ -45,6 +54,8 @@ public class DebtService : IDebtService
 
         var person = await _db.Persons.FirstOrDefaultAsync(p => p.Id == dto.PersonId && p.UserId == userId);
         if (person is null) throw new ArgumentException("Invalid person");
+
+        var usdRate = await GetUserUsdRateAsync(userId);
 
         var debt = new Debt
         {
@@ -71,7 +82,7 @@ public class DebtService : IDebtService
             Type = debt.Direction == DebtDirection.Receivable ? TransactionType.Expense : TransactionType.Income,
             AmountMinor = debt.PrincipalMinor,
             Currency = currency,
-            RateSnapshot = currency == "USD" ? 4100m : 1m,
+            RateSnapshot = currency == "USD" ? usdRate : 1m,
             IsTransfer = true,
             Note = (debt.Direction == DebtDirection.Receivable ? "ឱ្យខ្ចី · " : "ខ្ចីពី · ") + person.Name,
             OccurredAt = DateTime.UtcNow,
@@ -223,7 +234,7 @@ public class DebtService : IDebtService
             Type = txnType,
             AmountMinor = dto.AmountMinor,
             Currency = currency,
-            RateSnapshot = currency == "USD" ? 4100m : 1m,
+            RateSnapshot = currency == "USD" ? await GetUserUsdRateAsync(userId) : 1m,
             IsTransfer = true,
             Note = (debt.Direction == DebtDirection.Receivable ? "សងបំណុលពី " : "សងបំណុលឱ្យ ") + debt.Person.Name,
             OccurredAt = DateTime.UtcNow,
@@ -311,7 +322,7 @@ public class DebtService : IDebtService
                 Type = txnType,
                 AmountMinor = payment.AmountMinor,
                 Currency = payment.Currency,
-                RateSnapshot = payment.Currency == "USD" ? 4100m : 1m,
+                RateSnapshot = payment.Currency == "USD" ? await GetUserUsdRateAsync(userId) : 1m,
                 IsTransfer = true,
                 Note = (debt.Direction == DebtDirection.Receivable ? "សងបំណុលពី " : "សងបំណុលឱ្យ ") + debt.Person.Name,
                 OccurredAt = DateTime.UtcNow,

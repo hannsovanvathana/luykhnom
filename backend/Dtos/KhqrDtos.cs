@@ -11,5 +11,8 @@ public record KhqrResultDto(
 
 public record SetBakongAccountDto(string BakongAccountId);
 
+/// <summary>Set the user's USD→KHR exchange rate (1 USD = N KHR).</summary>
+public record SetExchangeRateDto(decimal UsdToKhrRate);
+
 /// <summary>Live status of a KHQR invoice: "Pending" | "Paid" | "Expired".</summary>
 public record KhqrStatusDto(long InvoiceId, string Status);

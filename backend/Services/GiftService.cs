@@ -31,7 +31,9 @@ public class GiftService : IGiftService
 
         // A gift is a REAL outflow/inflow (not a transfer like a debt): given = expense,
         // received = income. Post it so balances and the P&L stay correct.
-        var rate = currency == "USD" ? 4100m : 1m;
+        var usdRate = await _db.Users.Where(u => u.Id == userId)
+            .Select(u => (decimal?)u.UsdToKhrRate).FirstOrDefaultAsync();
+        var rate = currency == "USD" ? (usdRate is > 0 ? usdRate.Value : 4100m) : 1m;
         var occasion = string.IsNullOrWhiteSpace(dto.EventName) ? EventLabel(dto.EventType) : dto.EventName!.Trim();
         var txn = new Transaction
         {
