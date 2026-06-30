@@ -37,18 +37,16 @@ import { categoryIconSvg } from '../../core/category-icon';
     </header>
 
     <section class="bal card">
-      <div class="bal__label">សាច់ប្រាក់សរុប</div>
-
-      <div class="bal__rows">
-        <div class="bal__row">
-          <span class="bal__cur">រៀល</span>
-          <span class="money bal__amt" [class.money--expense]="totalCashKhr() < 0">{{ fmtCur(totalCashKhr(), 'KHR') }}</span>
-        </div>
-        <div class="bal__row">
-          <span class="bal__cur">ដុល្លារ</span>
-          <span class="money bal__amt bal__amt--sub" [class.money--expense]="totalCashUsd() < 0">{{ fmtCur(totalCashUsd(), 'USD') }}</span>
+      <div class="bal__top">
+        <span class="bal__label">សមតុល្យសរុប</span>
+        <div class="bal__toggle">
+          <button class="bal__tg" [class.bal__tg--on]="currency() === 'KHR'" (click)="prefs.setCurrency('KHR')">៛</button>
+          <button class="bal__tg" [class.bal__tg--on]="currency() === 'USD'" (click)="prefs.setCurrency('USD')">$</button>
         </div>
       </div>
+
+      <div class="money bal__total" [class.money--expense]="totalCombined() < 0">{{ fmt(totalCombined()) }}</div>
+      <div class="bal__alt">≈ {{ fmtCur(totalOther(), currency() === 'KHR' ? 'USD' : 'KHR') }}</div>
 
       <div class="bal__month">
         <div class="bal__stat">
@@ -57,7 +55,7 @@ import { categoryIconSvg } from '../../core/category-icon';
           </span>
           <div class="bal__stat-text">
             <div class="bal__stat-lbl">ចំណូលខែនេះ</div>
-            <div class="money money--income bal__stat-val">{{ fmt(active().incomeMinor) }}</div>
+            <div class="money money--income bal__stat-val">{{ fmt(monthIncome()) }}</div>
           </div>
         </div>
         <div class="bal__stat">
@@ -66,7 +64,7 @@ import { categoryIconSvg } from '../../core/category-icon';
           </span>
           <div class="bal__stat-text">
             <div class="bal__stat-lbl">ចំណាយខែនេះ</div>
-            <div class="money money--expense bal__stat-val">{{ fmt(active().expenseMinor) }}</div>
+            <div class="money money--expense bal__stat-val">{{ fmt(monthExpense()) }}</div>
           </div>
         </div>
       </div>
@@ -264,16 +262,20 @@ import { categoryIconSvg } from '../../core/category-icon';
     .networth__chevron { color:var(--text-muted); opacity:0.5; flex-shrink:0; }
     .head__bell { width:40px; height:40px; }
 
-    /* Balance card — dual-currency "what you have", calm & clear */
+    /* Balance card — ONE combined total (USD+KHR merged via rate), toggle currency */
     .bal { padding: var(--space-5); margin-bottom: var(--space-4); }
-    .bal__label { font-size: 13px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.01em; margin-bottom: var(--space-3); }
+    .bal__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+    .bal__label { font-size: 13px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.01em; }
+    .bal__toggle { display: flex; background: var(--bg); border: 0.5px solid var(--hairline); border-radius: 999px; padding: 2px; gap: 2px; }
+    .bal__tg {
+      min-width: 30px; padding: 4px 10px; border: none; background: transparent; color: var(--text-muted);
+      border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: var(--font-app);
+      transition: background .15s var(--ease-out), color .15s var(--ease-out);
+    }
+    .bal__tg--on { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
 
-    .bal__rows { display: flex; flex-direction: column; gap: var(--space-2); }
-    .bal__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
-    .bal__cur { font-size: 13px; color: var(--text-muted); font-weight: 500; flex-shrink: 0; }
-    .bal__amt { font-size: 28px; font-weight: 600; color: var(--text); line-height: 1.2; letter-spacing: -0.02em; }
-    /* Secondary currency a touch smaller so the eye lands on the primary first */
-    .bal__amt--sub { font-size: 20px; font-weight: 500; color: var(--text-muted); }
+    .bal__total { font-size: 38px; font-weight: 600; color: var(--text); line-height: 1.1; letter-spacing: -0.02em; text-align: left; }
+    .bal__alt { font-size: 14px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
 
     .bal__month { display: flex; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 0.5px solid var(--hairline); }
     .bal__stat { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
@@ -437,17 +439,44 @@ export class HomeComponent implements OnInit {
     return block ? block.netWorthMinor : null;
   });
 
-  /** Total cash on hand per currency = all income − all expenses (incl. debt
-   *  hand-overs/repayments). This is the user's "how much do I actually have now"
-   *  number — salary in, spending out, lending/borrowing all flow through it.
-   *  Falls back to this-month balance until the report loads. */
+  /** USD→KHR rate: user's configured rate (via report or profile), fallback 4100. */
+  private rate = computed(() => this.report()?.usdToKhrRate || this.auth.user()?.usdToKhrRate || 4100);
+
+  /** Cash on hand for one currency (minor units: KHR=riel, USD=cents) = all income
+   *  − all expenses incl. debt hand-overs/repayments. Falls back to this-month
+   *  balance until the report loads. */
   private cashFor(cur: Currency): number {
     const block = this.report()?.currencies?.find((c) => c.currency === cur);
     if (block) return block.cashMinor;
     return (this.sum()?.currencies?.find((c) => c.currency === cur)?.balanceMinor) ?? 0;
   }
-  protected totalCashKhr = computed(() => this.cashFor('KHR'));
-  protected totalCashUsd = computed(() => this.cashFor('USD'));
+
+  /** ONE combined balance in `cur`, converting the other currency via the rate.
+   *  This is the user's mental model: salary $200 in, then spending in KHR or USD
+   *  (and lending/repaying) all draw from the same single number. */
+  private combinedIn(cur: Currency): number {
+    const khrRiel = this.cashFor('KHR');   // riel
+    const usdCents = this.cashFor('USD');  // cents
+    const rate = this.rate();
+    return cur === 'KHR'
+      ? Math.round(khrRiel + (usdCents * rate) / 100)        // → riel
+      : Math.round(usdCents + (khrRiel / rate) * 100);       // → cents
+  }
+  protected totalCombined = computed(() => this.combinedIn(this.currency()));
+  protected totalOther = computed(() => this.combinedIn(this.currency() === 'KHR' ? 'USD' : 'KHR'));
+
+  /** This month's income/expense combined across currencies, in the display currency. */
+  private monthCombined(field: 'incomeMinor' | 'expenseMinor'): number {
+    const rows = this.sum()?.currencies ?? [];
+    const khr = rows.find((c) => c.currency === 'KHR')?.[field] ?? 0;
+    const usd = rows.find((c) => c.currency === 'USD')?.[field] ?? 0;
+    const rate = this.rate();
+    return this.currency() === 'KHR'
+      ? Math.round(khr + (usd * rate) / 100)
+      : Math.round(usd + (khr / rate) * 100);
+  }
+  protected monthIncome = computed(() => this.monthCombined('incomeMinor'));
+  protected monthExpense = computed(() => this.monthCombined('expenseMinor'));
 
   /** Consecutive days (ending today, or yesterday if nothing logged yet today) with a transaction. */
   protected streak = computed(() => {
