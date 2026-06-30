@@ -79,59 +79,67 @@ const WALLET_ICONS: Record<string, string> = {
     }
 
     @if (showNew()) {
-      <div class="modal-backdrop" (click)="showNew.set(false)"></div>
-      <div class="modal">
-        <h3 class="modal-title">កាបូបថ្មី</h3>
-        <div class="form-group">
-          <label>ឈ្មោះ</label>
-          <input class="field" [(ngModel)]="fName" placeholder="ឧ. សាច់ប្រាក់ / ABA / Wing" />
-        </div>
-        <div class="form-group">
-          <label>រូបតំណាង</label>
-          <div class="icon-picker">
-            @for (k of iconKeys; track k) {
-              <button class="icon-opt" [class.icon-opt--on]="fIcon === k" (click)="fIcon = k" [innerHTML]="icon(k)"></button>
-            }
+      <div class="sheet-backdrop" (click)="showNew.set(false)">
+        <div class="sheet" (click)="$event.stopPropagation()">
+          <div class="modal-handle"></div>
+          <h3 class="modal-title">កាបូបថ្មី</h3>
+          <div class="sheet-body">
+            <div class="form-group">
+              <label>ឈ្មោះ</label>
+              <input class="field" [(ngModel)]="fName" placeholder="ឧ. សាច់ប្រាក់ / ABA / Wing" />
+            </div>
+            <div class="form-group">
+              <label>រូបតំណាង</label>
+              <div class="icon-picker">
+                @for (k of iconKeys; track k) {
+                  <button class="icon-opt" [class.icon-opt--on]="fIcon === k" (click)="fIcon = k" [innerHTML]="icon(k)"></button>
+                }
+              </div>
+            </div>
+            @if (err()) { <p class="err">{{ err() }}</p> }
           </div>
-        </div>
-        @if (err()) { <p class="err">{{ err() }}</p> }
-        <div class="modal-actions">
-          <button class="btn btn--ghost" (click)="showNew.set(false)">បិទ</button>
-          <button class="btn btn--primary" (click)="save()" [disabled]="busy()">រក្សាទុក</button>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" (click)="showNew.set(false)">បិទ</button>
+            <button class="btn btn--primary" (click)="save()" [disabled]="busy()">រក្សាទុក</button>
+          </div>
         </div>
       </div>
     }
 
     @if (showTransfer()) {
-      <div class="modal-backdrop" (click)="showTransfer.set(false)"></div>
-      <div class="modal">
-        <h3 class="modal-title">ផ្ទេរប្រាក់</h3>
-        <div class="form-group">
-          <label>ពីកាបូប</label>
-          <select class="field" [(ngModel)]="tFrom">
-            @for (w of wallets(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
-          </select>
-        </div>
-        <div class="form-group">
-          <label>ទៅកាបូប</label>
-          <select class="field" [(ngModel)]="tTo">
-            @for (w of wallets(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
-          </select>
-        </div>
-        <div class="form-group">
-          <label>ចំនួន</label>
-          <div class="input-with-cur">
-            <input class="field" type="number" inputmode="decimal" [(ngModel)]="tAmount" placeholder="0" />
-            <select class="field cur-select" [(ngModel)]="tCurrency">
-              <option value="KHR">KHR</option>
-              <option value="USD">USD</option>
-            </select>
+      <div class="sheet-backdrop" (click)="showTransfer.set(false)">
+        <div class="sheet" (click)="$event.stopPropagation()">
+          <div class="modal-handle"></div>
+          <h3 class="modal-title">ផ្ទេរប្រាក់</h3>
+          <div class="sheet-body">
+            <div class="form-group">
+              <label>ពីកាបូប</label>
+              <select class="field" [(ngModel)]="tFrom">
+                @for (w of wallets(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+              </select>
+            </div>
+            <div class="form-group">
+              <label>ទៅកាបូប</label>
+              <select class="field" [(ngModel)]="tTo">
+                @for (w of wallets(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+              </select>
+            </div>
+            <div class="form-group">
+              <label>ចំនួន</label>
+              <div class="input-with-cur">
+                <input class="field" type="number" inputmode="decimal" [(ngModel)]="tAmount" placeholder="0" />
+                <select class="field cur-select" [(ngModel)]="tCurrency">
+                  <option value="KHR">KHR</option>
+                  <option value="USD">USD</option>
+                </select>
+              </div>
+            </div>
+            @if (err()) { <p class="err">{{ err() }}</p> }
           </div>
-        </div>
-        @if (err()) { <p class="err">{{ err() }}</p> }
-        <div class="modal-actions">
-          <button class="btn btn--ghost" (click)="showTransfer.set(false)">បិទ</button>
-          <button class="btn btn--primary" (click)="transfer()" [disabled]="busy()">ផ្ទេរ</button>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" (click)="showTransfer.set(false)">បិទ</button>
+            <button class="btn btn--primary" (click)="transfer()" [disabled]="busy()">ផ្ទេរ</button>
+          </div>
         </div>
       </div>
     }
@@ -170,17 +178,21 @@ const WALLET_ICONS: Record<string, string> = {
     }
 
     @if (showShare()) {
-      <div class="modal-backdrop" (click)="showShare.set(false)"></div>
-      <div class="modal">
-        <h3 class="modal-title">ចែករំលែកកាបូប</h3>
-        <div class="form-group">
-          <label>ឈ្មោះអ្នកប្រើប្រាស់ Telegram (@username)</label>
-          <input class="field" [(ngModel)]="sUsername" placeholder="@username" />
-        </div>
-        @if (err()) { <p class="err">{{ err() }}</p> }
-        <div class="modal-actions">
-          <button class="btn btn--ghost" (click)="showShare.set(false)">បិទ</button>
-          <button class="btn btn--primary" (click)="share()" [disabled]="busy()">ចែករំលែក</button>
+      <div class="sheet-backdrop" (click)="showShare.set(false)">
+        <div class="sheet" (click)="$event.stopPropagation()">
+          <div class="modal-handle"></div>
+          <h3 class="modal-title">ចែករំលែកកាបូប</h3>
+          <div class="sheet-body">
+            <div class="form-group">
+              <label>ឈ្មោះអ្នកប្រើប្រាស់ Telegram (@username)</label>
+              <input class="field" [(ngModel)]="sUsername" placeholder="@username" />
+            </div>
+            @if (err()) { <p class="err">{{ err() }}</p> }
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn--ghost" (click)="showShare.set(false)">បិទ</button>
+            <button class="btn btn--primary" (click)="share()" [disabled]="busy()">ចែករំលែក</button>
+          </div>
         </div>
       </div>
     }
@@ -232,8 +244,8 @@ const WALLET_ICONS: Record<string, string> = {
       animation:slide-up .26s var(--ease-out, ease-out) both;
     }
     @keyframes slide-up { from { transform:translateY(8%); opacity:.6; } to { transform:none; opacity:1; } }
-    /* Telegram-safe height: use --app-height, never vh (vh overshoots the webview). */
-    .modal--tall { max-height:calc(var(--app-height) * 0.82); display:flex; flex-direction:column; }
+    /* Scrollable form area inside a sheet; the action buttons below stay pinned. */
+    .sheet-body { flex:0 1 auto; overflow-y:auto; min-height:0; }
     .modal-handle { width:36px; height:4px; border-radius:99px; background:var(--hairline); margin:-6px auto var(--space-3); flex-shrink:0; }
     .txn-list { overflow-y:auto; flex:1; min-height:0; margin:0 calc(-1 * var(--space-2)); }
     .txn { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3) var(--space-2); }
@@ -261,7 +273,7 @@ const WALLET_ICONS: Record<string, string> = {
     .icon-opt { width:48px; height:48px; border-radius:12px; border:1px solid var(--hairline); background:var(--surface); color:var(--text-muted); display:flex; align-items:center; justify-content:center; cursor:pointer; }
     .icon-opt--on { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
     .err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
-    .modal-actions { display:flex; gap:var(--space-3); margin-top:var(--space-4); }
+    .modal-actions { display:flex; gap:var(--space-3); margin-top:var(--space-4); flex-shrink:0; }
     .modal-actions .btn { flex:1; }
   `],
 })
