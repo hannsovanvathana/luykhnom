@@ -21,16 +21,17 @@ export class PrefsService {
   /** Whether to capture location on new transactions. Defaults ON (opt-out). */
   readonly locationEnabled = signal<boolean>(localStorage.getItem(this.LOCATION_KEY) !== '0');
 
-  // Default accent = the Apple-clean muted green (matches --accent in styles.scss).
-  readonly themeColor = signal<string>(localStorage.getItem(this.THEME_KEY) || '#34C759');
+  // Default accent = Claude clay (matches --accent in styles.scss).
+  readonly themeColor = signal<string>(localStorage.getItem(this.THEME_KEY) || '#C96442');
   readonly pin = signal<string | null>(localStorage.getItem(this.PIN_KEY));
   readonly isLocked = signal<boolean>(!!localStorage.getItem(this.PIN_KEY));
 
   constructor() {
-    // Migrate the legacy default green to the new Apple-clean accent so existing
-    // users pick up the redesign instead of staying on the old #1e9e6a.
-    if (localStorage.getItem(this.THEME_KEY) === '#1e9e6a') {
-      this.themeColor.set('#34C759');
+    // Migrate legacy default accents to the new Claude clay so existing users
+    // pick up the redesign instead of staying on the old green.
+    const stored = localStorage.getItem(this.THEME_KEY);
+    if (stored === '#1e9e6a' || stored === '#34C759') {
+      this.themeColor.set('#C96442');
     }
 
     effect(() => {

@@ -74,9 +74,9 @@ import { PinLockComponent } from '../shell/pin-lock';
 
     <h2 class="lbl">ពណ៌ (Theme)</h2>
     <section class="card" style="padding: var(--space-4); display: flex; gap: var(--space-3); margin-bottom: var(--space-4);">
-      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#34C759'" style="background: #34C759" (click)="prefs.setTheme('#34C759')"></button>
+      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#C96442'" style="background: #C96442" (click)="prefs.setTheme('#C96442')"></button>
+      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#3F9D5B'" style="background: #3F9D5B" (click)="prefs.setTheme('#3F9D5B')"></button>
       <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#007aff'" style="background: #007aff" (click)="prefs.setTheme('#007aff')"></button>
-      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#ff2d55'" style="background: #ff2d55" (click)="prefs.setTheme('#ff2d55')"></button>
       <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background: #5856d6" (click)="prefs.setTheme('#5856d6')"></button>
     </section>
 
