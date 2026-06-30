@@ -36,24 +36,38 @@ import { categoryIconSvg } from '../../core/category-icon';
       </button>
     </header>
 
-    <section class="balance card">
-      <div class="balance__label">សាច់ប្រាក់សរុប</div>
-      <div class="balance__amounts">
-        <div class="money balance__primary" [class.money--expense]="totalCashKhr() < 0">
-          {{ fmtCur(totalCashKhr(), 'KHR') }}
+    <section class="bal card">
+      <div class="bal__label">សាច់ប្រាក់សរុប</div>
+
+      <div class="bal__rows">
+        <div class="bal__row">
+          <span class="bal__cur">រៀល</span>
+          <span class="money bal__amt" [class.money--expense]="totalCashKhr() < 0">{{ fmtCur(totalCashKhr(), 'KHR') }}</span>
         </div>
-        <div class="money balance__secondary" [class.money--expense]="totalCashUsd() < 0">
-          {{ fmtCur(totalCashUsd(), 'USD') }}
+        <div class="bal__row">
+          <span class="bal__cur">ដុល្លារ</span>
+          <span class="money bal__amt bal__amt--sub" [class.money--expense]="totalCashUsd() < 0">{{ fmtCur(totalCashUsd(), 'USD') }}</span>
         </div>
       </div>
-      <div class="balance__split">
-        <div class="balance__col">
-          <div class="balance__col-label">ចំណូលខែនេះ</div>
-          <div class="money money--income balance__col-val">{{ fmt(active().incomeMinor) }}</div>
+
+      <div class="bal__month">
+        <div class="bal__stat">
+          <span class="bal__stat-ic bal__stat-ic--in">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+          </span>
+          <div class="bal__stat-text">
+            <div class="bal__stat-lbl">ចំណូលខែនេះ</div>
+            <div class="money money--income bal__stat-val">{{ fmt(active().incomeMinor) }}</div>
+          </div>
         </div>
-        <div class="balance__col">
-          <div class="balance__col-label">ចំណាយខែនេះ</div>
-          <div class="money money--expense balance__col-val">{{ fmt(active().expenseMinor) }}</div>
+        <div class="bal__stat">
+          <span class="bal__stat-ic bal__stat-ic--out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </span>
+          <div class="bal__stat-text">
+            <div class="bal__stat-lbl">ចំណាយខែនេះ</div>
+            <div class="money money--expense bal__stat-val">{{ fmt(active().expenseMinor) }}</div>
+          </div>
         </div>
       </div>
     </section>
@@ -213,7 +227,7 @@ import { categoryIconSvg } from '../../core/category-icon';
         max-width: 900px;
         margin: 0 auto;
       }
-      .head, .balance, .networth, .quick {
+      .head, .bal, .networth, .quick {
         grid-column: 1;
       }
       .recent {
@@ -250,16 +264,25 @@ import { categoryIconSvg } from '../../core/category-icon';
     .networth__chevron { color:var(--text-muted); opacity:0.5; flex-shrink:0; }
     .head__bell { width:40px; height:40px; }
 
-    /* Balance summary card — Apple-clean, flat white, hairline divider */
-    .balance { padding: var(--space-5); margin-bottom: var(--space-4); }
-    .balance__label { font-size: 13px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.01em; }
-    .balance__amounts { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 var(--space-4); }
-    .balance__primary { font-size: 34px; font-weight: 600; color: var(--text); line-height: 1.15; letter-spacing: -0.02em; text-align: left; }
-    .balance__secondary { font-size: 18px; font-weight: 500; color: var(--text-muted); text-align: left; }
-    .balance__split { display: flex; gap: var(--space-4); padding-top: var(--space-4); border-top: 0.5px solid var(--hairline); }
-    .balance__col { flex: 1; min-width: 0; }
-    .balance__col-label { font-size: 12px; color: var(--text-muted); margin-bottom: 2px; }
-    .balance__col-val { font-size: 16px; font-weight: 600; text-align: left; }
+    /* Balance card — dual-currency "what you have", calm & clear */
+    .bal { padding: var(--space-5); margin-bottom: var(--space-4); }
+    .bal__label { font-size: 13px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.01em; margin-bottom: var(--space-3); }
+
+    .bal__rows { display: flex; flex-direction: column; gap: var(--space-2); }
+    .bal__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+    .bal__cur { font-size: 13px; color: var(--text-muted); font-weight: 500; flex-shrink: 0; }
+    .bal__amt { font-size: 28px; font-weight: 600; color: var(--text); line-height: 1.2; letter-spacing: -0.02em; }
+    /* Secondary currency a touch smaller so the eye lands on the primary first */
+    .bal__amt--sub { font-size: 20px; font-weight: 500; color: var(--text-muted); }
+
+    .bal__month { display: flex; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 0.5px solid var(--hairline); }
+    .bal__stat { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+    .bal__stat-ic { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .bal__stat-ic--in { background: var(--success-soft); color: var(--success); }
+    .bal__stat-ic--out { background: var(--danger-soft); color: var(--danger); }
+    .bal__stat-text { min-width: 0; }
+    .bal__stat-lbl { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+    .bal__stat-val { font-size: 15px; font-weight: 600; text-align: left; }
 
     /* Safe to Spend Banner */
     .safe-banner {
