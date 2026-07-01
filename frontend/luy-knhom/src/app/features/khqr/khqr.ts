@@ -2,6 +2,7 @@ import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { TelegramService } from '../../core/telegram.service';
 import { PrefsService } from '../../core/prefs.service';
 import { Currency, KhqrResult } from '../../core/models';
@@ -21,6 +22,33 @@ import { formatMoney, toMinor } from '../../core/money';
       <span style="width:40px"></span>
     </header>
 
+    <!-- Live preview card: always visible; amount/currency update as you type,
+         the QR area shows a placeholder until you tap "បង្កើត". -->
+    <div class="khqr-card" [class.khqr-card--live]="!khqr()" id="khqr-card-capture">
+      <div class="khqr-header">
+        <img class="khqr-logo" src="/assets/KHQR_Logo_White.png" alt="KHQR" />
+      </div>
+      <div class="khqr-body">
+        <div class="khqr-summary">
+          <span>{{ merchantName() }}</span>
+          <strong>{{ cardAmountText() }}</strong>
+        </div>
+        <div class="qr-stage">
+          @if (khqr(); as q) {
+            <img class="qr-image" [src]="'data:image/png;base64,' + q.pngBase64" alt="Generated KHQR" />
+            <div class="qr-center-badge" [attr.data-currency]="q.amount.currency">
+              {{ q.amount.currency === 'USD' ? '$' : '៛' }}
+            </div>
+          } @else {
+            <div class="qr-placeholder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" width="46" height="46"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3"/><path d="M21 14v7h-7"/></svg>
+              <span>QR នឹងបង្ហាញ​ពេល​ចុច «បង្កើត»</span>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+
     @if (!khqr()) {
       <div class="kq">
         <p class="kq__lbl">ចំនួនទឹកប្រាក់</p>
@@ -38,28 +66,9 @@ import { formatMoney, toMinor } from '../../core/money';
         </button>
       </div>
     } @else {
-      <div class="kq-res">
-        <div class="khqr-card" id="khqr-card-capture">
-          <div class="khqr-header">
-            <img class="khqr-logo" src="/assets/KHQR_Logo_White.png" alt="KHQR" />
-          </div>
-          <div class="khqr-body">
-            <div class="khqr-summary">
-              <span>{{ khqr()!.personName }}</span>
-              <strong>{{ khqr()!.amount.amountMinor > 0 ? formatMoney(khqr()!.amount) : 'ចំនួន​បើក' }}</strong>
-            </div>
-            <div class="qr-stage">
-              <img class="qr-image" [src]="'data:image/png;base64,' + khqr()!.pngBase64" alt="Generated KHQR" />
-              <div class="qr-center-badge" [attr.data-currency]="khqr()!.amount.currency">
-                {{ khqr()!.amount.currency === 'USD' ? '$' : '៛' }}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="kq-res__acts">
-          <button class="btn btn--ghost" (click)="resetKhqr()">បង្កើត​ថ្មី</button>
-          <button class="btn btn--primary" (click)="shareKhqr()">ចែករំលែក</button>
-        </div>
+      <div class="kq-res__acts">
+        <button class="btn btn--ghost" (click)="resetKhqr()">បង្កើត​ថ្មី</button>
+        <button class="btn btn--primary" (click)="shareKhqr()">ចែករំលែក</button>
       </div>
     }
   `,
@@ -88,9 +97,17 @@ import { formatMoney, toMinor } from '../../core/money';
     }
     .save:disabled { opacity:0.45; cursor:not-allowed; }
 
-    .kq-res { display:flex; flex-direction:column; align-items:center; }
     .kq-res__acts { display:flex; gap:var(--space-3); width:100%; margin-top:var(--space-4); }
     .kq-res__acts .btn { flex:1; }
+
+    /* Placeholder shown inside the card's QR stage before generating. */
+    .qr-placeholder {
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+      width:100%; height:100%; min-height:120px; padding:10%;
+      border:1.5px dashed #d0d0d0; border-radius:12px; color:#b0b0b0; text-align:center;
+    }
+    .qr-placeholder span { font-size:10px; font-weight:500; line-height:1.5; }
+    .khqr-card--live { box-shadow:0 10px 30px rgba(0,0,0,0.06); }
 
     /* ---- Bakong KHQR card reference layout (matches debt-detail's card) ---- */
     .khqr-card {
@@ -151,6 +168,7 @@ import { formatMoney, toMinor } from '../../core/money';
 })
 export class KhqrComponent {
   private api = inject(ApiService);
+  private auth = inject(AuthService);
   private router = inject(Router);
   private tg = inject(TelegramService);
   private prefs = inject(PrefsService);
@@ -161,6 +179,20 @@ export class KhqrComponent {
   protected khqr = signal<KhqrResult | null>(null);
   protected khqrBusy = signal(false);
   protected khqrErr = signal<string | null>(null);
+
+  /** Name shown on the card — the generated invoice's name, else the logged-in user. */
+  merchantName(): string {
+    return this.khqr()?.personName || this.auth.user()?.displayName || 'លុយខ្ញុំ';
+  }
+
+  /** Amount on the card — the live-typed value while editing, the real value once generated. */
+  cardAmountText(): string {
+    const q = this.khqr();
+    if (q) return q.amount.amountMinor > 0 ? formatMoney(q.amount) : 'ចំនួន​បើក';
+    const amt = Number(this.khqrAmount) || 0;
+    if (amt <= 0) return 'ចំនួន​បើក';
+    return formatMoney({ amountMinor: toMinor(amt, this.khqrCurrency()), currency: this.khqrCurrency() });
+  }
 
   back(): void {
     this.router.navigateByUrl('/home');
