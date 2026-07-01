@@ -1,17 +1,16 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
-import { SheetComponent } from '../../core/sheet.component';
-import { Currency, GiftDto, GiftDirection, GiftReciprocityDto, SocialEventType } from '../../core/models';
-import { formatMinor, toMinor } from '../../core/money';
-import { FormsModule } from '@angular/forms';
+import { Currency, GiftDto, GiftReciprocityDto, SocialEventType } from '../../core/models';
+import { formatMinor } from '../../core/money';
 import { DatePipe } from '@angular/common';
 
 interface EventOption { value: SocialEventType; label: string; }
 
 @Component({
   selector: 'app-gifts',
-  imports: [FormsModule, DatePipe, SheetComponent],
+  imports: [DatePipe],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">គ្រឿងជំនួន</span>
@@ -69,50 +68,6 @@ interface EventOption { value: SocialEventType; label: string; }
         </div>
       }
     }
-
-    @if (showForm()) {
-      <app-sheet title="បន្ថែមជំនួន" saveLabel="រក្សាទុក" [busy]="saving()" (close)="closeForm()" (save)="save()">
-        <div class="seg">
-          <button [class.seg__on]="fDirection === 'Given'" (click)="fDirection = 'Given'">ខ្ញុំបានឱ្យ</button>
-          <button [class.seg__on]="fDirection === 'Received'" (click)="fDirection = 'Received'">ខ្ញុំបានទទួល</button>
-        </div>
-
-        <div class="form-group">
-          <label>ឈ្មោះ​អ្នក​ពាក់ព័ន្ធ</label>
-          <input type="text" class="input" [(ngModel)]="fPersonName" placeholder="ឧ. សុខ">
-        </div>
-
-        <div class="form-group">
-          <label>ចំនួនទឹកប្រាក់</label>
-          <div class="input-with-cur">
-            <input type="number" class="input" [(ngModel)]="fAmount" placeholder="0">
-            <select class="input cur-select" [(ngModel)]="fCurrency">
-              <option value="KHR">KHR</option>
-              <option value="USD">USD</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>ឱកាស</label>
-          <select class="input" [(ngModel)]="fEventType">
-            @for (o of eventOptions; track o.value) {
-              <option [value]="o.value">{{ o.label }}</option>
-            }
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>ឈ្មោះ​ឱកាស (Optional)</label>
-          <input type="text" class="input" [(ngModel)]="fEventName" placeholder="ឧ. មង្គលការ​បង​សុខ">
-        </div>
-
-        <div class="form-group">
-          <label>ថ្ងៃ</label>
-          <input type="date" class="input" [(ngModel)]="fDate">
-        </div>
-      </app-sheet>
-    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
@@ -140,26 +95,16 @@ interface EventOption { value: SocialEventType; label: string; }
     .gift__del { background:none; border:none; color:var(--text-muted); padding:4px; cursor:pointer; }
 
     .empty { text-align:center; padding:var(--space-6) 0; color:var(--text-muted); }
-
-    .seg { display:flex; gap:var(--space-2); margin-bottom:var(--space-4); background:var(--bg); padding:4px; border-radius:var(--radius-md); }
-    .seg button { flex:1; padding:var(--space-2); border:none; background:none; border-radius:var(--radius-sm); font-size:13px; font-weight:500; color:var(--text-muted); cursor:pointer; }
-    .seg__on { background:var(--surface)!important; color:var(--text)!important; box-shadow:0 1px 2px rgba(0,0,0,.06); }
-
-    .form-group { margin-bottom:var(--space-3); }
-    .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
-    .input-with-cur { display:flex; gap:var(--space-2); }
-    .cur-select { width:80px; flex-shrink:0; }
   `]
 })
 export class GiftsComponent implements OnInit {
   private api = inject(ApiService);
   private tg = inject(TelegramService);
+  private router = inject(Router);
 
   protected gifts = signal<GiftDto[]>([]);
   protected reciprocity = signal<GiftReciprocityDto[]>([]);
   protected loading = signal(true);
-  protected showForm = signal(false);
-  protected saving = signal(false);
 
   protected eventOptions: EventOption[] = [
     { value: 'Wedding', label: 'មង្គលការ' },
@@ -171,15 +116,6 @@ export class GiftsComponent implements OnInit {
     { value: 'PchumBen', label: 'ភ្ជុំបិណ្ឌ' },
     { value: 'Other', label: 'ផ្សេងៗ' },
   ];
-
-  // Form fields
-  protected fDirection: GiftDirection = 'Given';
-  protected fPersonName = '';
-  protected fAmount = 0;
-  protected fCurrency: Currency = 'KHR';
-  protected fEventType: SocialEventType = 'Wedding';
-  protected fEventName = '';
-  protected fDate = '';
 
   ngOnInit() { this.load(); }
 
@@ -197,33 +133,7 @@ export class GiftsComponent implements OnInit {
   eventLabel(t: SocialEventType) { return this.eventOptions.find(o => o.value === t)?.label ?? t; }
 
   openNew() {
-    this.fDirection = 'Given';
-    this.fPersonName = '';
-    this.fAmount = 0;
-    this.fCurrency = 'KHR';
-    this.fEventType = 'Wedding';
-    this.fEventName = '';
-    this.fDate = new Date().toISOString().split('T')[0];
-    this.showForm.set(true);
-  }
-
-  closeForm() { this.showForm.set(false); }
-
-  save() {
-    if (!this.fPersonName.trim() || this.fAmount <= 0) return;
-    this.saving.set(true);
-    this.api.createGift({
-      direction: this.fDirection,
-      amountMinor: toMinor(this.fAmount, this.fCurrency),
-      currency: this.fCurrency,
-      eventType: this.fEventType,
-      personName: this.fPersonName.trim(),
-      eventName: this.fEventName.trim() || null,
-      date: this.fDate ? new Date(this.fDate).toISOString() : null,
-    }).subscribe({
-      next: () => { this.saving.set(false); this.closeForm(); this.load(); },
-      error: () => this.saving.set(false),
-    });
+    this.router.navigateByUrl('/gifts/new');
   }
 
   async remove(g: GiftDto) {

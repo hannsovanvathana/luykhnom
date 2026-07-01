@@ -1,15 +1,14 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
-import { SheetComponent } from '../../core/sheet.component';
-import { Currency, Money, TontineDto } from '../../core/models';
+import { Money, TontineDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
 
 @Component({
   selector: 'app-tontine',
-  imports: [FormsModule, DatePipe, SheetComponent],
+  imports: [DatePipe],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">ឆេតៀម</span>
@@ -72,44 +71,6 @@ import { formatMinor } from '../../core/money';
         }
       </div>
     }
-
-    @if (showForm()) {
-      <app-sheet title="បង្កើតឆេតៀមថ្មី" saveLabel="រក្សាទុក" [busy]="busy()" (close)="closeForm()" (save)="save()">
-        <div class="form-group">
-          <label>ឈ្មោះក្រុម</label>
-          <input type="text" class="field" [(ngModel)]="fName" placeholder="ឧ. ឆេតៀមការិយាល័យ">
-        </div>
-
-        <div class="form-group">
-          <label>ប្រាក់ចូលម្នាក់ក្នុងមួយវេន</label>
-          <div class="input-with-cur">
-            <input type="number" class="field" [(ngModel)]="fContribution" placeholder="0">
-            <select class="field cur-select" [(ngModel)]="fCurrency">
-              <option value="KHR">KHR</option>
-              <option value="USD">USD</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group two">
-          <div>
-            <label>រយៈពេលវេន (ថ្ងៃ)</label>
-            <input type="number" class="field" [(ngModel)]="fInterval" placeholder="30">
-          </div>
-          <div>
-            <label>ថ្ងៃចាប់ផ្ដើម</label>
-            <input type="date" class="field" [(ngModel)]="fStart">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>សមាជិក (មួយជួរម្នាក់ តាមលំដាប់ទទួល)</label>
-          <textarea class="field area" rows="4" [(ngModel)]="fMembers" placeholder="សុខ&#10;ដារា&#10;..."></textarea>
-        </div>
-
-        @if (err()) { <p class="err">{{ err() }}</p> }
-      </app-sheet>
-    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
@@ -144,29 +105,16 @@ import { formatMinor } from '../../core/money';
     .form-group { margin-bottom:var(--space-3); }
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .form-group.two { display:flex; gap:var(--space-3); }
-    .form-group.two > div { flex:1; }
-    .input-with-cur { display:flex; gap:var(--space-2); }
-    .cur-select { width:84px; flex-shrink:0; }
-    .area { resize:none; line-height:1.7; }
-    .err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
   `],
 })
 export class TontineComponent implements OnInit {
   private api = inject(ApiService);
   private tg = inject(TelegramService);
+  private router = inject(Router);
 
   protected tontines = signal<TontineDto[]>([]);
   protected loading = signal(true);
-  protected showForm = signal(false);
   protected busy = signal(false);
-  protected err = signal<string | null>(null);
-
-  protected fName = '';
-  protected fContribution = 0;
-  protected fCurrency: Currency = 'KHR';
-  protected fInterval = 30;
-  protected fStart = new Date().toISOString().slice(0, 10);
-  protected fMembers = '';
 
   ngOnInit(): void { this.load(); }
 
@@ -186,40 +134,7 @@ export class TontineComponent implements OnInit {
   }
 
   openNew(): void {
-    this.fName = '';
-    this.fContribution = 0;
-    this.fCurrency = 'KHR';
-    this.fInterval = 30;
-    this.fStart = new Date().toISOString().slice(0, 10);
-    this.fMembers = '';
-    this.err.set(null);
-    this.showForm.set(true);
-  }
-
-  closeForm(): void { this.showForm.set(false); }
-
-  save(): void {
-    const names = this.fMembers.split('\n').map((n) => n.trim()).filter((n) => n.length > 0);
-    if (!this.fName.trim()) { this.err.set('សូមបញ្ចូលឈ្មោះក្រុម'); return; }
-    if (this.fContribution <= 0) { this.err.set('សូមបញ្ចូលប្រាក់ចូល'); return; }
-    if (names.length < 2) { this.err.set('ត្រូវការសមាជិកយ៉ាងតិច ២ នាក់'); return; }
-
-    const contributionMinor = this.fCurrency === 'USD'
-      ? Math.round(this.fContribution * 100)
-      : Math.round(this.fContribution);
-
-    this.busy.set(true);
-    this.api.createTontine({
-      name: this.fName.trim(),
-      contributionMinor,
-      currency: this.fCurrency,
-      intervalDays: this.fInterval > 0 ? this.fInterval : 30,
-      startDate: new Date(this.fStart).toISOString(),
-      memberNames: names,
-    }).subscribe({
-      next: () => { this.busy.set(false); this.closeForm(); this.load(); },
-      error: (e) => { this.busy.set(false); this.err.set(e?.error?.error || 'រក្សាទុកមិនបាន'); },
-    });
+    this.router.navigateByUrl('/tontine/new');
   }
 
   advance(t: TontineDto): void {

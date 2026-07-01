@@ -1,15 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
-import { TelegramService } from '../../core/telegram.service';
-import { SheetComponent } from '../../core/sheet.component';
 import { Currency, GoalDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
-import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 
 @Component({
   selector: 'app-goals',
-  imports: [FormsModule, DatePipe, SheetComponent],
+  imports: [DatePipe],
   template: `
     <div class="app-bar">
       <span class="app-bar__title">គោលដៅសន្សំ</span>
@@ -49,43 +47,6 @@ import { DatePipe } from '@angular/common';
         }
       </div>
     }
-
-    <!-- Modal Form -->
-    @if (showForm()) {
-      <app-sheet [title]="editingId() ? 'កែប្រែគោលដៅ' : 'បង្កើតគោលដៅថ្មី'" saveLabel="រក្សាទុក" (close)="closeForm()" (save)="saveGoal()">
-        <div class="form-group">
-          <label>ឈ្មោះគោលដៅ</label>
-          <input type="text" class="field" [(ngModel)]="fTitle" placeholder="ឧ. ទិញកុំព្យូទ័រ">
-        </div>
-
-        <div class="form-group">
-          <label>ចំនួនទឹកប្រាក់គោលដៅ</label>
-          <div class="input-with-cur">
-            <input type="number" class="field" [(ngModel)]="fTarget" placeholder="0">
-            <select class="field cur-select" [(ngModel)]="fCurrency" [disabled]="editingId() !== null">
-              <option value="KHR">KHR</option>
-              <option value="USD">USD</option>
-            </select>
-          </div>
-        </div>
-
-        @if (editingId()) {
-          <div class="form-group">
-            <label>ចំនួនសន្សំបានបច្ចុប្បន្ន</label>
-            <input type="number" class="field" [(ngModel)]="fCurrent" placeholder="0">
-          </div>
-        }
-
-        <div class="form-group">
-          <label>ថ្ងៃកំណត់ (Optional)</label>
-          <input type="date" class="field" [(ngModel)]="fDate">
-        </div>
-
-        @if (editingId()) {
-          <button class="btn btn--danger goal-del" (click)="deleteGoal()">លុបគោលដៅ</button>
-        }
-      </app-sheet>
-    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
@@ -106,30 +67,14 @@ import { DatePipe } from '@angular/common';
 
     .empty { text-align:center; padding:var(--space-6) 0; color:var(--text-muted); }
     .empty__icon { display:flex; justify-content:center; color:var(--text-muted); margin-bottom:var(--space-3); }
-    
-    .form-group { margin-bottom:var(--space-3); }
-    .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
-    .input-with-cur { display:flex; gap:var(--space-2); }
-    .cur-select { width:80px; flex-shrink:0; }
-    .goal-del { width:100%; margin-top:var(--space-4); background:var(--danger-soft); color:var(--danger); }
   `]
 })
 export class GoalsComponent implements OnInit {
   private api = inject(ApiService);
-  private tg = inject(TelegramService);
-  
+  private router = inject(Router);
+
   protected goals = signal<GoalDto[]>([]);
   protected loading = signal(true);
-  
-  protected showForm = signal(false);
-  protected editingId = signal<number | null>(null);
-  
-  // Form fields
-  protected fTitle = '';
-  protected fTarget = 0;
-  protected fCurrent = 0;
-  protected fCurrency: Currency = 'KHR';
-  protected fDate = '';
 
   ngOnInit() {
     this.load();
@@ -153,66 +98,10 @@ export class GoalsComponent implements OnInit {
   }
 
   openNew() {
-    this.editingId.set(null);
-    this.fTitle = '';
-    this.fTarget = 0;
-    this.fCurrent = 0;
-    this.fCurrency = 'KHR';
-    this.fDate = '';
-    this.showForm.set(true);
+    this.router.navigateByUrl('/goals/new');
   }
 
   openEdit(g: GoalDto) {
-    this.editingId.set(g.id);
-    this.fTitle = g.title;
-    this.fTarget = g.currency === 'USD' ? g.targetAmountMinor / 100 : g.targetAmountMinor;
-    this.fCurrent = g.currency === 'USD' ? g.currentAmountMinor / 100 : g.currentAmountMinor;
-    this.fCurrency = g.currency;
-    this.fDate = g.targetDate ? g.targetDate.split('T')[0] : '';
-    this.showForm.set(true);
-  }
-
-  closeForm() {
-    this.showForm.set(false);
-  }
-
-  saveGoal() {
-    if (!this.fTitle || this.fTarget <= 0) return;
-    
-    const targetMinor = this.fCurrency === 'USD' ? Math.round(this.fTarget * 100) : Math.round(this.fTarget);
-    const currentMinor = this.fCurrency === 'USD' ? Math.round(this.fCurrent * 100) : Math.round(this.fCurrent);
-    
-    const targetDate = this.fDate ? new Date(this.fDate).toISOString() : null;
-
-    if (this.editingId()) {
-      this.api.updateGoal(this.editingId()!, {
-        title: this.fTitle,
-        targetAmountMinor: targetMinor,
-        currentAmountMinor: currentMinor,
-        targetDate
-      }).subscribe(() => {
-        this.closeForm();
-        this.load();
-      });
-    } else {
-      this.api.createGoal({
-        title: this.fTitle,
-        targetAmountMinor: targetMinor,
-        currency: this.fCurrency,
-        targetDate
-      }).subscribe(() => {
-        this.closeForm();
-        this.load();
-      });
-    }
-  }
-
-  async deleteGoal() {
-    if (!this.editingId()) return;
-    if (!(await this.tg.confirm('តើអ្នកពិតជាចង់លុបមែនទេ?'))) return;
-    this.api.deleteGoal(this.editingId()!).subscribe(() => {
-      this.closeForm();
-      this.load();
-    });
+    this.router.navigate(['/goals', g.id, 'edit']);
   }
 }
