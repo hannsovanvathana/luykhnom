@@ -130,9 +130,6 @@ import { categoryIconSvg } from '../../core/category-icon';
     <section class="recent">
       <div class="recent__head">
         <h2 class="recent__title">ប្រតិបត្តិការថ្មីៗ</h2>
-        @if (txs().length > 0) {
-          <button class="recent__all" (click)="seeAll()">មើលទាំងអស់</button>
-        }
       </div>
       @if (loading()) {
         <div class="list">
@@ -358,7 +355,6 @@ import { categoryIconSvg } from '../../core/category-icon';
     /* Recent transactions */
     .recent__head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:var(--space-3); }
     .recent__title { font-size:15px; font-weight:600; }
-    .recent__all { background:none; border:none; color:var(--accent); font-size:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); padding:0; }
     .list { background:var(--surface); backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur); border:var(--glass-border); border-radius:var(--radius-lg); overflow:hidden; box-shadow:var(--glass-shadow); }
     .row {
       display:flex; align-items:center; gap:var(--space-3); padding:13px var(--space-4);
@@ -629,10 +625,6 @@ export class HomeComponent implements OnInit {
 
   edit(t: TransactionDto): void {
     this.router.navigate(['/edit', t.id]);
-  }
-
-  seeAll(): void {
-    this.router.navigateByUrl('/history');
   }
 
   openChat(): void {
