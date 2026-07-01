@@ -586,10 +586,13 @@ export class HomeComponent implements OnInit {
 
   clickNotification(n: NotificationDto): void {
     if (!n.isRead) {
-      this.api.markNotificationRead(n.id).subscribe(() => {
-        this.notifications.update((list) =>
-          list.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
-        );
+      this.api.markNotificationRead(n.id).subscribe({
+        next: () => {
+          this.notifications.update((list) =>
+            list.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
+          );
+        },
+        error: () => { /* non-fatal — leave state as-is rather than crashing the app */ },
       });
     }
     this.showNotifications.set(false);
@@ -600,10 +603,13 @@ export class HomeComponent implements OnInit {
 
   markRead(event: Event, n: NotificationDto): void {
     event.stopPropagation();
-    this.api.markNotificationRead(n.id).subscribe(() => {
-      this.notifications.update((list) =>
-        list.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
-      );
+    this.api.markNotificationRead(n.id).subscribe({
+      next: () => {
+        this.notifications.update((list) =>
+          list.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
+        );
+      },
+      error: () => { /* non-fatal — leave state as-is rather than crashing the app */ },
     });
   }
 

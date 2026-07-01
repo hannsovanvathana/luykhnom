@@ -264,15 +264,18 @@ export class SettingsComponent implements OnInit {
 
   exportCsv() {
     const month = new Date().toISOString().slice(0, 7);
-    this.api.exportTransactionsCsv(month).subscribe((blob) => {
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `LuyKnhom_${month}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
+    this.api.exportTransactionsCsv(month).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `LuyKnhom_${month}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+      },
+      error: () => { this.tg.alert('នាំចេញមិនបាន'); },
     });
   }
 

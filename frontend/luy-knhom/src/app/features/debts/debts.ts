@@ -314,7 +314,10 @@ export class DebtsComponent implements OnInit {
         this.tg.haptic();
         this.tg.alert(res.message);
         // Refresh the list to update "Just now" dots
-        this.api.listDebts().subscribe(d => this.debts.set(d));
+        this.api.listDebts().subscribe({
+          next: (d) => this.debts.set(d),
+          error: () => { /* non-fatal refresh */ },
+        });
       },
       error: (e) => {
         this.busyCollect.set(false);

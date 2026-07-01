@@ -141,6 +141,9 @@ export class GiftsComponent implements OnInit {
 
   async remove(g: GiftDto) {
     if (!(await this.tg.confirm('តើអ្នកពិតជាចង់លុបមែនទេ?'))) return;
-    this.api.deleteGift(g.id).subscribe(() => this.load());
+    this.api.deleteGift(g.id).subscribe({
+      next: () => this.load(),
+      error: () => { this.tg.alert('លុបមិនបាន'); },
+    });
   }
 }

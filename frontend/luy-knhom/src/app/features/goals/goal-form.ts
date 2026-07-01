@@ -132,14 +132,20 @@ export class GoalFormComponent implements OnInit {
         targetAmountMinor: targetMinor,
         currentAmountMinor: currentMinor,
         targetDate,
-      }).subscribe(() => { this.tg.haptic(); this.back(); });
+      }).subscribe({
+        next: () => { this.tg.haptic(); this.back(); },
+        error: () => { this.tg.alert('រក្សាទុកមិនបាន'); },
+      });
     } else {
       this.api.createGoal({
         title: this.fTitle,
         targetAmountMinor: targetMinor,
         currency: this.fCurrency,
         targetDate,
-      }).subscribe(() => { this.tg.haptic(); this.back(); });
+      }).subscribe({
+        next: () => { this.tg.haptic(); this.back(); },
+        error: () => { this.tg.alert('រក្សាទុកមិនបាន'); },
+      });
     }
   }
 
@@ -147,6 +153,9 @@ export class GoalFormComponent implements OnInit {
     const id = this.editingId();
     if (!id) return;
     if (!(await this.tg.confirm('តើអ្នកពិតជាចង់លុបមែនទេ?'))) return;
-    this.api.deleteGoal(id).subscribe(() => { this.tg.haptic(); this.back(); });
+    this.api.deleteGoal(id).subscribe({
+      next: () => { this.tg.haptic(); this.back(); },
+      error: () => { this.tg.alert('លុបមិនបាน'); },
+    });
   }
 }

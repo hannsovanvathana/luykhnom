@@ -202,6 +202,9 @@ export class WalletsComponent implements OnInit {
 
   async remove(w: WalletDto): Promise<void> {
     if (!(await this.tg.confirm(`លុបកាបូប "${w.name}"? ប្រតិបត្តិការនឹងលែងភ្ជាប់នឹងកាបូបនេះ។`))) return;
-    this.api.deleteWallet(w.id).subscribe(() => this.load());
+    this.api.deleteWallet(w.id).subscribe({
+      next: () => this.load(),
+      error: () => { this.tg.alert('លុបមិនបាន'); },
+    });
   }
 }

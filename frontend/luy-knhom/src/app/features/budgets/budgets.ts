@@ -150,8 +150,9 @@ export class BudgetsComponent implements OnInit {
     this.loading.set(true);
     
     // Load expense categories
-    this.http.get<Category[]>(`${environment.apiBase}/categories`).subscribe(cats => {
-      this.categories.set(cats.filter(c => c.type === 'Expense'));
+    this.http.get<Category[]>(`${environment.apiBase}/categories`).subscribe({
+      next: (cats) => { this.categories.set(cats.filter(c => c.type === 'Expense')); },
+      error: () => { /* non-fatal — categories stay empty rather than crashing the app */ },
     });
 
     // Load budgets for current month

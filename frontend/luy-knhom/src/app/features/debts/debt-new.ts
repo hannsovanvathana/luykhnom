@@ -209,9 +209,12 @@ export class DebtNewComponent implements OnInit {
       next: (updated) => {
         this.busy.set(false);
         this.editingPerson.set(false);
-        this.api.listPersons().subscribe((ps) => {
-          this.persons.set(ps);
-          this.personId.set(updated.id);
+        this.api.listPersons().subscribe({
+          next: (ps) => {
+            this.persons.set(ps);
+            this.personId.set(updated.id);
+          },
+          error: () => { /* non-fatal refresh */ },
         });
         this.tg.haptic();
       },
@@ -230,8 +233,9 @@ export class DebtNewComponent implements OnInit {
       next: () => {
         this.busy.set(false);
         this.personId.set(null);
-        this.api.listPersons().subscribe((ps) => {
-          this.persons.set(ps);
+        this.api.listPersons().subscribe({
+          next: (ps) => { this.persons.set(ps); },
+          error: () => { /* non-fatal refresh */ },
         });
         this.tg.haptic();
       },

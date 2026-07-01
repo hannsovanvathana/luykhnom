@@ -148,6 +148,9 @@ export class TontineComponent implements OnInit {
 
   async remove(t: TontineDto): Promise<void> {
     if (!(await this.tg.confirm(`លុបឆេតៀម "${t.name}"?`))) return;
-    this.api.deleteTontine(t.id).subscribe(() => this.load());
+    this.api.deleteTontine(t.id).subscribe({
+      next: () => this.load(),
+      error: () => { this.tg.alert('លុបមិនបាន'); },
+    });
   }
 }
