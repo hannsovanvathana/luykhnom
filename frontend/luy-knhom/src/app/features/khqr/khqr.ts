@@ -23,12 +23,6 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       <span style="width:40px"></span>
     </header>
 
-    <!-- TEMP build marker — lets us confirm the phone is running fresh code.
-         Remove once the cache issue is confirmed fixed. -->
-    <p style="text-align:center;font-size:11px;color:var(--accent);font-weight:600;margin:-8px 0 12px;">
-      ● BUILD v4 · share-canvas
-    </p>
-
     <!-- Live preview card: always visible; amount/currency update as you type.
          The page auto-generates on load, so the QR stage only shows a spinner
          for the brief moment before the first invoice comes back. -->
