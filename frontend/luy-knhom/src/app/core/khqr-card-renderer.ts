@@ -90,13 +90,19 @@ export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | nul
   if (!ctx) return null;
 
   // Load fonts + the KHQR logo + the QR image in parallel before drawing anything.
+  // Pass the ACTUAL text (name, amount, and both currency signs) to fonts.load so the
+  // exact glyphs we're about to paint — especially the Khmer riel sign ៛ (U+17DB) —
+  // are guaranteed resolved before drawing; otherwise the first paint can fall back to
+  // a system font and the shared image shows a wrong-looking sign.
+  const latinText = `${data.merchantName}${data.amountText}$`;
+  const khmerText = `${data.merchantName}${data.amountText}៛`;
   const fontsReady = (async () => {
     try {
       await Promise.all([
-        document.fonts.load('500 32px "Poppins"'),
-        document.fonts.load('700 64px "Poppins"'),
-        document.fonts.load('500 32px "MiSans Khmer"'),
-        document.fonts.load('700 64px "MiSans Khmer"'),
+        document.fonts.load('500 40px "Poppins"', latinText),
+        document.fonts.load('700 68px "Poppins"', latinText),
+        document.fonts.load('500 40px "MiSans Khmer"', khmerText),
+        document.fonts.load('700 68px "MiSans Khmer"', khmerText),
       ]);
       await document.fonts.ready;
     } catch { /* fall back to default sans-serif if self-hosted fonts aren't ready */ }
@@ -156,11 +162,17 @@ export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | nul
   y += CARD_H * 0.045;
 
   // QR — drawn with smoothing OFF so the modules stay sharp at any output size.
+  // Guard against a non-square source PNG: stretching a rectangular image into a
+  // square destination would shift the QR pattern's visual center away from the
+  // badge's mathematical center, so crop to a centered square first if needed.
   const qrSize = CARD_W - padX * 2;
   const qrX = padX;
   const qrY = y;
+  const srcSize = Math.min(qrImg.naturalWidth || qrImg.width, qrImg.naturalHeight || qrImg.height);
+  const srcX = ((qrImg.naturalWidth || qrImg.width) - srcSize) / 2;
+  const srcY = ((qrImg.naturalHeight || qrImg.height) - srcSize) / 2;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+  ctx.drawImage(qrImg, srcX, srcY, srcSize, srcSize, qrX, qrY, qrSize, qrSize);
   ctx.imageSmoothingEnabled = true;
 
   // Center currency badge.
@@ -182,10 +194,17 @@ export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | nul
   const badgeFont = isKhmerChar(data.currencySymbol) ? 'MiSans Khmer' : 'Poppins';
   ctx.font = `700 ${Math.round(badgeR * 1.15)}px "${badgeFont}", sans-serif`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(data.currencySymbol, cx, cy + 2);
-  ctx.textAlign = 'left';
+  // Center on the glyph's real ink box, not the font's em box: the riel sign ៛ and the
+  // dollar sign $ have very different ascent/descent, so a fixed baseline nudge leaves
+  // one of them looking off-center. Measuring the actual bounding box centers either
+  // sign exactly inside the circle.
   ctx.textBaseline = 'alphabetic';
+  const gm = ctx.measureText(data.currencySymbol);
+  const ascent = gm.actualBoundingBoxAscent || badgeR * 0.7;
+  const descent = gm.actualBoundingBoxDescent || 0;
+  const baselineY = cy + (ascent - descent) / 2;
+  ctx.fillText(data.currencySymbol, cx, baselineY);
+  ctx.textAlign = 'left';
 
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/png', 1));
 }

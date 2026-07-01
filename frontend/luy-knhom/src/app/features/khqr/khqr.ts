@@ -71,6 +71,9 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
         </button>
         @if (khqr()) {
           <button class="btn btn--primary" style="flex: 1; margin-top: 0; padding: 15px;" (click)="shareKhqr()">ចែករំលែក</button>
+          <button class="kq-dl" type="button" (click)="downloadKhqr()" [disabled]="khqrBusy()" aria-label="ទាញយករូបភាព" title="ទាញយករូបភាព">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+          </button>
         }
       </div>
     </div>
@@ -102,6 +105,17 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
 
     .kq-res__acts { display:flex; gap:var(--space-3); width:100%; margin-top:var(--space-4); }
     .kq-res__acts .btn { flex:1; }
+
+    /* Compact icon button to save the high-res KHQR card image. */
+    .kq-dl {
+      flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+      width:52px; align-self:stretch; padding:0;
+      border:0.5px solid var(--hairline); background:var(--surface);
+      border-radius:var(--radius-md); color:var(--text); cursor:pointer;
+      transition:background .15s ease, transform .12s ease;
+    }
+    .kq-dl:active { transform:scale(0.94); background:var(--bg); }
+    .kq-dl:disabled { opacity:0.45; cursor:not-allowed; }
 
     /* Spinner shown briefly in the QR stage while the first invoice loads. */
     .qr-spinner {
@@ -157,7 +171,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       position: relative; min-height: 0; display: grid; place-items: center;
       padding: 2%; border-radius: 14px; background: #ffffff;
     }
-    .qr-image { width: 100%; height: auto; display: block; }
+    .qr-image { width: 100%; height: auto; aspect-ratio: 1 / 1; display: block; }
     .qr-center-badge {
       position: absolute; inset: 50% auto auto 50%; width: 38px; height: 38px;
       display: grid; place-items: center; transform: translate(-50%, -50%);
@@ -289,6 +303,39 @@ export class KhqrComponent implements OnInit {
       await navigator.clipboard.writeText(msg);
       this.tg.alert('បាន​ចម្លង​សារ');
     }
+  }
+
+  /** Save the styled KHQR card as a high-resolution PNG to the user's device.
+   * Uses the same native-canvas renderer as sharing, so the downloaded file is the
+   * crisp 1000×1450 card — not a blurry screenshot. Falls back to the raw QR PNG. */
+  async downloadKhqr(): Promise<void> {
+    const q = this.khqr();
+    if (this.khqrBusy() || !q) return;
+    try {
+      const blob = await renderKhqrCardBlob({
+        merchantName: this.merchantName(),
+        amountText: this.cardAmountText(),
+        currencySymbol: q.amount.currency === 'USD' ? '$' : '៛',
+        qrPngBase64: q.pngBase64,
+      });
+      if (blob) {
+        this.triggerDownload(URL.createObjectURL(blob), `KHQR-${this.merchantName()}.png`, true);
+        this.tg.haptic();
+        return;
+      }
+    } catch { /* fall through to the raw-QR download below */ }
+    // Fallback: at least save the bare QR PNG the backend returned.
+    this.triggerDownload(`data:image/png;base64,${q.pngBase64}`, 'khqr.png', false);
+  }
+
+  private triggerDownload(url: string, filename: string, revoke: boolean): void {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (revoke) URL.revokeObjectURL(url);
   }
 
   private async pngToFile(b64: string): Promise<File | null> {

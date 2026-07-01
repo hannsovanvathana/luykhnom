@@ -115,6 +115,9 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
             <div class="qr__waiting"><span class="qr__dot"></span> កំពុងរង់ចាំការទូទាត់…</div>
             <div class="qr__actions">
               <button class="act act--accent" (click)="share(q)">ចែករំលែក</button>
+              <button class="act act--icon" (click)="downloadCard(q)" aria-label="ទាញយករូបភាព" title="ទាញយករូបភាព">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+              </button>
               <button class="act act--ok" (click)="confirmKhqr(q)" [disabled]="confirmBusy()">
                 @if (confirmBusy()) { <span>កំពុង…</span> }
                 @else {
@@ -202,6 +205,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     .act svg { flex-shrink:0; }
     .act--accent { background:var(--accent); color:var(--accent-text); border-color:transparent; }
     .act--ok { background:var(--success); color:#fff; border-color:transparent; }
+    .act--icon { flex:0 0 auto; width:48px; padding:13px 0; }
     .act:disabled { opacity:.55; cursor:default; }
     .qr__actions { display:flex; gap:var(--space-2); }
     .qr__hint { color:var(--text-muted); font-size:12px; line-height:1.7; margin-top:var(--space-2); }
@@ -322,6 +326,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     .qr-image {
       width: 100%;
       height: auto;
+      aspect-ratio: 1 / 1;
       display: block;
     }
     .qr-center-badge {
@@ -678,6 +683,35 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
       /* fall through to the raw-QR share below */
     }
     await this.shareTextAndPng(msg, q.pngBase64);
+  }
+
+  /** Save the styled KHQR card as a high-resolution PNG. Same native-canvas renderer
+   * as share(), so the file is the crisp 1000×1450 card, not a screenshot. */
+  async downloadCard(q: KhqrResult): Promise<void> {
+    try {
+      const blob = await renderKhqrCardBlob({
+        merchantName: this.ownerName(),
+        amountText: formatMoney(q.amount),
+        currencySymbol: q.amount.currency === 'USD' ? '$' : '៛',
+        qrPngBase64: q.pngBase64,
+      });
+      if (blob) {
+        this.saveBlobUrl(URL.createObjectURL(blob), `KHQR-${this.ownerName()}.png`, true);
+        this.tg.haptic();
+        return;
+      }
+    } catch { /* fall through to the raw-QR download below */ }
+    this.saveBlobUrl(`data:image/png;base64,${q.pngBase64}`, 'khqr.png', false);
+  }
+
+  private saveBlobUrl(url: string, filename: string, revoke: boolean): void {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (revoke) URL.revokeObjectURL(url);
   }
 
   async shareTextAndPng(text: string, pngBase64?: string | null): Promise<void> {
