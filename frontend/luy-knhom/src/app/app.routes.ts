@@ -13,6 +13,7 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'home' },
       { path: 'home', loadComponent: () => import('./features/home/home').then((m) => m.HomeComponent) },
+      { path: 'khqr', loadComponent: () => import('./features/khqr/khqr').then((m) => m.KhqrComponent) },
       { path: 'add', loadComponent: () => import('./features/add-transaction/add-transaction').then((m) => m.AddTransactionComponent) },
       { path: 'edit/:id', loadComponent: () => import('./features/add-transaction/add-transaction').then((m) => m.AddTransactionComponent) },
       { path: 'history', loadComponent: () => import('./features/history/history').then((m) => m.HistoryComponent) },
@@ -20,6 +21,9 @@ export const routes: Routes = [
       { path: 'report', loadComponent: () => import('./features/report/report').then((m) => m.ReportComponent) },
       { path: 'debts', loadComponent: () => import('./features/debts/debts').then((m) => m.DebtsComponent) },
       { path: 'debts/new', loadComponent: () => import('./features/debts/debt-new').then((m) => m.DebtNewComponent) },
+      { path: 'debts/:id/edit', loadComponent: () => import('./features/debt-detail/debt-edit').then((m) => m.DebtEditComponent) },
+      { path: 'debts/:id/pay', loadComponent: () => import('./features/debt-detail/debt-pay').then((m) => m.DebtPayComponent) },
+      { path: 'debts/:id/installments', loadComponent: () => import('./features/debt-detail/debt-installments').then((m) => m.DebtInstallmentsComponent) },
       { path: 'debts/:id', loadComponent: () => import('./features/debt-detail/debt-detail').then((m) => m.DebtDetailComponent) },
       { path: 'goals', loadComponent: () => import('./features/goals/goals').then((m) => m.GoalsComponent) },
       { path: 'goals/new', loadComponent: () => import('./features/goals/goal-form').then((m) => m.GoalFormComponent) },

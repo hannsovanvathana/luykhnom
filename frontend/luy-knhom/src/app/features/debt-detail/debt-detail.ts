@@ -1,18 +1,17 @@
 import { Component, OnDestroy, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, catchError, interval, of, switchMap, take } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
 import { AuthService } from '../../core/auth.service';
-import { DebtDetail, DebtDirection, KhqrResult, Money, ReminderResult } from '../../core/models';
-import { formatMoney, toMinor } from '../../core/money';
+import { DebtDetail, KhqrResult, Money } from '../../core/models';
+import { formatMoney } from '../../core/money';
 
 @Component({
   selector: 'app-debt-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DatePipe],
+  imports: [DatePipe],
   template: `
     <header class="dh">
       <button class="dh__icon" (click)="back()" aria-label="back">
@@ -38,33 +37,12 @@ import { formatMoney, toMinor } from '../../core/money';
           នៅសល់ពី {{ formatMoney(det.debt.principal) }} · សងរួច {{ formatMoney(det.debt.paid) }}
         </div>
         @if (det.debt.note) { <div class="card__note">{{ det.debt.note }}</div> }
-        
-
       </section>
-
-      @if (showEdit()) {
-        <section class="editp card card--pad">
-          <div class="seg editp__seg">
-            <button class="seg__b" [class.seg__b--income]="editDir() === 'Receivable'" (click)="editDir.set('Receivable')">គេជំពាក់ខ្ញុំ</button>
-            <button class="seg__b" [class.seg__b--expense]="editDir() === 'Payable'" (click)="editDir.set('Payable')">ខ្ញុំជំពាក់គេ</button>
-          </div>
-          <label class="editp__l">ចំនួនទឹកប្រាក់ ({{ det.debt.principal.currency }})</label>
-          <input class="field money" type="number" inputmode="decimal" [(ngModel)]="editAmount" />
-          <label class="editp__l">ថ្ងៃផុតកំណត់ (មិនបង្ខំ)</label>
-          <input class="field" type="date" [(ngModel)]="editDue" />
-          <label class="editp__l">កំណត់ចំណាំ</label>
-          <input class="field" [(ngModel)]="editNote" placeholder="ចំណាំ" />
-          <div class="editp__btns">
-            <button class="act" (click)="showEdit.set(false)">បោះបង់</button>
-            <button class="act act--accent" (click)="saveEdit(det)" [disabled]="editAmount <= 0 || busy()">រក្សាទុក</button>
-          </div>
-        </section>
-      }
 
       <div class="actions">
         @if (det.debt.remaining.amountMinor > 0) {
-          <button class="act" (click)="showPay.set(!showPay()); showInst.set(false)">កត់ត្រាការសង</button>
-          <button class="act" (click)="showInst.set(!showInst()); showPay.set(false)">បង់រំលស់</button>
+          <button class="act" (click)="goPay()">កត់ត្រាការសង</button>
+          <button class="act" (click)="goInstallments()">បង់រំលស់</button>
           @if (det.debt.direction === 'Receivable') {
             <button class="act" (click)="remind(det)" [disabled]="remindBusy()">
               @if (remindBusy()) { <span>កំពុង…</span> }
@@ -91,36 +69,6 @@ import { formatMoney, toMinor } from '../../core/money';
         <div class="reminded-at">
           បានរំលឹកចុងក្រោយ៖ {{ formatTimeago(det.debt.lastRemindedAt) }}
         </div>
-      }
-
-      @if (showPay()) {
-        <section class="pay">
-          <input class="field money" type="number" inputmode="decimal" [(ngModel)]="payAmount"
-            [placeholder]="'ចំនួនទឹកប្រាក់ (' + det.debt.remaining.currency + ')'" />
-          
-          <label class="editp__l" style="margin-bottom: 4px;">ភ្ជាប់វិក្កយបត្រ (មិនបង្ខំ)</label>
-          <input class="field file-field" type="file" accept="image/*" (change)="onFileSelected($event)" />
-          
-          <button class="field-btn" (click)="pay(det)" [disabled]="payAmount <= 0 || payBusy()">បញ្ជាក់ការសង</button>
-        </section>
-      }
-      
-      @if (showInst()) {
-        <section class="editp card card--pad" style="margin-bottom: 16px;">
-          <h3 style="margin: 0; font-size: 15px;">បំបែកជាការបង់រំលស់</h3>
-          <p style="font-size: 13px; color: var(--text-muted); margin: 4px 0 12px;">បំណុលនេះនឹងត្រូវបំបែកជាបំណុលតូចៗ (Installments)។</p>
-          
-          <label class="editp__l">ចំនួនដង (ឧ. 4)</label>
-          <input class="field" type="number" [(ngModel)]="instCount" />
-          
-          <label class="editp__l">គម្លាតថ្ងៃពីមួយទៅមួយ (ឧ. 7 សម្រាប់មួយសប្ដាហ៍)</label>
-          <input class="field" type="number" [(ngModel)]="instInterval" />
-          
-          <div class="editp__btns">
-            <button class="act" (click)="showInst.set(false)">បោះបង់</button>
-            <button class="act act--accent" (click)="createInstallments()" [disabled]="instCount <= 1 || instInterval <= 0 || busy()">បង្កើត</button>
-          </div>
-        </section>
       }
 
       @if (err()) { <p class="err">{{ err() }}</p> }
@@ -237,11 +185,6 @@ import { formatMoney, toMinor } from '../../core/money';
     .dh__icon:disabled { opacity:.4; }
     .dh__right { display:flex; gap:var(--space-2); justify-self:end; }
 
-    /* Edit panel */
-    .editp { margin-top:var(--space-3); display:flex; flex-direction:column; gap:var(--space-2); }
-    .editp__seg { margin-bottom:var(--space-1); }
-    .editp__l { font-size:12px; color:var(--text-muted); font-weight:500; margin-top:var(--space-1); }
-    .editp__btns { display:flex; gap:var(--space-2); margin-top:var(--space-2); }
     .card { background:var(--surface); border-radius:var(--radius-lg); padding:var(--space-5); text-align:center; }
     .card__name { font-size:18px; font-weight:600; }
     .card__dir { color:var(--text-muted); font-size:12px; }
@@ -297,12 +240,6 @@ import { formatMoney, toMinor } from '../../core/money';
       transition:transform .12s var(--ease-out, ease), opacity .15s ease;
     }
     .payment-modal-button:active { transform:scale(0.97); opacity:0.9; }
-    .pay { display:flex; flex-direction:column; gap:var(--space-2); margin-bottom:var(--space-3); }
-    .field { flex:1; background:var(--surface); border:0.5px solid var(--hairline);
-      border-radius:var(--radius-md); padding:12px; font-size:16px; font-family:var(--font-app); color:var(--text); }
-    .file-field { font-size: 14px; padding: 10px; }
-    .field-btn { padding:14px; border:none; border-radius:var(--radius-md);
-      background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .qr { background:var(--surface); border-radius:var(--radius-lg); padding:var(--space-5);
       text-align:center; margin-bottom:var(--space-4); }
     .qr__img { width:220px; max-width:80%; height:auto; }
@@ -460,9 +397,6 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   }
 
   protected detail = signal<DebtDetail | null>(null);
-  protected showPay = signal(false);
-  protected payAmount = 0;
-  protected payBusy = signal(false);
   protected khqr = signal<KhqrResult | null>(null);
   protected khqrBusy = signal(false);
   protected khqrPaid = signal(false);
@@ -474,38 +408,10 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   protected formatMoney = formatMoney;
   private id = 0;
 
-  // Edit panel state
-  protected showEdit = signal(false);
-  protected editDir = signal<DebtDirection>('Receivable');
-  protected editAmount = 0;
-  protected editDue = '';
-  protected editNote = '';
-  
-  protected showInst = signal(false);
-  protected instCount = 2;
-  protected instInterval = 7;
-  
-  protected receiptBase64 = '';
-
   vsKh(s: string): string {
     if (s === 'Approved') return 'បានទទួលយក';
     if (s === 'Rejected') return 'បដិសេធ';
     return 'រង់ចាំការផ្ទៀងផ្ទាត់';
-  }
-
-  onFileSelected(e: Event): void {
-    const input = e.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = reader.result as string;
-        this.receiptBase64 = res.split(',')[1];
-      };
-      reader.readAsDataURL(file);
-    } else {
-      this.receiptBase64 = '';
-    }
   }
 
   ngOnInit(): void {
@@ -528,29 +434,15 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   }
 
   openEdit(): void {
-    const d = this.detail()?.debt;
-    if (!d) return;
-    this.editDir.set(d.direction);
-    this.editAmount = d.principal.currency === 'USD' ? d.principal.amountMinor / 100 : d.principal.amountMinor;
-    this.editDue = d.dueDate ? d.dueDate.slice(0, 10) : '';
-    this.editNote = d.note || '';
-    this.err.set(null);
-    this.showEdit.set(true);
+    this.router.navigate(['/debts', this.id, 'edit']);
   }
 
-  saveEdit(det: DebtDetail): void {
-    if (this.editAmount <= 0 || this.busy()) return;
-    this.busy.set(true);
-    this.err.set(null);
-    this.api.updateDebt(this.id, {
-      direction: this.editDir(),
-      principalMinor: toMinor(this.editAmount, det.debt.principal.currency),
-      dueDate: this.editDue ? new Date(this.editDue).toISOString() : null,
-      note: this.editNote.trim() || null,
-    }).subscribe({
-      next: (d) => { this.detail.set(d); this.showEdit.set(false); this.busy.set(false); this.tg.haptic(); },
-      error: (e) => { this.busy.set(false); this.err.set(e?.error?.error || `រក្សាទុកមិនបាន (${e?.status ?? '?'})`); },
-    });
+  goPay(): void {
+    this.router.navigate(['/debts', this.id, 'pay']);
+  }
+
+  goInstallments(): void {
+    this.router.navigate(['/debts', this.id, 'installments']);
   }
 
   async remove(): Promise<void> {
@@ -561,37 +453,6 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     this.api.deleteDebt(this.id).subscribe({
       next: () => { this.tg.haptic(); this.router.navigateByUrl('/debts'); },
       error: (e) => { this.busy.set(false); this.err.set(e?.error?.error || `លុបមិនបាន (${e?.status ?? '?'})`); },
-    });
-  }
-
-  pay(det: DebtDetail): void {
-    if (this.payAmount <= 0) return;
-    this.payBusy.set(true);
-    this.err.set(null);
-    
-    const requestPayload = {
-      amountMinor: toMinor(this.payAmount, det.debt.remaining.currency),
-      currency: det.debt.remaining.currency,
-      note: 'សងប្រាក់'
-    };
-
-    const request$ = this.receiptBase64 
-      ? this.api.submitProof(this.id, { ...requestPayload, receiptImageBase64: this.receiptBase64 })
-      : this.api.recordPayment(this.id, requestPayload);
-
-    request$.subscribe({
-      next: (d) => {
-        this.detail.set(d);
-        this.showPay.set(false);
-        this.payAmount = 0;
-        this.receiptBase64 = '';
-        this.payBusy.set(false);
-        this.tg.haptic();
-      },
-      error: (e) => {
-        this.payBusy.set(false);
-        this.err.set(e?.error?.error || 'កត់ត្រាមិនបាន');
-      },
     });
   }
 
@@ -620,7 +481,6 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     this.api.deletePayment(this.id, paymentId).subscribe({
       next: (d) => {
         this.detail.set(d);
-        this.showEdit.set(false);
         this.busy.set(false);
         this.tg.haptic();
       },
@@ -628,29 +488,6 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
         this.busy.set(false);
         this.err.set(e?.error?.error || 'លុបការកត់ត្រាសងប្រាក់មិនបាន');
       },
-    });
-  }
-
-  createInstallments(): void {
-    if (this.busy() || this.instCount <= 1 || this.instInterval <= 0) return;
-    this.busy.set(true);
-    this.err.set(null);
-    this.api.createInstallments(this.id, {
-      count: this.instCount,
-      intervalDays: this.instInterval
-    }).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.tg.haptic();
-        // The original debt is cancelled. The new ones are created.
-        // It's best to go back to the list so they see all the new installments.
-        this.tg.alert('បានបំបែកជាការបង់រំលស់ជោគជ័យ។');
-        this.router.navigateByUrl('/debts');
-      },
-      error: (e) => {
-        this.busy.set(false);
-        this.err.set(e?.error?.error || 'បរាជ័យ');
-      }
     });
   }
 
