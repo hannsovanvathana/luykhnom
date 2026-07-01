@@ -261,6 +261,42 @@ import { formatMoney, toMinor } from '../../core/money';
     .act:disabled { opacity:.55; cursor:default; }
     .qr__actions { display:flex; gap:var(--space-2); }
     .qr__hint { color:var(--text-muted); font-size:12px; line-height:1.7; margin-top:var(--space-2); }
+
+    /* Payment-success celebration overlay — was previously unstyled (broken). */
+    .payment-modal {
+      position:fixed; inset:0; z-index:2000;
+      display:flex; align-items:center; justify-content:center;
+      padding:var(--space-5);
+    }
+    .payment-modal-backdrop { position:absolute; inset:0; background:rgba(0,0,0,0.55); }
+    #confetti-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+    .payment-modal-card {
+      position:relative; width:100%; max-width:340px;
+      background:var(--surface); border-radius:var(--radius-xl);
+      padding:var(--space-6) var(--space-5); text-align:center;
+      box-shadow:0 12px 40px rgba(0,0,0,0.2);
+      animation:pop-in .32s var(--ease-spring, cubic-bezier(.34,1.56,.64,1)) both;
+    }
+    .payment-modal-icon {
+      width:64px; height:64px; margin:0 auto var(--space-4); border-radius:50%;
+      background:var(--success-soft); color:var(--success);
+      display:flex; align-items:center; justify-content:center;
+    }
+    .payment-checkmark-path {
+      fill:none; stroke:currentColor; stroke-width:4; stroke-linecap:round; stroke-linejoin:round;
+      stroke-dasharray:48; stroke-dashoffset:48; animation:checkmark-draw .45s .15s ease-out forwards;
+    }
+    @keyframes checkmark-draw { to { stroke-dashoffset:0; } }
+    .payment-modal-card h2 { font-size:19px; font-weight:600; margin-bottom:var(--space-2); }
+    .payment-modal-amount { font-size:28px; font-weight:700; color:var(--success); margin-bottom:var(--space-2); font-variant-numeric:tabular-nums; }
+    .payment-modal-text { color:var(--text-muted); font-size:13.5px; line-height:1.7; margin-bottom:var(--space-5); }
+    .payment-modal-button {
+      width:100%; border:none; border-radius:var(--radius-md); padding:14px;
+      background:var(--accent); color:var(--accent-text); font-weight:600; font-size:15px;
+      cursor:pointer; font-family:var(--font-app); min-height:48px;
+      transition:transform .12s var(--ease-out, ease), opacity .15s ease;
+    }
+    .payment-modal-button:active { transform:scale(0.97); opacity:0.9; }
     .pay { display:flex; flex-direction:column; gap:var(--space-2); margin-bottom:var(--space-3); }
     .field { flex:1; background:var(--surface); border:0.5px solid var(--hairline);
       border-radius:var(--radius-md); padding:12px; font-size:16px; font-family:var(--font-app); color:var(--text); }
