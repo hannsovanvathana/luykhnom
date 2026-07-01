@@ -55,14 +55,14 @@ import { DatePipe } from '@angular/common';
       <app-sheet [title]="editingId() ? 'កែប្រែគោលដៅ' : 'បង្កើតគោលដៅថ្មី'" saveLabel="រក្សាទុក" (close)="closeForm()" (save)="saveGoal()">
         <div class="form-group">
           <label>ឈ្មោះគោលដៅ</label>
-          <input type="text" class="input" [(ngModel)]="fTitle" placeholder="ឧ. ទិញកុំព្យូទ័រ">
+          <input type="text" class="field" [(ngModel)]="fTitle" placeholder="ឧ. ទិញកុំព្យូទ័រ">
         </div>
 
         <div class="form-group">
           <label>ចំនួនទឹកប្រាក់គោលដៅ</label>
           <div class="input-with-cur">
-            <input type="number" class="input" [(ngModel)]="fTarget" placeholder="0">
-            <select class="input cur-select" [(ngModel)]="fCurrency" [disabled]="editingId() !== null">
+            <input type="number" class="field" [(ngModel)]="fTarget" placeholder="0">
+            <select class="field cur-select" [(ngModel)]="fCurrency" [disabled]="editingId() !== null">
               <option value="KHR">KHR</option>
               <option value="USD">USD</option>
             </select>
@@ -72,13 +72,13 @@ import { DatePipe } from '@angular/common';
         @if (editingId()) {
           <div class="form-group">
             <label>ចំនួនសន្សំបានបច្ចុប្បន្ន</label>
-            <input type="number" class="input" [(ngModel)]="fCurrent" placeholder="0">
+            <input type="number" class="field" [(ngModel)]="fCurrent" placeholder="0">
           </div>
         }
 
         <div class="form-group">
           <label>ថ្ងៃកំណត់ (Optional)</label>
-          <input type="date" class="input" [(ngModel)]="fDate">
+          <input type="date" class="field" [(ngModel)]="fDate">
         </div>
 
         @if (editingId()) {
@@ -102,7 +102,8 @@ import { DatePipe } from '@angular/common';
     .goal-card__fill { height:100%; background:var(--accent-grad); transition:width .4s ease; }
     .goal-card__bot { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--text-muted); }
     .goal-card__amt { font-weight:500; color:var(--text); }
-    
+    .goal-card__date { color:var(--text-muted); }
+
     .empty { text-align:center; padding:var(--space-6) 0; color:var(--text-muted); }
     .empty__icon { display:flex; justify-content:center; color:var(--text-muted); margin-bottom:var(--space-3); }
     

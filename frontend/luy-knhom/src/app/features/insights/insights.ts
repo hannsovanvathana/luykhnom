@@ -29,7 +29,6 @@ const C = 2 * Math.PI * 42; // circumference for r=42
   template: `
     <div class="app-bar">
       <span class="app-bar__title">ស្ថិតិ</span>
-      <span class="app-bar__spacer"></span>
       <button class="icon-btn" (click)="goReport()" aria-label="financial report" title="របាយការណ៍ហិរញ្ញវត្ថុ">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
       </button>

@@ -63,7 +63,8 @@ interface TopPlace { name: string; total: number; currency: string; count: numbe
     .overlay-empty p { font-size:15px; font-weight:600; color:var(--text); margin:6px 0 0; }
     .overlay-empty span { font-size:12.5px; max-width:260px; }
 
-    .places { position:absolute; left:var(--space-3); right:var(--space-3); bottom:var(--space-3); z-index:3; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); box-shadow:0 4px 16px rgba(0,0,0,.12); overflow:hidden; }
+    .places { position:absolute; left:var(--space-3); right:var(--space-3); bottom:var(--space-3); z-index:3; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); box-shadow:0 4px 16px rgba(0,0,0,.12); overflow:hidden; transition:box-shadow .2s ease; }
+    .places--open { box-shadow:0 8px 28px rgba(0,0,0,.18); }
     .places__handle { width:100%; display:flex; align-items:center; justify-content:space-between; background:none; border:none; padding:var(--space-3) var(--space-4); font-size:13px; font-weight:600; color:var(--text); cursor:pointer; }
     .places__handle svg { transition:transform .2s ease; }
     .places__list { max-height:calc(var(--app-height) * 0.4); overflow-y:auto; padding:0 var(--space-4) var(--space-3); }

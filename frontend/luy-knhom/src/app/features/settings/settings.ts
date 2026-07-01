@@ -12,7 +12,7 @@ import { PinLockComponent } from '../shell/pin-lock';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, PinLockComponent],
   template: `
-    <header class="sh"><h1 class="sh__t">កំណត់</h1></header>
+    <header><h1 class="sh__t">កំណត់</h1></header>
 
     <section class="card">
       <div class="card__row hairline-b">
