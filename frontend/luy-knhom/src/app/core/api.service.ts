@@ -44,10 +44,6 @@ export class ApiService {
   exportTransactionsCsv(month: string): Observable<Blob> {
     return this.http.get(`${this.base}/transactions/export`, { params: { month }, responseType: 'blob' });
   }
-  /** Geo-tagged transactions for the spending map. months=0 → all time. */
-  transactionLocations(months: number): Observable<TransactionDto[]> {
-    return this.http.get<TransactionDto[]>(`${this.base}/transactions/locations`, { params: { months: String(months) } });
-  }
   summary(month: string): Observable<MonthlySummary> {
     return this.http.get<MonthlySummary>(`${this.base}/transactions/summary`, { params: { month } });
   }

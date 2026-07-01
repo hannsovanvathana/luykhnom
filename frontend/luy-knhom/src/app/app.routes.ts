@@ -41,7 +41,6 @@ export const routes: Routes = [
       { path: 'wallets/:id', loadComponent: () => import('./features/wallets/wallet-detail').then((m) => m.WalletDetailComponent) },
       { path: 'scan', loadComponent: () => import('./features/scan/scan').then((m) => m.ScanComponent) },
       { path: 'chat', loadComponent: () => import('./features/chat/chat').then((m) => m.ChatComponent) },
-      { path: 'map', loadComponent: () => import('./features/map/map').then((m) => m.MapComponent) },
       { path: 'cashflow', loadComponent: () => import('./features/cashflow/cashflow').then((m) => m.CashflowComponent) },
       { path: 'settings', loadComponent: () => import('./features/settings/settings').then((m) => m.SettingsComponent) },
     ],
