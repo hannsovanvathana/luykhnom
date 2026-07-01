@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { ApiService } from '../../core/api.service';
@@ -7,6 +7,7 @@ import { Money, TontineDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-tontine',
   imports: [DatePipe],
   template: `

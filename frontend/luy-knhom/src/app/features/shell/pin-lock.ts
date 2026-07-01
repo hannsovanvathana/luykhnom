@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
 
@@ -10,6 +10,7 @@ import { TelegramService } from '../../core/telegram.service';
  * Telegram webviews.
  */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-pin-lock',
   template: `
     <div class="pin-overlay">

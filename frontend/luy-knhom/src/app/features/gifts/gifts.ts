@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
@@ -9,6 +9,7 @@ import { DatePipe } from '@angular/common';
 interface EventOption { value: SocialEventType; label: string; }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-gifts',
   imports: [DatePipe],
   template: `

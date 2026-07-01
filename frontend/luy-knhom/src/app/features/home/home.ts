@@ -200,34 +200,9 @@ import { categoryIconSvg } from '../../core/category-icon';
       </div>
     }
 
-    <!-- AI Chat FAB -->
-    <button class="fab-chat" (click)="openChat()" aria-label="AI Chat">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-    </button>
-
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); position: relative; min-height: var(--app-height); }
-
-    .fab-chat {
-      position: fixed;
-      bottom: calc(env(safe-area-inset-bottom, 0px) + 80px);
-      right: 20px;
-      width: 56px;
-      height: 56px;
-      border-radius: 28px;
-      background: var(--primary);
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 4px 12px rgba(10,132,255,0.4);
-      z-index: 50;
-      transition: transform 0.2s ease;
-    }
-    .fab-chat:active {
-      transform: scale(0.92);
-    }
 
     /* Responsive Grid for Desktop */
     @media (min-width: 768px) {
@@ -625,10 +600,6 @@ export class HomeComponent implements OnInit {
 
   edit(t: TransactionDto): void {
     this.router.navigate(['/edit', t.id]);
-  }
-
-  openChat(): void {
-    this.router.navigate(['/chat']);
   }
 
   ngOnInit(): void {

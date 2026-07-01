@@ -159,9 +159,6 @@ export class ApiService {
   aiSummary(): Observable<{ summary: string | null; aiEnabled: boolean }> {
     return this.http.get<{ summary: string | null; aiEnabled: boolean }>(`${this.base}/insights/ai-summary`);
   }
-  askAi(question: string): Observable<{ answer: string | null; aiEnabled: boolean }> {
-    return this.http.post<{ answer: string | null; aiEnabled: boolean }>(`${this.base}/insights/ask`, { question });
-  }
   listSubscriptions(): Observable<SubscriptionDto[]> {
     return this.http.get<SubscriptionDto[]>(`${this.base}/insights/subscriptions`);
   }

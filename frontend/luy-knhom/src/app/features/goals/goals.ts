@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { Currency, GoalDto } from '../../core/models';
@@ -6,6 +6,7 @@ import { formatMinor } from '../../core/money';
 import { DatePipe } from '@angular/common';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-goals',
   imports: [DatePipe],
   template: `
