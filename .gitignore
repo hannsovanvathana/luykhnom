@@ -36,6 +36,11 @@ yarn-error.log*
 *.swp
 *~
 
+# ---------- Python / AI service ----------
+ai-service/venv/
+ai-service/__pycache__/
+*.pyc
+
 # ---------- OS ----------
 .DS_Store
 Thumbs.db

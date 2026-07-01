@@ -240,8 +240,8 @@ export class DebtsComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      this.api.getDebtDashboard('KHR').subscribe((dash) => this.dashKhr.set(dash));
-      this.api.getDebtDashboard('USD').subscribe((dash) => this.dashUsd.set(dash));
+      this.api.getDebtDashboard('KHR').subscribe({ next: (dash) => this.dashKhr.set(dash), error: () => {} });
+      this.api.getDebtDashboard('USD').subscribe({ next: (dash) => this.dashUsd.set(dash), error: () => {} });
     });
   }
 
@@ -259,9 +259,12 @@ export class DebtsComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.api.listDebts().subscribe((d) => {
-      this.debts.set(d);
-      this.loading.set(false);
+    this.api.listDebts().subscribe({
+      next: (d) => {
+        this.debts.set(d);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
     });
   }
 

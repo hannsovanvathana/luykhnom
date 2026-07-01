@@ -121,11 +121,14 @@ export class GiftsComponent implements OnInit {
 
   load() {
     this.loading.set(true);
-    this.api.listGifts().subscribe(res => {
-      this.gifts.set(res);
-      this.loading.set(false);
+    this.api.listGifts().subscribe({
+      next: res => {
+        this.gifts.set(res);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
     });
-    this.api.giftReciprocity().subscribe(res => this.reciprocity.set(res));
+    this.api.giftReciprocity().subscribe({ next: res => this.reciprocity.set(res), error: () => {} });
   }
 
   fmt(minor: number, cur: Currency) { return formatMinor(minor, cur); }

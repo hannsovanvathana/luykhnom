@@ -107,7 +107,7 @@ export class ScanComponent implements OnInit {
   assignments = signal<Record<number, number | null>>({});
 
   ngOnInit() {
-    this.api.listPersons().subscribe(ps => this.persons.set(ps));
+    this.api.listPersons().subscribe({ next: ps => this.persons.set(ps), error: () => {} });
   }
 
   goBack(): void {

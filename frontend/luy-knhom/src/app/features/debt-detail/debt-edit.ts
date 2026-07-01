@@ -91,14 +91,17 @@ export class DebtEditComponent implements OnInit {
   protected currency: Currency = 'KHR';
 
   ngOnInit(): void {
-    this.api.getDebt(this.id).subscribe((det) => {
-      const d = det.debt;
-      this.editDir.set(d.direction);
-      this.currency = d.principal.currency;
-      this.editAmount = d.principal.currency === 'USD' ? d.principal.amountMinor / 100 : d.principal.amountMinor;
-      this.editDue = d.dueDate ? d.dueDate.slice(0, 10) : '';
-      this.editNote = d.note || '';
-      this.loaded.set(true);
+    this.api.getDebt(this.id).subscribe({
+      next: (det) => {
+        const d = det.debt;
+        this.editDir.set(d.direction);
+        this.currency = d.principal.currency;
+        this.editAmount = d.principal.currency === 'USD' ? d.principal.amountMinor / 100 : d.principal.amountMinor;
+        this.editDue = d.dueDate ? d.dueDate.slice(0, 10) : '';
+        this.editNote = d.note || '';
+        this.loaded.set(true);
+      },
+      error: () => {},
     });
   }
 

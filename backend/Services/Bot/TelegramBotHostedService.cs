@@ -67,20 +67,27 @@ public partial class TelegramBotHostedService : BackgroundService
         // Register the visible command menu with Telegram so users see suggestions.
         try
         {
-            await _sender.Client.SetMyCommands(new BotCommand[]
+            var menuUrl = _options.MiniAppUrl;
+            if (!string.IsNullOrWhiteSpace(menuUrl))
             {
-                new() { Command = "start",   Description = "ចាប់ផ្ដើម / Welcome" },
-                new() { Command = "app",     Description = "បើកកម្មវិធី លុយខ្ញុំ" },
-                new() { Command = "balance", Description = "សមតុល្យខែនេះ" },
-                new() { Command = "report",  Description = "របាយការណ៍ហិរញ្ញវត្ថុ (Net worth · AR/AP)" },
-                new() { Command = "today",   Description = "ប្រតិបត្តិការថ្ងៃនេះ" },
-                new() { Command = "undo",    Description = "លុបប្រតិបត្តិការចុងក្រោយ" },
-                new() { Command = "budget",  Description = "ថវិកាខែនេះ" },
-                new() { Command = "goals",   Description = "គោលដៅសន្សំ" },
-                new() { Command = "debts",   Description = "បំណុលគេជំពាក់ខ្ញុំ" },
-                new() { Command = "ask",     Description = "សួរ AI អំពីលុយរបស់អ្នក" },
-                new() { Command = "help",    Description = "ជំនួយ" },
-            }, cancellationToken: stoppingToken);
+                var bustedUrl = menuUrl.Contains('?') 
+                    ? $"{menuUrl}&v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}" 
+                    : $"{menuUrl}?v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+                
+                await _sender.Client.SetChatMenuButton(
+                    menuButton: new MenuButtonWebApp { Text = "LuyKnhom", WebApp = new WebAppInfo { Url = bustedUrl } },
+                    cancellationToken: stoppingToken);
+                _log.LogInformation("Updated Chat Menu Button with cache-busting URL.");
+            }
+
+            await _sender.Client.SetMyCommands(
+                [
+                    new() { Command = "start", Description = "ចាប់ផ្តើមប្រើប្រាស់ (Start)" },
+                    new() { Command = "help", Description = "ជំនួយ (Help)" },
+                    new() { Command = "report", Description = "របាយការណ៍ហិរញ្ញវត្ថុ (Report)" },
+                    new() { Command = "settings", Description = "ការកំណត់ (Settings)" }
+                ],
+                cancellationToken: stoppingToken);
         }
         catch (Exception ex)
         {
@@ -135,22 +142,44 @@ public partial class TelegramBotHostedService : BackgroundService
         if (update.Message is not { } msg) return;
         var fromId = msg.From?.Id ?? msg.Chat.Id;
 
-        // Voice messages are no longer supported — ask the user to type instead.
+        // Voice Message handling
         if (msg.Voice is not null)
         {
             if (_sender.Client is null) return;
             try
             {
-                var reply = await _sender.Client.SendMessage(msg.Chat.Id,
-                    "សុំទោស ឥឡូវនេះមិនអាចស្ដាប់សារសំឡេងបានទេ។ សូមវាយជាអក្សរ ឧ. \"កាហ្វេ 5000\"។",
-                    cancellationToken: ct);
-                ScheduleMessagesDeletion(msg.Chat.Id, new List<int> { msg.MessageId, reply.MessageId }, 15);
+                var fileId = msg.Voice.FileId;
+                var file = await _sender.Client.GetFile(fileId, ct);
+                
+                using var ms = new MemoryStream();
+                await _sender.Client.DownloadFile(file.FilePath!, ms, ct);
+                var oggData = ms.ToArray();
+
+                using var scope = _scopes.CreateScope();
+                var ai = scope.ServiceProvider.GetRequiredService<IAiService>();
+                
+                // 1. Speech to Text
+                var transcribedText = await ai.SpeechToTextAsync(oggData, ct);
+                if (string.IsNullOrWhiteSpace(transcribedText))
+                {
+                    await _sender.Client.SendMessage(msg.Chat.Id, "សុំទោស ខ្ញុំស្ដាប់មិនបានទេ។", cancellationToken: ct);
+                    return;
+                }
+
+                // 2. We treat the transcribed text just like a normal text message
+                msg.Text = transcribedText;
+                await _sender.Client.SendMessage(msg.Chat.Id, $"🗣️ <i>{transcribedText}</i>", parseMode: Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: ct);
+                
+                // We let it fall through to normal text processing, but wait, normal text processing is below. 
+                // Actually, if we want a direct voice reply, we should intercept the response!
+                // But this bot's architecture uses ParseTextAsync which directly adds transactions.
+                // Let's just fall through so it processes `msg.Text = text`.
             }
             catch (Exception ex)
             {
-                _log.LogError(ex, "Failed to reply to voice message");
+                _log.LogError(ex, "Failed to process voice message");
+                return;
             }
-            return;
         }
 
         // Photo Message handling (Receipt OCR)
@@ -638,7 +667,16 @@ public partial class TelegramBotHostedService : BackgroundService
             
             if (!string.IsNullOrWhiteSpace(coachComment))
             {
-                await _sender.Client.SendMessage(chatId, "💬 " + coachComment, cancellationToken: ct);
+                var audioBytes = await ai.TextToSpeechAsync(coachComment, ct);
+                if (audioBytes != null && audioBytes.Length > 0)
+                {
+                    using var ms = new MemoryStream(audioBytes);
+                    await _sender.Client.SendVoice(chatId, Telegram.Bot.Types.InputFile.FromStream(ms, "voice.ogg"), caption: "🗣️ " + coachComment, cancellationToken: ct);
+                }
+                else
+                {
+                    await _sender.Client.SendMessage(chatId, "🗣️ " + coachComment, cancellationToken: ct);
+                }
             }
         }
     }
@@ -831,7 +869,6 @@ public partial class TelegramBotHostedService : BackgroundService
         return $"{minor.ToString("N0", CultureInfo.InvariantCulture)}៛";
     }
 }
-
 
 
 

@@ -81,9 +81,12 @@ export class GoalsComponent implements OnInit {
   }
 
   load() {
-    this.api.listGoals().subscribe(res => {
-      this.goals.set(res);
-      this.loading.set(false);
+    this.api.listGoals().subscribe({
+      next: res => {
+        this.goals.set(res);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
     });
   }
 

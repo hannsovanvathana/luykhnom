@@ -168,9 +168,12 @@ export class HistoryComponent implements OnInit {
 
   private load(): void {
     this.loading.set(true);
-    this.api.listTransactions(this.monthStr()).subscribe((t) => {
-      this.txs.set(t);
-      this.loading.set(false);
+    this.api.listTransactions(this.monthStr()).subscribe({
+      next: (t) => {
+        this.txs.set(t);
+        this.loading.set(false);
+      },
+      error: () => this.loading.set(false),
     });
   }
 

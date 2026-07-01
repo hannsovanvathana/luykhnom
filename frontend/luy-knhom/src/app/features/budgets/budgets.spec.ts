@@ -1,17 +1,20 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 
-import { Budgets } from './budgets';
+import { BudgetsComponent } from './budgets';
 
-describe('Budgets', () => {
-  let component: Budgets;
-  let fixture: ComponentFixture<Budgets>;
+describe('BudgetsComponent', () => {
+  let component: BudgetsComponent;
+  let fixture: ComponentFixture<BudgetsComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [Budgets],
+      imports: [BudgetsComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
     }).compileComponents();
 
-    fixture = TestBed.createComponent(Budgets);
+    fixture = TestBed.createComponent(BudgetsComponent);
     component = fixture.componentInstance;
     await fixture.whenStable();
   });

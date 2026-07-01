@@ -88,10 +88,13 @@ export class WalletTransferComponent implements OnInit {
   protected err = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.api.listWallets().subscribe((ws) => {
-      this.wallets.set(ws);
-      this.tFrom = ws[0]?.id ?? null;
-      this.tTo = ws[1]?.id ?? null;
+    this.api.listWallets().subscribe({
+      next: (ws) => {
+        this.wallets.set(ws);
+        this.tFrom = ws[0]?.id ?? null;
+        this.tTo = ws[1]?.id ?? null;
+      },
+      error: () => {},
     });
   }
 

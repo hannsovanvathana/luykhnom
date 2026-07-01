@@ -116,7 +116,7 @@ export class WalletDetailComponent implements OnInit {
   ngOnInit(): void {
     this.id = Number(this.route.snapshot.paramMap.get('id'));
     // Wallet name + balance: find it in the list (wallets are few).
-    this.api.listWallets().subscribe((ws) => this.wallet.set(ws.find((w) => w.id === this.id) ?? null));
+    this.api.listWallets().subscribe({ next: (ws) => this.wallet.set(ws.find((w) => w.id === this.id) ?? null), error: () => {} });
     this.api.walletTransactions(this.id).subscribe({
       next: (t) => { this.txns.set(t); this.loading.set(false); },
       error: () => this.loading.set(false),

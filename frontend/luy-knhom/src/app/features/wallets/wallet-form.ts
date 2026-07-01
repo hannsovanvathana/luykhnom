@@ -119,12 +119,15 @@ export class WalletFormComponent implements OnInit {
     if (idParam) {
       const id = Number(idParam);
       this.editId.set(id);
-      this.api.listWallets().subscribe((ws) => {
-        const w = ws.find((x) => x.id === id);
-        if (w) {
-          this.fName = w.name;
-          this.fIcon = this.iconKeys.includes(w.icon) ? w.icon : 'wallet';
-        }
+      this.api.listWallets().subscribe({
+        next: (ws) => {
+          const w = ws.find((x) => x.id === id);
+          if (w) {
+            this.fName = w.name;
+            this.fIcon = this.iconKeys.includes(w.icon) ? w.icon : 'wallet';
+          }
+        },
+        error: () => {},
       });
     }
   }

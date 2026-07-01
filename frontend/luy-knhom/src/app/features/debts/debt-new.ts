@@ -175,9 +175,12 @@ export class DebtNewComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.listPersons().subscribe((ps) => {
-      this.persons.set(ps);
-      if (ps.length === 0) this.addingPerson.set(true);
+    this.api.listPersons().subscribe({
+      next: (ps) => {
+        this.persons.set(ps);
+        if (ps.length === 0) this.addingPerson.set(true);
+      },
+      error: () => {},
     });
   }
 

@@ -81,9 +81,12 @@ export class DebtPayComponent implements OnInit {
   protected receiptBase64 = '';
 
   ngOnInit(): void {
-    this.api.getDebt(this.id).subscribe((det) => {
-      this.currency = det.debt.remaining.currency;
-      this.loaded.set(true);
+    this.api.getDebt(this.id).subscribe({
+      next: (det) => {
+        this.currency = det.debt.remaining.currency;
+        this.loaded.set(true);
+      },
+      error: () => {},
     });
   }
 

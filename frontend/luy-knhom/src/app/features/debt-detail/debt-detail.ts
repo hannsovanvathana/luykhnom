@@ -421,12 +421,15 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   }
 
   private load(autoSend = false): void {
-    this.api.getDebt(this.id).subscribe((d) => {
-      this.detail.set(d);
-      // Triggered right after creating a "people owe me" debt: send the KHQR + message.
-      if (autoSend && d.debt.direction === 'Receivable' && d.debt.remaining.amountMinor > 0) {
-        this.remind(d);
-      }
+    this.api.getDebt(this.id).subscribe({
+      next: (d) => {
+        this.detail.set(d);
+        // Triggered right after creating a "people owe me" debt: send the KHQR + message.
+        if (autoSend && d.debt.direction === 'Receivable' && d.debt.remaining.amountMinor > 0) {
+          this.remind(d);
+        }
+      },
+      error: () => {},
     });
   }
   back(): void {

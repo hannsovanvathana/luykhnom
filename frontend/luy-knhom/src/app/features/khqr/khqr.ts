@@ -1,4 +1,4 @@
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -49,28 +49,27 @@ import { formatMoney, toMinor } from '../../core/money';
       </div>
     </div>
 
-    @if (!khqr()) {
-      <div class="kq">
-        <p class="kq__lbl">ចំនួនទឹកប្រាក់</p>
-        <div class="kq__row">
-          <input class="field kq__in money" type="number" inputmode="decimal" [(ngModel)]="khqrAmount" placeholder="0" />
-          <div class="seg kq__cur">
-            <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'KHR'" (click)="khqrCurrency.set('KHR')">៛</button>
-            <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'USD'" (click)="khqrCurrency.set('USD')">$</button>
-          </div>
+    <div class="kq">
+      <p class="kq__lbl">ចំនួនទឹកប្រាក់</p>
+      <div class="kq__row">
+        <input class="field kq__in money" type="number" inputmode="decimal" [(ngModel)]="khqrAmount" placeholder="0" />
+        <div class="seg kq__cur">
+          <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'KHR'" (click)="setCurrency('KHR')">៛</button>
+          <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'USD'" (click)="setCurrency('USD')">$</button>
         </div>
-        <p class="kq__hint">ទុក​ទទេ = អ្នក​បង់​ប្រាក់​វាយ​ចំនួន​ខ្លួន​ឯង (QR បើក)។</p>
-        @if (khqrErr()) { <p class="kq__err">{{ khqrErr() }}</p> }
-        <button class="save" (click)="genKhqr()" [disabled]="khqrBusy()">
-          {{ khqrBusy() ? 'កំពុង​បង្កើត…' : 'បង្កើត KHQR' }}
-        </button>
       </div>
-    } @else {
+      <p class="kq__hint">ទុក​ទទេ = អ្នក​បង់​ប្រាក់​វាយ​ចំនួន​ខ្លួន​ឯង (QR បើក)។</p>
+      @if (khqrErr()) { <p class="kq__err">{{ khqrErr() }}</p> }
+      
       <div class="kq-res__acts">
-        <button class="btn btn--ghost" (click)="resetKhqr()">បង្កើត​ថ្មី</button>
-        <button class="btn btn--primary" (click)="shareKhqr()">ចែករំលែក</button>
+        <button class="save" style="flex: 1; margin-top: 0;" (click)="genKhqr()" [disabled]="khqrBusy()">
+          {{ khqrBusy() ? 'កំពុង​បង្កើត…' : (khqr() ? 'បង្កើតថ្មី' : 'បង្កើត KHQR') }}
+        </button>
+        @if (khqr()) {
+          <button class="btn btn--primary" style="flex: 1; margin-top: 0; padding: 15px;" (click)="shareKhqr()">ចែករំលែក</button>
+        }
       </div>
-    }
+    </div>
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
@@ -166,7 +165,7 @@ import { formatMoney, toMinor } from '../../core/money';
     .qr-center-badge[data-currency="USD"] { font-size: 18px; }
   `],
 })
-export class KhqrComponent {
+export class KhqrComponent implements OnInit {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private router = inject(Router);
@@ -188,10 +187,19 @@ export class KhqrComponent {
   /** Amount on the card — the live-typed value while editing, the real value once generated. */
   cardAmountText(): string {
     const q = this.khqr();
-    if (q) return q.amount.amountMinor > 0 ? formatMoney(q.amount) : 'ចំនួន​បើក';
+    if (q) return formatMoney(q.amount);
     const amt = Number(this.khqrAmount) || 0;
-    if (amt <= 0) return 'ចំនួន​បើក';
     return formatMoney({ amountMinor: toMinor(amt, this.khqrCurrency()), currency: this.khqrCurrency() });
+  }
+
+  ngOnInit(): void {
+    // Auto generate the default (open amount) KHQR immediately on load.
+    this.genKhqr();
+  }
+
+  setCurrency(c: Currency): void {
+    this.khqrCurrency.set(c);
+    this.genKhqr(); // Regenerate immediately when currency is switched
   }
 
   back(): void {

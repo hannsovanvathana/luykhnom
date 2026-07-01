@@ -339,9 +339,9 @@ export class ReportComponent implements OnInit {
 
   loadData() {
     const cur = this.prefs.currency();
-    this.api.getBalanceSheet(cur).subscribe(res => this.bs.set(res));
-    this.api.getProfitAndLoss(cur).subscribe(res => this.pl.set(res));
-    this.api.trends(6).subscribe(res => this.trends.set(res));
+    this.api.getBalanceSheet(cur).subscribe({ next: res => this.bs.set(res), error: () => {} });
+    this.api.getProfitAndLoss(cur).subscribe({ next: res => this.pl.set(res), error: () => {} });
+    this.api.trends(6).subscribe({ next: res => this.trends.set(res), error: () => {} });
     this.api.financialReport().subscribe({ next: (r) => this.report.set(r), error: () => {} });
   }
 }

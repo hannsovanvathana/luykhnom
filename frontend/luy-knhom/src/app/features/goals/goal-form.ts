@@ -96,9 +96,12 @@ export class GoalFormComponent implements OnInit {
     if (idParam) {
       const id = Number(idParam);
       this.editingId.set(id);
-      this.api.listGoals().subscribe((goals) => {
-        const g = goals.find((x) => x.id === id);
-        if (g) this.fillFrom(g);
+      this.api.listGoals().subscribe({
+        next: (goals) => {
+          const g = goals.find((x) => x.id === id);
+          if (g) this.fillFrom(g);
+        },
+        error: () => {},
       });
     }
   }

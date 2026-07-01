@@ -259,15 +259,18 @@ export class AddTransactionComponent implements OnInit {
   protected canSave(): boolean { return this.amount > 0 && this.categoryId() !== null; }
 
   ngOnInit(): void {
-    this.api.listCategories().subscribe((cs) => this.allCats.set(cs));
-    this.api.listWallets().subscribe((ws) => {
-      this.wallets.set(ws);
-      // Pre-select the last-used wallet (if it still exists) so money keeps getting
-      // assigned — otherwise wallet balances look empty. Only when not editing.
-      if (this.editId() === null && this.walletId() === null) {
-        const last = this.prefs.lastWalletId();
-        if (last != null && ws.some((w) => w.id === last)) this.walletId.set(last);
-      }
+    this.api.listCategories().subscribe({ next: (cs) => this.allCats.set(cs), error: () => {} });
+    this.api.listWallets().subscribe({
+      next: (ws) => {
+        this.wallets.set(ws);
+        // Pre-select the last-used wallet (if it still exists) so money keeps getting
+        // assigned — otherwise wallet balances look empty. Only when not editing.
+        if (this.editId() === null && this.walletId() === null) {
+          const last = this.prefs.lastWalletId();
+          if (last != null && ws.some((w) => w.id === last)) this.walletId.set(last);
+        }
+      },
+      error: () => {},
     });
     this.loadUsageStats();
 
@@ -288,15 +291,18 @@ export class AddTransactionComponent implements OnInit {
     if (idParam) {
       const id = Number(idParam);
       this.editId.set(id);
-      this.api.getTransaction(id).subscribe((t) => {
-        this.type.set(t.type);
-        this.prefs.setCurrency(t.amount.currency);
-        const amountNum = t.amount.currency === 'USD' ? t.amount.amountMinor / 100 : t.amount.amountMinor;
-        this.amountStr.set(amountNum.toString());
-        this.note = t.note || '';
-        this.date = (t.occurredAt || new Date().toISOString()).slice(0, 10);
-        this.categoryId.set(t.categoryId ?? null);
-        this.walletId.set(t.walletId ?? null);
+      this.api.getTransaction(id).subscribe({
+        next: (t) => {
+          this.type.set(t.type);
+          this.prefs.setCurrency(t.amount.currency);
+          const amountNum = t.amount.currency === 'USD' ? t.amount.amountMinor / 100 : t.amount.amountMinor;
+          this.amountStr.set(amountNum.toString());
+          this.note = t.note || '';
+          this.date = (t.occurredAt || new Date().toISOString()).slice(0, 10);
+          this.categoryId.set(t.categoryId ?? null);
+          this.walletId.set(t.walletId ?? null);
+        },
+        error: () => {},
       });
     }
   }

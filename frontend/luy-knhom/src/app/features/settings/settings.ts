@@ -184,10 +184,13 @@ export class SettingsComponent implements OnInit {
   protected showPinSetup = signal(false);
 
   ngOnInit(): void {
-    this.api.me().subscribe((u) => {
-      this.auth.setUser(u);
-      this.bakong = u.bakongAccountId || '';
-      this.rate = u.usdToKhrRate || 4100;
+    this.api.me().subscribe({
+      next: (u) => {
+        this.auth.setUser(u);
+        this.bakong = u.bakongAccountId || '';
+        this.rate = u.usdToKhrRate || 4100;
+      },
+      error: () => { /* non-fatal — keep defaults rather than crashing the page */ },
     });
   }
 

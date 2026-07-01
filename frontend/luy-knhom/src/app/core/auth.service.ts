@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthResponse, UserDto } from './models';
 import { TelegramService } from './telegram.service';
+import { safeStorage } from './safe-storage';
 
 const TOKEN_KEY = 'luy_knhom_token';
 
@@ -12,7 +13,7 @@ export class AuthService {
   private http = inject(HttpClient);
   private tg = inject(TelegramService);
 
-  private readonly _token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
+  private readonly _token = signal<string | null>(safeStorage.getItem(TOKEN_KEY));
   private readonly _user = signal<UserDto | null>(null);
 
   readonly user = this._user.asReadonly();
@@ -58,12 +59,12 @@ export class AuthService {
   private setSession(token: string, user: UserDto): void {
     this._token.set(token);
     this._user.set(user);
-    localStorage.setItem(TOKEN_KEY, token);
+    safeStorage.setItem(TOKEN_KEY, token);
   }
 
   logout(): void {
     this._token.set(null);
     this._user.set(null);
-    localStorage.removeItem(TOKEN_KEY);
+    safeStorage.removeItem(TOKEN_KEY);
   }
 }

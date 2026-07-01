@@ -18,6 +18,8 @@ public interface IAiService
     Task<string?> AnalyzeDebtExcuseAsync(string excuse, CancellationToken ct);
     Task<string?> GenerateCoachCommentAsync(string txDetails, string coachContext, bool isRoast, CancellationToken ct);
     Task<List<QuickAdd>?> ParseBankStatementAsync(string text, CancellationToken ct);
+    Task<string?> SpeechToTextAsync(byte[] oggData, CancellationToken ct);
+    Task<byte[]?> TextToSpeechAsync(string text, CancellationToken ct);
 }
 
 public class OpenAiService : IAiService
@@ -25,12 +27,14 @@ public class OpenAiService : IAiService
     private readonly IChatProvider _chat;
     private readonly ILogger<OpenAiService> _log;
     private readonly IConfiguration _config;
+    private readonly IHttpClientFactory _httpClientFactory;
 
-    public OpenAiService(IChatProvider chat, IConfiguration config, ILogger<OpenAiService> log)
+    public OpenAiService(IChatProvider chat, IConfiguration config, ILogger<OpenAiService> log, IHttpClientFactory httpClientFactory)
     {
         _chat = chat;
         _config = config;
         _log = log;
+        _httpClientFactory = httpClientFactory;
     }
 
     /// <summary>Text AI is available whenever the configured chat provider has a key.</summary>
@@ -340,6 +344,57 @@ public class OpenAiService : IAiService
 
         var raw = await _chat.CompleteTextAsync(prompt, "", temperature: null, maxOutputTokens: null, fast: false, ct);
         return raw;
+    }
+
+    public async Task<string?> SpeechToTextAsync(byte[] oggData, CancellationToken ct)
+    {
+        var url = _config["AiServiceUrl"];
+        if (string.IsNullOrEmpty(url)) return null;
+
+        try
+        {
+            using var client = _httpClientFactory.CreateClient();
+            using var content = new MultipartFormDataContent();
+            using var fileContent = new ByteArrayContent(oggData);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/ogg");
+            content.Add(fileContent, "audio", "voice.ogg");
+
+            var res = await client.PostAsync($"{url.TrimEnd('/')}/stt", content, ct);
+            res.EnsureSuccessStatusCode();
+
+            var result = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<System.Text.Json.JsonElement>(res.Content, cancellationToken: ct);
+            return result.GetProperty("text").GetString();
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Failed to call /stt on python AI service.");
+            return null;
+        }
+    }
+
+    public async Task<byte[]?> TextToSpeechAsync(string text, CancellationToken ct)
+    {
+        var url = _config["AiServiceUrl"];
+        if (string.IsNullOrEmpty(url)) return null;
+
+        try
+        {
+            using var client = _httpClientFactory.CreateClient();
+            var content = new FormUrlEncodedContent(new[]
+            {
+                new KeyValuePair<string, string>("text", text)
+            });
+
+            var res = await client.PostAsync($"{url.TrimEnd('/')}/tts", content, ct);
+            res.EnsureSuccessStatusCode();
+
+            return await res.Content.ReadAsByteArrayAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Failed to call /tts on python AI service.");
+            return null;
+        }
     }
 }
 
