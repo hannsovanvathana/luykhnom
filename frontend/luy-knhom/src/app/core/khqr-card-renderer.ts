@@ -41,6 +41,47 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.closePath();
 }
 
+// Canvas's fillText does NOT reliably fall back per-character through a font stack
+// the way CSS/DOM text does — some browsers only ever use the first font in the
+// list, so a Khmer glyph (e.g. the ៛ riel sign) inside mostly-Latin text renders
+// as a broken/wrong-looking shape instead of falling back to MiSans Khmer. Split
+// the text into Latin/Khmer runs and set the font explicitly per run instead.
+const KHMER_RANGE = /[ក-៿]/;
+
+function isKhmerChar(ch: string): boolean {
+  return KHMER_RANGE.test(ch);
+}
+
+/** Draws `text` left-to-right starting at (x, y), switching font per Khmer/Latin run. */
+function fillMixedScriptText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  weight: number,
+  size: number,
+): void {
+  let cursor = x;
+  let run = '';
+  let runIsKhmer: boolean | null = null;
+
+  const flush = () => {
+    if (!run) return;
+    ctx.font = `${weight} ${size}px "${runIsKhmer ? 'MiSans Khmer' : 'Poppins'}", sans-serif`;
+    ctx.fillText(run, cursor, y);
+    cursor += ctx.measureText(run).width;
+    run = '';
+  };
+
+  for (const ch of text) {
+    const khmer = isKhmerChar(ch);
+    if (runIsKhmer !== null && khmer !== runIsKhmer) flush();
+    run += ch;
+    runIsKhmer = khmer;
+  }
+  flush();
+}
+
 export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | null> {
   const canvas = document.createElement('canvas');
   canvas.width = CARD_W;
@@ -94,15 +135,13 @@ export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | nul
 
   // Merchant name.
   ctx.fillStyle = '#1d1d1d';
-  ctx.font = '500 40px "Poppins", "MiSans Khmer", sans-serif';
   ctx.textBaseline = 'top';
-  ctx.fillText(data.merchantName, padX, y, CARD_W - padX * 2);
+  fillMixedScriptText(ctx, data.merchantName, padX, y, 500, 40);
   y += 56;
 
   // Amount.
   ctx.fillStyle = '#111111';
-  ctx.font = '700 68px "Poppins", "MiSans Khmer", sans-serif';
-  ctx.fillText(data.amountText, padX, y, CARD_W - padX * 2);
+  fillMixedScriptText(ctx, data.amountText, padX, y, 700, 68);
   y += 100;
 
   // Dashed divider.
@@ -140,7 +179,8 @@ export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | nul
   ctx.fill();
   ctx.shadowColor = 'transparent';
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${Math.round(badgeR * 1.15)}px "Poppins", sans-serif`;
+  const badgeFont = isKhmerChar(data.currencySymbol) ? 'MiSans Khmer' : 'Poppins';
+  ctx.font = `700 ${Math.round(badgeR * 1.15)}px "${badgeFont}", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(data.currencySymbol, cx, cy + 2);
