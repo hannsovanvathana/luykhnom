@@ -40,6 +40,12 @@ public class KhqrService : IKhqrService
         if (remaining <= 0)
             throw new InvalidOperationException("Debt is already fully paid");
 
+        // Bakong's own floor: KHR QRs need at least 100 riel, USD QRs at least $0.01.
+        if (debt.Currency == "KHR" && remaining < 100)
+            throw new InvalidOperationException("ចំនួនតូចជាងកំណត់ — យ៉ាងតិច 100៛");
+        if (debt.Currency == "USD" && remaining < 1)
+            throw new InvalidOperationException("ចំនួនតូចជាងកំណត់ — យ៉ាងតិច $0.01");
+
         var expiresAt = DateTime.UtcNow.AddDays(1);
 
         // Bakong expects whole riel for KHR and a 2-decimal value for USD.
@@ -96,6 +102,16 @@ public class KhqrService : IKhqrService
         if (!CurrencyRules.IsSupported(currency)) currency = CurrencyRules.Base;
 
         var hasAmount = amountMinor > 0;
+        // Bakong's own floor: KHR QRs need at least 100 riel, USD QRs at least $0.01.
+        // Reject below-floor amounts with a clear message instead of a cryptic SDK error.
+        if (hasAmount)
+        {
+            if (currency == "KHR" && amountMinor < 100)
+                throw new InvalidOperationException("ចំនួនតូចជាងកំណត់ — យ៉ាងតិច 100៛");
+            if (currency == "USD" && amountMinor < 1)
+                throw new InvalidOperationException("ចំនួនតូចជាងកំណត់ — យ៉ាងតិច $0.01");
+        }
+
         // Bakong expects whole riel for KHR and a 2-decimal value for USD.
         var amount = currency == "USD" ? amountMinor / 100.0 : amountMinor;
         var expiresAt = DateTime.UtcNow.AddDays(1);

@@ -7,6 +7,7 @@ import { TelegramService } from '../../core/telegram.service';
 import { PrefsService } from '../../core/prefs.service';
 import { Currency, KhqrResult } from '../../core/models';
 import { formatMoney, toMinor } from '../../core/money';
+import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
 
 /** Full page: /khqr — generate a Bakong KHQR to collect money (set an amount or open). */
 @Component({
@@ -24,7 +25,7 @@ import { formatMoney, toMinor } from '../../core/money';
 
     <!-- Live preview card: always visible; amount/currency update as you type,
          the QR area shows a placeholder until you tap "បង្កើត". -->
-    <div class="khqr-card" [class.khqr-card--live]="!khqr()" id="khqr-card-capture">
+    <div class="khqr-card" [class.khqr-card--live]="!khqr()">
       <div class="khqr-header">
         <img class="khqr-logo" src="/assets/KHQR_Logo_White.png" alt="KHQR" />
       </div>
@@ -231,29 +232,30 @@ export class KhqrComponent implements OnInit {
   }
 
   /** Share the actual styled KHQR card (red header, name, amount, QR, badge) as one
-   * image — not just the bare QR — so it looks exactly like what's on screen. */
+   * high-resolution image — drawn natively on canvas, not a screenshot of the
+   * on-screen card — so it looks sharp instead of blurry once shared. */
   async shareKhqr(): Promise<void> {
     const q = this.khqr();
     if (!q) return;
     const amountText = q.amount.amountMinor > 0 ? formatMoney(q.amount) : '';
     const msg = `សូម​ទូទាត់${amountText ? ' ' + amountText : ''} តាម Bakong KHQR។ អរគុណ!`;
 
-    const cardEl = document.getElementById('khqr-card-capture');
-    if (cardEl) {
-      try {
-        const html2canvas = (await import('html2canvas')).default;
-        const canvas = await html2canvas(cardEl, { backgroundColor: '#ffffff', scale: 2 });
-        const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-        if (blob) {
-          const file = new File([blob], 'khqr-card.png', { type: 'image/png' });
-          const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-          if (nav.canShare?.({ files: [file] })) {
-            await navigator.share({ files: [file], text: msg });
-            return;
-          }
+    try {
+      const blob = await renderKhqrCardBlob({
+        merchantName: this.merchantName(),
+        amountText: this.cardAmountText(),
+        currencySymbol: q.amount.currency === 'USD' ? '$' : '៛',
+        qrPngBase64: q.pngBase64,
+      });
+      if (blob) {
+        const file = new File([blob], 'khqr-card.png', { type: 'image/png' });
+        const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+        if (nav.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], text: msg });
+          return;
         }
-      } catch { /* fall through to the raw-QR share below */ }
-    }
+      }
+    } catch { /* fall through to the raw-QR share below */ }
 
     try {
       const file = await this.pngToFile(q.pngBase64);
