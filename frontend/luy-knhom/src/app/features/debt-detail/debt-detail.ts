@@ -93,7 +93,7 @@ import { formatMoney } from '../../core/money';
             </div>
           } @else {
             <!-- Bakong-style KHQR card 100% matched to reference -->
-            <div class="khqr-card">
+            <div class="khqr-card" id="khqr-card-capture">
               <div class="khqr-header">
                  <img class="khqr-logo" src="/assets/KHQR_Logo_White.png" alt="KHQR" />
               </div>
@@ -651,8 +651,28 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Share the actual styled KHQR card (red header, name, amount, QR, badge) as one
+   * image — not just the bare QR — so it looks exactly like what's on screen. */
   async share(q: KhqrResult): Promise<void> {
     const msg = `សូមជួយសងប្រាក់ ${formatMoney(q.amount)} តាម Bakong KHQR។ អរគុណ!`;
+    const cardEl = document.getElementById('khqr-card-capture');
+    if (cardEl) {
+      try {
+        const html2canvas = (await import('html2canvas')).default;
+        const canvas = await html2canvas(cardEl, { backgroundColor: '#ffffff', scale: 2 });
+        const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (blob) {
+          const file = new File([blob], 'khqr-card.png', { type: 'image/png' });
+          const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+          if (nav.canShare?.({ files: [file] })) {
+            await navigator.share({ files: [file], text: msg });
+            return;
+          }
+        }
+      } catch {
+        /* fall through to the raw-QR share below */
+      }
+    }
     await this.shareTextAndPng(msg, q.pngBase64);
   }
 

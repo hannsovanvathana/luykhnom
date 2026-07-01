@@ -39,13 +39,23 @@ import { formatMoney, toMinor } from '../../core/money';
       </div>
     } @else {
       <div class="kq-res">
-        <div class="kq-res__card">
-          <img class="kq-res__img" [src]="'data:image/png;base64,' + khqr()!.pngBase64" alt="KHQR" />
+        <div class="khqr-card" id="khqr-card-capture">
+          <div class="khqr-header">
+            <img class="khqr-logo" src="/assets/KHQR_Logo_White.png" alt="KHQR" />
+          </div>
+          <div class="khqr-body">
+            <div class="khqr-summary">
+              <span>{{ khqr()!.personName }}</span>
+              <strong>{{ khqr()!.amount.amountMinor > 0 ? formatMoney(khqr()!.amount) : 'ចំនួន​បើក' }}</strong>
+            </div>
+            <div class="qr-stage">
+              <img class="qr-image" [src]="'data:image/png;base64,' + khqr()!.pngBase64" alt="Generated KHQR" />
+              <div class="qr-center-badge" [attr.data-currency]="khqr()!.amount.currency">
+                {{ khqr()!.amount.currency === 'USD' ? '$' : '៛' }}
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="kq-res__amt money">
-          {{ khqr()!.amount.amountMinor > 0 ? formatMoney(khqr()!.amount) : 'ចំនួន​បើក' }}
-        </div>
-        <div class="kq-res__who">{{ khqr()!.personName }}</div>
         <div class="kq-res__acts">
           <button class="btn btn--ghost" (click)="resetKhqr()">បង្កើត​ថ្មី</button>
           <button class="btn btn--primary" (click)="shareKhqr()">ចែករំលែក</button>
@@ -79,12 +89,64 @@ import { formatMoney, toMinor } from '../../core/money';
     .save:disabled { opacity:0.45; cursor:not-allowed; }
 
     .kq-res { display:flex; flex-direction:column; align-items:center; }
-    .kq-res__card { background:#fff; border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-4); margin-bottom:var(--space-3); }
-    .kq-res__img { width:220px; max-width:70vw; height:auto; display:block; }
-    .kq-res__amt { font-size:24px; font-weight:700; }
-    .kq-res__who { font-size:13px; color:var(--text-muted); margin-bottom:var(--space-4); }
-    .kq-res__acts { display:flex; gap:var(--space-3); width:100%; }
+    .kq-res__acts { display:flex; gap:var(--space-3); width:100%; margin-top:var(--space-4); }
     .kq-res__acts .btn { flex:1; }
+
+    /* ---- Bakong KHQR card reference layout (matches debt-detail's card) ---- */
+    .khqr-card {
+      width: clamp(220px, 72%, 270px);
+      margin: 0 auto var(--space-3);
+      aspect-ratio: 20 / 29;
+      display: grid;
+      grid-template-rows: 12.5% 1fr;
+      overflow: hidden;
+      border: 0;
+      border-radius: 16px;
+      background: #ffffff;
+      box-shadow:
+        0 22px 60px rgba(225, 35, 46, 0.09),
+        0 10px 26px rgba(0, 0, 0, 0.07);
+    }
+    .khqr-header {
+      position: relative;
+      display: grid;
+      place-items: center;
+      background: #e1232e;
+    }
+    .khqr-logo { width: min(30%, 74px); height: auto; display: block; object-fit: contain; }
+    .khqr-body {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: clamp(7px, 2.4%, 12px);
+      padding: 6.5% 8.5% 8%;
+    }
+    .khqr-summary {
+      display: grid; justify-items: start; gap: 3px;
+      padding-bottom: 8px; border-bottom: 1px dashed #b8b8b8; color: #000000;
+    }
+    .khqr-summary span {
+      max-width: 100%; overflow: hidden; color: #1d1d1d; font-size: 10px; font-weight: 500;
+      text-overflow: ellipsis; white-space: nowrap; text-align: left;
+    }
+    .khqr-summary strong {
+      font-size: 22px; font-weight: 700; line-height: 1.05; text-align: left;
+      font-variant-numeric: tabular-nums;
+    }
+    .qr-stage {
+      position: relative; min-height: 0; display: grid; place-items: center;
+      padding: 2%; border-radius: 14px; background: #ffffff;
+    }
+    .qr-image { width: 100%; height: auto; display: block; }
+    .qr-center-badge {
+      position: absolute; inset: 50% auto auto 50%; width: 38px; height: 38px;
+      display: grid; place-items: center; transform: translate(-50%, -50%);
+      border: 4px solid #ffffff; border-radius: 50%; background: #000000; color: #ffffff;
+      font-size: 18px; font-weight: 700; line-height: 1;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18); pointer-events: none;
+    }
+    .qr-center-badge[data-currency="KHR"] { font-size: 17px; }
+    .qr-center-badge[data-currency="USD"] { font-size: 18px; }
   `],
 })
 export class KhqrComponent {
@@ -128,11 +190,31 @@ export class KhqrComponent {
     });
   }
 
+  /** Share the actual styled KHQR card (red header, name, amount, QR, badge) as one
+   * image — not just the bare QR — so it looks exactly like what's on screen. */
   async shareKhqr(): Promise<void> {
     const q = this.khqr();
     if (!q) return;
     const amountText = q.amount.amountMinor > 0 ? formatMoney(q.amount) : '';
     const msg = `សូម​ទូទាត់${amountText ? ' ' + amountText : ''} តាម Bakong KHQR។ អរគុណ!`;
+
+    const cardEl = document.getElementById('khqr-card-capture');
+    if (cardEl) {
+      try {
+        const html2canvas = (await import('html2canvas')).default;
+        const canvas = await html2canvas(cardEl, { backgroundColor: '#ffffff', scale: 2 });
+        const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (blob) {
+          const file = new File([blob], 'khqr-card.png', { type: 'image/png' });
+          const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+          if (nav.canShare?.({ files: [file] })) {
+            await navigator.share({ files: [file], text: msg });
+            return;
+          }
+        }
+      } catch { /* fall through to the raw-QR share below */ }
+    }
+
     try {
       const file = await this.pngToFile(q.pngBase64);
       const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
