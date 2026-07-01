@@ -297,7 +297,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       max-width: 100%;
       overflow: hidden;
       color: #1d1d1d;
-      font-size: 10px;
+      font-size: 14px;
       font-weight: 500;
       text-overflow: ellipsis;
       white-space: nowrap;

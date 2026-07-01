@@ -94,10 +94,10 @@ export async function renderKhqrCardBlob(data: KhqrCardData): Promise<Blob | nul
 
   // Merchant name.
   ctx.fillStyle = '#1d1d1d';
-  ctx.font = '500 30px "Poppins", "MiSans Khmer", sans-serif';
+  ctx.font = '500 40px "Poppins", "MiSans Khmer", sans-serif';
   ctx.textBaseline = 'top';
   ctx.fillText(data.merchantName, padX, y, CARD_W - padX * 2);
-  y += 46;
+  y += 56;
 
   // Amount.
   ctx.fillStyle = '#111111';

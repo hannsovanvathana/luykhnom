@@ -23,8 +23,9 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       <span style="width:40px"></span>
     </header>
 
-    <!-- Live preview card: always visible; amount/currency update as you type,
-         the QR area shows a placeholder until you tap "បង្កើត". -->
+    <!-- Live preview card: always visible; amount/currency update as you type.
+         The page auto-generates on load, so the QR stage only shows a spinner
+         for the brief moment before the first invoice comes back. -->
     <div class="khqr-card" [class.khqr-card--live]="!khqr()">
       <div class="khqr-header">
         <img class="khqr-logo" src="/assets/KHQR_Logo_White.png" alt="KHQR" />
@@ -41,10 +42,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
               {{ q.amount.currency === 'USD' ? '$' : '៛' }}
             </div>
           } @else {
-            <div class="qr-placeholder">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" width="46" height="46"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3"/><path d="M21 14v7h-7"/></svg>
-              <span>QR នឹងបង្ហាញ​ពេល​ចុច «បង្កើត»</span>
-            </div>
+            <span class="qr-spinner" aria-label="loading"></span>
           }
         </div>
       </div>
@@ -53,13 +51,18 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     <div class="kq">
       <p class="kq__lbl">ចំនួនទឹកប្រាក់</p>
       <div class="kq__row">
-        <input class="field kq__in money" type="number" inputmode="decimal" [(ngModel)]="khqrAmount" placeholder="0" />
+        <input class="field kq__in money" type="number" inputmode="decimal"
+          [step]="khqrCurrency() === 'KHR' ? 100 : 0.01"
+          [(ngModel)]="khqrAmount" placeholder="0" (blur)="onAmountBlur()" />
         <div class="seg kq__cur">
           <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'KHR'" (click)="setCurrency('KHR')">៛</button>
           <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'USD'" (click)="setCurrency('USD')">$</button>
         </div>
       </div>
-      <p class="kq__hint">ទុក​ទទេ = អ្នក​បង់​ប្រាក់​វាយ​ចំនួន​ខ្លួន​ឯង (QR បើក)។</p>
+      <p class="kq__hint">
+        ទុក​ទទេ = អ្នក​បង់​ប្រាក់​វាយ​ចំនួន​ខ្លួន​ឯង (QR បើក)។
+        @if (khqrCurrency() === 'KHR') { ចំនួន​រៀល​ត្រូវ​ជា​ជុំ ១០០ (ឧ. ១០០, ២០០ — មិន​មែន ៥០ ឬ ១៥០)។ }
+      </p>
       @if (khqrErr()) { <p class="kq__err">{{ khqrErr() }}</p> }
       
       <div class="kq-res__acts">
@@ -100,13 +103,13 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     .kq-res__acts { display:flex; gap:var(--space-3); width:100%; margin-top:var(--space-4); }
     .kq-res__acts .btn { flex:1; }
 
-    /* Placeholder shown inside the card's QR stage before generating. */
-    .qr-placeholder {
-      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
-      width:100%; height:100%; min-height:120px; padding:10%;
-      border:1.5px dashed #d0d0d0; border-radius:12px; color:#b0b0b0; text-align:center;
+    /* Spinner shown briefly in the QR stage while the first invoice loads. */
+    .qr-spinner {
+      width:36px; height:36px; border-radius:50%;
+      border:3px solid var(--hairline); border-top-color:var(--accent);
+      animation:qr-spin .7s linear infinite;
     }
-    .qr-placeholder span { font-size:10px; font-weight:500; line-height:1.5; }
+    @keyframes qr-spin { to { transform:rotate(360deg); } }
     .khqr-card--live { box-shadow:0 10px 30px rgba(0,0,0,0.06); }
 
     /* ---- Bakong KHQR card reference layout (matches debt-detail's card) ---- */
@@ -143,7 +146,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       padding-bottom: 8px; border-bottom: 1px dashed #b8b8b8; color: #000000;
     }
     .khqr-summary span {
-      max-width: 100%; overflow: hidden; color: #1d1d1d; font-size: 10px; font-weight: 500;
+      max-width: 100%; overflow: hidden; color: #1d1d1d; font-size: 14px; font-weight: 500;
       text-overflow: ellipsis; white-space: nowrap; text-align: left;
     }
     .khqr-summary strong {
@@ -200,7 +203,18 @@ export class KhqrComponent implements OnInit {
 
   setCurrency(c: Currency): void {
     this.khqrCurrency.set(c);
+    // A typed amount doesn't carry meaning across currencies (100 ≠ 100$) — clear it
+    // rather than silently reinterpreting the same number as a different amount.
+    this.khqrAmount = null;
     this.genKhqr(); // Regenerate immediately when currency is switched
+  }
+
+  /** KHR QRs only make sense in 100-riel steps — round on blur so the input reflects
+   * exactly what will be generated. */
+  onAmountBlur(): void {
+    if (this.khqrCurrency() === 'KHR' && this.khqrAmount) {
+      this.khqrAmount = Math.round(this.khqrAmount / 100) * 100;
+    }
   }
 
   back(): void {
@@ -211,8 +225,13 @@ export class KhqrComponent implements OnInit {
 
   genKhqr(): void {
     if (this.khqrBusy()) return;
-    const amt = Number(this.khqrAmount) || 0;
-    const minor = amt > 0 ? toMinor(amt, this.khqrCurrency()) : 0;
+    const cur = this.khqrCurrency();
+    let amt = Number(this.khqrAmount) || 0;
+    if (cur === 'KHR' && amt > 0) {
+      amt = Math.round(amt / 100) * 100;
+      this.khqrAmount = amt;
+    }
+    const minor = amt > 0 ? toMinor(amt, cur) : 0;
     this.khqrBusy.set(true);
     this.khqrErr.set(null);
     this.api.createKhqr(minor, this.khqrCurrency()).subscribe({
