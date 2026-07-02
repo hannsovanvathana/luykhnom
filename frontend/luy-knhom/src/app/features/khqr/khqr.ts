@@ -49,28 +49,31 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     </div>
 
     <div class="kq">
-      <p class="kq__lbl">ចំនួនទឹកប្រាក់</p>
-      <div class="kq__row">
-        <input class="field kq__in money" type="number" inputmode="decimal"
-          [step]="khqrCurrency() === 'KHR' ? 100 : 0.01"
-          [(ngModel)]="khqrAmount" placeholder="0" (blur)="onAmountBlur()" />
-        <div class="seg kq__cur">
-          <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'KHR'" (click)="setCurrency('KHR')">៛</button>
-          <button class="seg__b" [class.seg__b--on]="khqrCurrency() === 'USD'" (click)="setCurrency('USD')">$</button>
+      <div class="amt">
+        <span class="amt__lbl">ចំនួនទឹកប្រាក់</span>
+        <div class="amt__box">
+          <input class="amt__in money" type="number" inputmode="decimal"
+            [step]="khqrCurrency() === 'KHR' ? 100 : 0.01"
+            [(ngModel)]="khqrAmount" placeholder="0" (blur)="onAmountBlur()" />
+          <div class="amt__cur">
+            <button [class.amt__cur--on]="khqrCurrency() === 'KHR'" (click)="setCurrency('KHR')">៛</button>
+            <button [class.amt__cur--on]="khqrCurrency() === 'USD'" (click)="setCurrency('USD')">$</button>
+          </div>
         </div>
       </div>
+
       <p class="kq__hint">
-        ទុក​ទទេ = អ្នក​បង់​ប្រាក់​វាយ​ចំនួន​ខ្លួន​ឯង (QR បើក)។
-        @if (khqrCurrency() === 'KHR') { ចំនួន​រៀល​ត្រូវ​ជា​ជុំ ១០០ (ឧ. ១០០, ២០០ — មិន​មែន ៥០ ឬ ១៥០)។ }
+        ទុក​ទទេ = QR បើក (អ្នក​បង់​វាយ​ចំនួន​ខ្លួន​ឯង)។
+        @if (khqrCurrency() === 'KHR') { រៀល​ជា​ជុំ ១០០។ }
       </p>
       @if (khqrErr()) { <p class="kq__err">{{ khqrErr() }}</p> }
-      
-      <div class="kq-res__acts">
-        <button class="save" style="flex: 1; margin-top: 0;" (click)="genKhqr()" [disabled]="khqrBusy()">
-          {{ khqrBusy() ? 'កំពុង​បង្កើត…' : (khqr() ? 'បង្កើតថ្មី' : 'បង្កើត KHQR') }}
+
+      <div class="kq-acts">
+        <button class="save" [class.save--sec]="khqr()" (click)="genKhqr()" [disabled]="khqrBusy()">
+          {{ khqrBusy() ? 'កំពុង​បង្កើត…' : (khqr() ? 'បង្កើត​ថ្មី' : 'បង្កើត KHQR') }}
         </button>
         @if (khqr()) {
-          <button class="btn btn--primary" style="flex: 1; margin-top: 0; padding: 15px;" (click)="shareKhqr()">ចែករំលែក</button>
+          <button class="share-btn" (click)="shareKhqr()">ចែករំលែក</button>
           <button class="kq-dl" type="button" (click)="downloadKhqr()" [disabled]="khqrBusy()" aria-label="ទាញយករូបភាព" title="ទាញយករូបភាព">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
           </button>
@@ -79,8 +82,8 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     </div>
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
-    .ah { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
+    :host { display:block; padding:var(--space-4); max-width:480px; margin:0 auto; width:100%; }
+    .ah { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-3); }
     .ah__title { font-size:17px; font-weight:600; }
     .ah__back {
       display:flex; align-items:center; justify-content:center; width:40px; height:40px;
@@ -89,22 +92,48 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     }
     .ah__back:active { transform:scale(0.94); background:var(--bg); }
 
-    .kq__lbl { font-size:13px; color:var(--text-muted); font-weight:500; margin:0 0 var(--space-2); }
-    .kq__row { display:flex; gap:var(--space-2); align-items:stretch; }
-    .kq__in { flex:1; min-width:0; font-size:22px; font-weight:600; text-align:left; }
-    .kq__cur { flex:0 0 96px; }
-    .kq__hint { font-size:12px; color:var(--text-muted); line-height:1.6; margin:var(--space-2) 0 var(--space-3); }
-    .kq__err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
+    .kq__hint { font-size:12px; color:var(--text-muted); line-height:1.6; margin:var(--space-2) 0 var(--space-3); text-align:center; }
+    .kq__err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); text-align:center; }
 
-    .save {
-      width:100%; margin-top:var(--space-2); background:var(--accent); color:var(--accent-text);
-      border:none; border-radius:var(--radius-md); padding:15px; font-size:15px; font-weight:600;
-      cursor:pointer; font-family:var(--font-app); transition:opacity 0.15s;
+    /* Amount field — one clean rounded box with an inline currency segmented toggle. */
+    .amt { margin-bottom:var(--space-2); }
+    .amt__lbl { display:block; font-size:12.5px; color:var(--text-muted); font-weight:500; margin-bottom:var(--space-2); }
+    .amt__box {
+      display:flex; align-items:center; gap:var(--space-2);
+      background:var(--surface); border:0.5px solid var(--hairline);
+      border-radius:16px; padding:6px 6px 6px 16px;
+      transition:border-color .15s ease, box-shadow .15s ease;
     }
-    .save:disabled { opacity:0.45; cursor:not-allowed; }
+    .amt__box:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+    .amt__in {
+      flex:1; min-width:0; border:none; background:none; outline:none;
+      font-size:26px; font-weight:700; color:var(--text); font-family:var(--font-app);
+      padding:8px 0; text-align:left;
+    }
+    .amt__cur { display:flex; flex-shrink:0; background:var(--bg); border-radius:12px; padding:3px; gap:2px; }
+    .amt__cur button {
+      min-width:46px; height:40px; border:none; background:transparent; border-radius:9px;
+      font-size:18px; font-weight:600; color:var(--text-muted); cursor:pointer; font-family:var(--font-app);
+      transition:background .15s ease, color .15s ease;
+    }
+    .amt__cur button.amt__cur--on { background:var(--surface); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.1); }
 
-    .kq-res__acts { display:flex; gap:var(--space-3); width:100%; margin-top:var(--space-4); }
-    .kq-res__acts .btn { flex:1; }
+    .kq-acts { display:flex; gap:var(--space-2); width:100%; margin-top:var(--space-4); }
+    .save {
+      flex:1; background:var(--accent); color:var(--accent-text);
+      border:none; border-radius:var(--radius-md); padding:15px; font-size:15px; font-weight:600;
+      cursor:pointer; font-family:var(--font-app); transition:opacity .15s, transform .12s;
+    }
+    .save:active { transform:scale(0.98); }
+    .save:disabled { opacity:0.45; cursor:not-allowed; }
+    /* After a QR exists, "regenerate" steps back to a secondary look so Share is the clear CTA. */
+    .save--sec { background:var(--surface); color:var(--text); border:0.5px solid var(--hairline); }
+    .share-btn {
+      flex:1; background:var(--accent); color:var(--accent-text);
+      border:none; border-radius:var(--radius-md); padding:15px; font-size:15px; font-weight:600;
+      cursor:pointer; font-family:var(--font-app); transition:transform .12s;
+    }
+    .share-btn:active { transform:scale(0.98); }
 
     /* Compact icon button to save the high-res KHQR card image. */
     .kq-dl {
@@ -128,7 +157,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
 
     /* ---- Bakong KHQR card reference layout (matches debt-detail's card) ---- */
     .khqr-card {
-      width: clamp(220px, 72%, 270px);
+      width: clamp(170px, 56%, 210px);
       margin: 0 auto var(--space-3);
       aspect-ratio: 20 / 29;
       display: grid;
