@@ -1,13 +1,13 @@
-import { Component, OnInit, computed, inject, signal, HostListener, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml, SafeUrl } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
-import { CategoryDto, Currency, TxType, WalletDto } from '../../core/models';
+import { CategoryDto, Currency, Preset, TxType, WalletDto } from '../../core/models';
 import { toMinor, formatMinor } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
@@ -27,6 +27,16 @@ import { categoryIconSvg } from '../../core/category-icon';
         </button>
       } @else { <span style="width:36px"></span> }
     </header>
+
+    @if (!editId() && presetsList().length > 0) {
+      <div class="presets">
+        @for (p of presetsList(); track $index) {
+          <button class="preset-chip" type="button" (click)="applyPreset(p)">
+            {{ p.label }} · {{ fmtPreset(p) }}
+          </button>
+        }
+      </div>
+    }
 
     <div class="seg">
       <button class="seg__b" [class.seg__b--expense]="type() === 'Expense'" (click)="setType('Expense')">ចំណាយ</button>
@@ -74,10 +84,15 @@ import { categoryIconSvg } from '../../core/category-icon';
     </div>
 
     <h2 class="lbl">កំណត់ចំណាំ</h2>
-    <input class="field" [(ngModel)]="note" placeholder="ចំណាំ (មិនបង្ខំ)" />
+    <input class="field" [(ngModel)]="note" (blur)="suggestFromNote()" placeholder="ចំណាំ (មិនបង្ខំ)" />
 
     <h2 class="lbl">កាលបរិច្ឆេទ</h2>
     <input class="field" type="date" [(ngModel)]="date" />
+
+    @if (receiptUrl()) {
+      <h2 class="lbl">វិក្កយបត្រ</h2>
+      <img class="receipt-img" [src]="receiptUrl()" alt="រូបវិក្កយបត្រ" />
+    }
 
     @if (wallets().length > 0) {
       <h2 class="lbl">កាបូប</h2>
@@ -113,6 +128,17 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
     .ah__back:active, .ah__del:active { transform:scale(0.94); background:var(--bg); }
     .ah__del { color:var(--danger); }
+
+    /* Quick-log preset chips (from user preferences / habits) */
+    .presets { display:flex; gap:var(--space-2); overflow-x:auto; padding-bottom:2px; margin-bottom:var(--space-3); -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+    .presets::-webkit-scrollbar { display:none; }
+    .preset-chip {
+      flex:0 0 auto; padding:8px 14px; border-radius:999px;
+      border:0.5px solid var(--hairline); background:var(--accent-soft); color:var(--accent);
+      font-family:var(--font-app); font-size:13px; font-weight:500; cursor:pointer;
+      white-space:nowrap; transition:transform .12s var(--ease-out);
+    }
+    .preset-chip:active { transform:scale(0.95); }
 
     /* Segment control */
     .seg { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px; }
@@ -191,6 +217,12 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
     .field:focus { border-color:var(--accent); }
 
+    /* Stored receipt photo (edit mode) */
+    .receipt-img {
+      width:100%; max-height:320px; object-fit:contain; display:block;
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md);
+    }
+
     .err { color:var(--danger); font-size:13px; margin-top:var(--space-2); }
     .save-hint { color:var(--text-muted); font-size:12.5px; margin-top:var(--space-2); text-align:center; }
 
@@ -204,7 +236,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     .save:disabled { opacity:0.45; cursor:not-allowed; }
   `],
 })
-export class AddTransactionComponent implements OnInit {
+export class AddTransactionComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -243,6 +275,14 @@ export class AddTransactionComponent implements OnInit {
   protected longitude = signal<number | null>(null);
   protected placeName = signal<string | null>(null);
 
+  /** One-tap quick-log presets (saved in Settings, else habit-derived server-side). */
+  protected presetsList = signal<Preset[]>([]);
+
+  /** Stored receipt photo (edit mode). blob: URLs need explicit trust — Angular's
+   * sanitizer strips them from [src] otherwise. */
+  protected receiptUrl = signal<SafeUrl | null>(null);
+  private receiptObjectUrl: string | null = null;
+
   // Frequency smarts (derived from recent history, no AI): how often each category
   // is used, and the most common amount per category for one-tap pre-fill.
   private usageCount = signal<Map<number, number>>(new Map());
@@ -274,6 +314,14 @@ export class AddTransactionComponent implements OnInit {
     });
     this.loadUsageStats();
 
+    // Preset chips only make sense for a fresh entry, not while editing.
+    if (!this.route.snapshot.paramMap.get('id')) {
+      this.api.getPresets().subscribe({
+        next: (ps) => this.presetsList.set(ps),
+        error: () => { /* non-fatal — just no chips */ },
+      });
+    }
+
     // Capture geolocation (opt-out via Settings), then reverse-geocode to a place name.
     if (this.prefs.locationEnabled() && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -304,7 +352,18 @@ export class AddTransactionComponent implements OnInit {
         },
         error: () => {},
       });
+      this.api.getTransactionImage(id).subscribe({
+        next: (blob) => {
+          this.receiptObjectUrl = URL.createObjectURL(blob);
+          this.receiptUrl.set(this.sanitizer.bypassSecurityTrustUrl(this.receiptObjectUrl));
+        },
+        error: () => { /* 404 = no photo attached — fine */ },
+      });
     }
+  }
+
+  ngOnDestroy(): void {
+    if (this.receiptObjectUrl) URL.revokeObjectURL(this.receiptObjectUrl);
   }
 
   // bypassSecurityTrustHtml so Angular doesn't strip the inline SVG. Source is
@@ -322,6 +381,36 @@ export class AddTransactionComponent implements OnInit {
     this.tg.haptic();
     this.prefs.setCurrency(this.currency() === 'KHR' ? 'USD' : 'KHR');
   }
+  protected fmtPreset(p: Preset): string {
+    return formatMinor(p.amountMinor, p.currency);
+  }
+
+  /** Fill the whole form from a preset: amount, currency, note, and the learned category. */
+  applyPreset(p: Preset): void {
+    this.tg.haptic();
+    this.type.set('Expense');
+    this.prefs.setCurrency(p.currency);
+    const display = p.currency === 'USD' ? p.amountMinor / 100 : p.amountMinor;
+    this.amountStr.set(String(display));
+    this.note = p.label;
+    this.suggestFromNote();
+  }
+
+  /** Ask the server which category this user usually files the note keyword under.
+   * Only fills the gap — never overrides a category the user already picked. */
+  suggestFromNote(): void {
+    const kw = this.note.trim();
+    if (!kw || this.categoryId() !== null) return;
+    this.api.suggestCategory(kw, this.type()).subscribe({
+      next: (r) => {
+        if (r.category && this.categoryId() === null && this.allCats().some((c) => c.id === r.category!.id)) {
+          this.categoryId.set(r.category.id);
+        }
+      },
+      error: () => { /* suggestion is best-effort */ },
+    });
+  }
+
   selectCategory(id: number): void {
     this.tg.haptic();
     this.categoryId.set(id);

@@ -138,6 +138,41 @@ export interface SubscriptionDto {
   timesSeen: number;
 }
 
+export interface CategorySpending {
+  name: string;
+  amountMinor: number;
+}
+
+export interface TodaySummary {
+  totalSpentMinor: number;
+  currency: Currency;
+  transactionCount: number;
+  topCategories: CategorySpending[];
+}
+
+/** One-tap quick-log button ("កាហ្វេ · 4,000៛"). */
+export interface Preset {
+  label: string;
+  amountMinor: number;
+  currency: Currency;
+}
+
+/** Daily-use settings. dailyLimitMinor is in KHR riel. */
+export interface UserPreference {
+  presets: Preset[];
+  dailyLimitMinor: number | null;
+  digestHour: number;
+  enableDailyDigest: boolean;
+}
+
+export interface UpdateUserPreference {
+  presets?: Preset[];
+  dailyLimitMinor?: number | null;
+  digestHour?: number;
+  enableDailyDigest?: boolean;
+  clearDailyLimit?: boolean;
+}
+
 export interface AgingDto {
   currentMinor: number;
   days1to30Minor: number;

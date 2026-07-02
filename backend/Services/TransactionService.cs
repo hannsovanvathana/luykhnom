@@ -27,15 +27,18 @@ public class TransactionService : ITransactionService
     private readonly INotificationService _notify;
     private readonly ITelegramSender _sender;
     private readonly IWalletService _walletService;
+    private readonly ICategoryMemoryService _categoryMemory;
     private readonly ILogger<TransactionService> _log;
 
     public TransactionService(
-        AppDbContext db, INotificationService notify, ITelegramSender sender, IWalletService walletService, ILogger<TransactionService> log)
+        AppDbContext db, INotificationService notify, ITelegramSender sender, IWalletService walletService,
+        ICategoryMemoryService categoryMemory, ILogger<TransactionService> log)
     {
         _db = db;
         _notify = notify;
         _sender = sender;
         _walletService = walletService;
+        _categoryMemory = categoryMemory;
         _log = log;
     }
 
@@ -93,6 +96,10 @@ public class TransactionService : ITransactionService
         {
             await CheckBudgetAlertAsync(userId, entity);
         }
+
+        // Learn keyword→category so future quick-adds auto-categorize (best-effort).
+        if (entity.CategoryId is { } learnedCat)
+            await _categoryMemory.RecordAsync(userId, entity.Note, learnedCat);
 
         return await ToDtoAsync(entity.Id, userId)
                ?? throw new InvalidOperationException("Created transaction not found");
@@ -185,6 +192,9 @@ public class TransactionService : ITransactionService
         entity.PlaceName = dto.PlaceName ?? entity.PlaceName;
         if (dto.OccurredAt is { } occurred) entity.OccurredAt = occurred;
         await _db.SaveChangesAsync();
+
+        if (entity.CategoryId is { } learnedCat)
+            await _categoryMemory.RecordAsync(userId, entity.Note, learnedCat);
 
         return await ToDtoAsync(entity.Id, userId);
     }

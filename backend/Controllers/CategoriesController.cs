@@ -30,4 +30,19 @@ public class CategoriesController : ControllerBase
             .ToListAsync();
         return Ok(rows);
     }
+
+    /// <summary>The category this user usually assigns to a keyword (learned from their
+    /// own history) — `{ category: null }` when nothing is known yet.</summary>
+    [HttpGet("suggest")]
+    public async Task<ActionResult> Suggest(
+        [FromQuery] string keyword,
+        [FromQuery] TransactionType? type,
+        [FromServices] Services.ICategoryMemoryService memory)
+    {
+        var cat = await memory.SuggestAsync(User.GetUserId(), keyword, type);
+        return Ok(new
+        {
+            category = cat is null ? null : new CategoryDto(cat.Id, cat.NameKh, cat.NameEn, cat.Type, cat.Icon),
+        });
+    }
 }

@@ -6,6 +6,10 @@ import { AuthService } from '../../core/auth.service';
 import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
 import { PinLockComponent } from '../shell/pin-lock';
+import { Currency, Preset } from '../../core/models';
+
+/** Editable preset row — amount in display units (riel / dollars), not minor. */
+interface PresetRow { label: string; amount: number | null; currency: Currency; }
 
 @Component({
   selector: 'app-settings',
@@ -70,6 +74,55 @@ import { PinLockComponent } from '../shell/pin-lock';
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <span class="nav-row__l">ទាញយកទិន្នន័យ (CSV)</span>
       </button>
+    </section>
+
+    <h2 class="lbl">ប្រើប្រាស់ប្រចាំថ្ងៃ</h2>
+    <section class="daily">
+      <div class="daily__sub">ប៊ូតុងកត់ត្រារហ័ស — បង្ហាញក្នុងទំព័របន្ថែម និង Bot (/quick)</div>
+      @for (row of presetRows; track $index; let i = $index) {
+        <div class="preset-row">
+          <input class="pfield pfield--label" [(ngModel)]="row.label" placeholder="ឈ្មោះ ឧ. កាហ្វេ" />
+          <input class="pfield pfield--amt" type="number" inputmode="decimal" [(ngModel)]="row.amount" placeholder="4000" />
+          <button class="pcur" type="button" (click)="togglePresetCurrency(i)">{{ row.currency === 'KHR' ? '៛' : '$' }}</button>
+          <button class="pdel" type="button" (click)="removePreset(i)" aria-label="លុប">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      }
+      @if (presetRows.length < 8) {
+        <button class="padd" type="button" (click)="addPreset()">+ បន្ថែមប៊ូតុង</button>
+      }
+
+      <div class="daily__row hairline-b" style="border-top:0.5px solid var(--hairline); margin-top:var(--space-3); padding-top:var(--space-3);">
+        <div>
+          <div class="daily__k">ដែនកំណត់ចំណាយប្រចាំថ្ងៃ (រៀល)</div>
+          <div class="daily__hint">ទុកទទេ = បិទ · Bot នឹងព្រមានពេលចាយលើស</div>
+        </div>
+        <input class="pfield pfield--limit" type="number" inputmode="numeric" [(ngModel)]="dailyLimit" placeholder="—" />
+      </div>
+
+      <div class="daily__row">
+        <div>
+          <div class="daily__k">សង្ខេបប្រចាំថ្ងៃពី Bot</div>
+          <div class="daily__hint">សង្ខេបព្រឹក និងរំលឹកល្ងាច</div>
+        </div>
+        <button class="save" type="button"
+          [style.background]="digestOn ? 'var(--accent)' : 'var(--danger)'" style="color:#fff;"
+          (click)="digestOn = !digestOn">
+          {{ digestOn ? 'បើក' : 'បិទ' }}
+        </button>
+      </div>
+
+      <button class="daily__save" type="button" (click)="saveDaily()" [disabled]="busy()">
+        {{ busy() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុកការកំណត់ប្រចាំថ្ងៃ' }}
+      </button>
+      @if (dailySaved()) {
+        <p class="ok" style="margin-top:var(--space-2);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+          បានរក្សាទុក
+        </p>
+      }
+      @if (dailyErr()) { <p class="rate-err" style="margin-top:var(--space-2);">{{ dailyErr() }}</p> }
     </section>
 
     <h2 class="lbl">ពណ៌ (Theme)</h2>
@@ -140,6 +193,43 @@ import { PinLockComponent } from '../shell/pin-lock';
       background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .hint { color:var(--text-muted); font-size:12px; margin-top:var(--space-2); }
 
+    /* Daily-use card: preset editor + daily limit + digest toggle */
+    .daily { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-4); margin-bottom:var(--space-4); }
+    .daily__sub { font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-3); line-height:1.7; }
+    .preset-row { display:flex; gap:var(--space-2); margin-bottom:var(--space-2); align-items:center; }
+    .pfield {
+      background:var(--bg); border:0.5px solid var(--hairline); border-radius:var(--radius-md);
+      padding:10px var(--space-3); min-height:44px; font-size:16px; font-family:var(--font-app);
+      color:var(--text); outline:none; min-width:0;
+    }
+    .pfield:focus { border-color:var(--accent); }
+    .pfield--label { flex:1.4; }
+    .pfield--amt { flex:1; text-align:right; font-variant-numeric:tabular-nums; }
+    .pfield--limit { width:120px; text-align:right; font-variant-numeric:tabular-nums; flex-shrink:0; }
+    .pcur {
+      flex:0 0 auto; width:40px; min-height:44px; border:0.5px solid var(--hairline); border-radius:var(--radius-md);
+      background:transparent; color:var(--accent); font-size:15px; font-weight:600; cursor:pointer; font-family:var(--font-app);
+    }
+    .pdel {
+      flex:0 0 auto; width:34px; min-height:44px; border:none; background:transparent;
+      color:var(--text-muted); cursor:pointer; display:flex; align-items:center; justify-content:center;
+    }
+    .padd {
+      width:100%; padding:10px; margin-top:var(--space-1); border:0.5px dashed var(--hairline);
+      border-radius:var(--radius-md); background:transparent; color:var(--accent);
+      font-size:13px; font-weight:500; cursor:pointer; font-family:var(--font-app);
+    }
+    .daily__row { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-3) 0; }
+    .daily__k { font-size:14px; font-weight:500; color:var(--text); }
+    .daily__hint { font-size:12px; color:var(--text-muted); margin-top:2px; line-height:1.7; }
+    .daily__save {
+      width:100%; margin-top:var(--space-2); background:var(--accent); color:var(--accent-text);
+      border:none; border-radius:var(--radius-md); padding:13px; min-height:46px;
+      font-weight:600; font-size:14px; cursor:pointer; font-family:var(--font-app);
+      transition:opacity .15s ease;
+    }
+    .daily__save:disabled { opacity:.5; cursor:not-allowed; }
+
     /* Exchange-rate card: "1 ដុល្លារ = [ 4100 ] រៀល" + full-width save */
     .rate { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-4); margin-bottom:var(--space-2); }
     .rate__row { display:flex; align-items:center; gap:var(--space-2); }
@@ -183,6 +273,13 @@ export class SettingsComponent implements OnInit {
   protected rateErr = signal<string | null>(null);
   protected showPinSetup = signal(false);
 
+  // Daily-use settings (presets / limit / digest)
+  protected presetRows: PresetRow[] = [];
+  protected dailyLimit: number | null = null;
+  protected digestOn = true;
+  protected dailySaved = signal(false);
+  protected dailyErr = signal<string | null>(null);
+
   ngOnInit(): void {
     this.api.me().subscribe({
       next: (u) => {
@@ -191,6 +288,64 @@ export class SettingsComponent implements OnInit {
         this.rate = u.usdToKhrRate || 4100;
       },
       error: () => { /* non-fatal — keep defaults rather than crashing the page */ },
+    });
+    this.api.getPreferences().subscribe({
+      next: (p) => {
+        this.presetRows = p.presets.map((x) => ({
+          label: x.label,
+          amount: x.currency === 'USD' ? x.amountMinor / 100 : x.amountMinor,
+          currency: x.currency,
+        }));
+        this.dailyLimit = p.dailyLimitMinor;
+        this.digestOn = p.enableDailyDigest;
+      },
+      error: () => { /* non-fatal — editor starts empty */ },
+    });
+  }
+
+  addPreset(): void {
+    if (this.presetRows.length >= 8) return;
+    this.presetRows = [...this.presetRows, { label: '', amount: null, currency: 'KHR' }];
+  }
+
+  removePreset(i: number): void {
+    this.presetRows = this.presetRows.filter((_, idx) => idx !== i);
+  }
+
+  togglePresetCurrency(i: number): void {
+    const row = this.presetRows[i];
+    if (row) row.currency = row.currency === 'KHR' ? 'USD' : 'KHR';
+  }
+
+  saveDaily(): void {
+    this.dailySaved.set(false);
+    this.dailyErr.set(null);
+
+    const presets: Preset[] = this.presetRows
+      .filter((r) => r.label.trim() && r.amount != null && r.amount > 0)
+      .map((r) => ({
+        label: r.label.trim(),
+        amountMinor: r.currency === 'USD' ? Math.round(r.amount! * 100) : Math.round(r.amount!),
+        currency: r.currency,
+      }));
+
+    const limit = Number(this.dailyLimit);
+    this.busy.set(true);
+    this.api.updatePreferences({
+      presets,
+      enableDailyDigest: this.digestOn,
+      ...(limit > 0 ? { dailyLimitMinor: Math.round(limit) } : { clearDailyLimit: true }),
+    }).subscribe({
+      next: (p) => {
+        this.busy.set(false);
+        this.dailySaved.set(true);
+        this.dailyLimit = p.dailyLimitMinor;
+        this.tg.haptic();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.dailyErr.set(e?.error?.error || 'រក្សាទុកមិនបាន — សូមព្យាយាមម្ដងទៀត');
+      },
     });
   }
 

@@ -30,4 +30,8 @@ public class ReportsController : ControllerBase
         var s = start ?? new DateTime(e.Year, e.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         return Ok(await _service.GetProfitAndLossAsync(User.GetUserId(), currency, s, e));
     }
+
+    [HttpGet("today-summary")]
+    public async Task<ActionResult<TodaySummaryDto>> GetTodaySummary()
+        => Ok(await _service.GetTodaySummaryAsync(User.GetUserId()));
 }

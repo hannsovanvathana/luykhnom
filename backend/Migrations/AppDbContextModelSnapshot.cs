@@ -627,6 +627,80 @@ namespace LuyKnhom.Api.Migrations
                     b.ToTable("Transactions");
                 });
 
+            modelBuilder.Entity("LuyKnhom.Api.Entities.TransactionCategoryMemory", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CategoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("HitCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Keyword")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "Keyword")
+                        .IsUnique();
+
+                    b.ToTable("TransactionCategoryMemories");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.TransactionImage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("int");
+
+                    b.Property<long>("TransactionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransactionId")
+                        .IsUnique();
+
+                    b.ToTable("TransactionImages");
+                });
+
             modelBuilder.Entity("LuyKnhom.Api.Entities.Transfer", b =>
                 {
                     b.Property<long>("Id")
@@ -753,6 +827,34 @@ namespace LuyKnhom.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("user_achievements");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.UserPreference", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("DailyLimitMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DailyPresetsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("DigestHour")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("EnableDailyDigest")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPreferences");
                 });
 
             modelBuilder.Entity("LuyKnhom.Api.Entities.Wallet", b =>
@@ -998,6 +1100,36 @@ namespace LuyKnhom.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("LuyKnhom.Api.Entities.TransactionCategoryMemory", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.TransactionImage", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.Transaction", "Transaction")
+                        .WithOne()
+                        .HasForeignKey("LuyKnhom.Api.Entities.TransactionImage", "TransactionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Transaction");
+                });
+
             modelBuilder.Entity("LuyKnhom.Api.Entities.Transfer", b =>
                 {
                     b.HasOne("LuyKnhom.Api.Entities.User", "User")
@@ -1014,6 +1146,17 @@ namespace LuyKnhom.Api.Migrations
                     b.HasOne("LuyKnhom.Api.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("LuyKnhom.Api.Entities.UserPreference", b =>
+                {
+                    b.HasOne("LuyKnhom.Api.Entities.User", "User")
+                        .WithOne()
+                        .HasForeignKey("LuyKnhom.Api.Entities.UserPreference", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

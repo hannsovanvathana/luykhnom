@@ -31,6 +31,10 @@ public partial class TelegramBotHostedService : BackgroundService
     // Debtors who tapped "សងមួយផ្នែក" — their next text message is the partial amount.
     private static readonly ConcurrentDictionary<long, long> _pendingPartial = new();
 
+    // Lightweight per-chat conversation state (Idle / SplittingReceipt / AwaitingCategory …)
+    // Lets us edit the same message instead of spawning new ones during multi-step flows.
+    private static readonly ConcurrentDictionary<long, ChatSession> _chatSessions = new();
+
     // AI Interactive Bill Splitting Sessions
     public class ReceiptSplitSession
     {
@@ -41,6 +45,8 @@ public partial class TelegramBotHostedService : BackgroundService
         public ReceiptParsedResultDto Receipt { get; set; } = null!;
         public Dictionary<int, long> ItemAssignments { get; set; } = new(); // itemIndex -> PersonId (0 = Me)
         public List<Person> Friends { get; set; } = new();
+        /// <summary>Original receipt photo — attached to the expense on confirm.</summary>
+        public byte[]? ImageBytes { get; set; }
     }
     private static readonly ConcurrentDictionary<string, ReceiptSplitSession> _splitSessions = new();
 
@@ -83,8 +89,15 @@ public partial class TelegramBotHostedService : BackgroundService
             await _sender.Client.SetMyCommands(
                 [
                     new() { Command = "start", Description = "ចាប់ផ្តើមប្រើប្រាស់ (Start)" },
+                    new() { Command = "quick", Description = "កត់ត្រារហ័ស ១ប៊ូតុង (Quick log)" },
                     new() { Command = "help", Description = "ជំនួយ (Help)" },
-                    new() { Command = "report", Description = "របាយការណ៍ហិរញ្ញវត្ថុ (Report)" },
+                    new() { Command = "today", Description = "ចំណាយថ្ងៃនេះ (Today)" },
+                    new() { Command = "balance", Description = "សមតុល្ប៍ (Balance)" },
+                    new() { Command = "report", Description = "របាយការណ៍ (Report)" },
+                    new() { Command = "debts", Description = "បំណុល (Debts)" },
+                    new() { Command = "goals", Description = "គោលដៅសន្សំ (Goals)" },
+                    new() { Command = "budget", Description = "កញ្ចប់លុយ (Budgets)" },
+                    new() { Command = "undo", Description = "លុបចុងក្រោយ (Undo)" },
                     new() { Command = "settings", Description = "ការកំណត់ (Settings)" }
                 ],
                 cancellationToken: stoppingToken);
@@ -209,7 +222,7 @@ public partial class TelegramBotHostedService : BackgroundService
                     var basicParsed = await ai.ParseReceiptAsync(base64Image, ct);
                     if (basicParsed != null)
                     {
-                        await HandleParsedQuickAddAsync(msg.Chat.Id, fromId, basicParsed, msg.MessageId, ct);
+                        await HandleParsedQuickAddAsync(msg.Chat.Id, fromId, basicParsed, msg.MessageId, ct, imageBytes);
                         return;
                     }
                     var errReply = await _sender.Client.SendMessage(msg.Chat.Id, "សុំទោស ខ្ញុំមើលវិក្កយបត្រនេះមិនយល់ទេ។", cancellationToken: ct);
@@ -221,17 +234,18 @@ public partial class TelegramBotHostedService : BackgroundService
                 if (user == null) return;
                 var friends = await db.Persons.Where(p => p.UserId == user.Id).ToListAsync(ct);
 
-                var session = new ReceiptSplitSession
+                var splitSession = new ReceiptSplitSession
                 {
                     UserId = user.Id,
                     ChatId = msg.Chat.Id,
                     MessageId = msg.MessageId,
                     Receipt = parsed,
-                    Friends = friends
+                    Friends = friends,
+                    ImageBytes = imageBytes
                 };
-                _splitSessions[session.Id] = session;
+                _splitSessions[splitSession.Id] = splitSession;
 
-                await SendReceiptSplitMenuAsync(session, ct);
+                await SendReceiptSplitMenuAsync(splitSession, ct);
             }
             catch (Exception ex)
             {
@@ -338,6 +352,30 @@ public partial class TelegramBotHostedService : BackgroundService
         if (_sender.Client is not null)
             _ = _sender.Client.SendChatAction(msg.Chat.Id, ChatAction.Typing, cancellationToken: ct);
 
+        // --- Lightweight session state routing (single-message flows) ---
+        var session = _chatSessions.GetValueOrDefault(msg.Chat.Id, new ChatSession(ChatSessionState.Idle));
+        if (session.State != ChatSessionState.Idle && !text.StartsWith('/'))
+        {
+            // Route based on active state; if the flow handles it, return early.
+            if (session.State == ChatSessionState.AwaitingPartialAmount &&
+                _pendingPartial.TryGetValue(fromId, out var pendingDebtId))
+            {
+                try { await HandlePartialAmountReplyAsync(msg.Chat.Id, fromId, pendingDebtId, text, ct); }
+                catch (Exception ex) { _log.LogError(ex, "Partial-amount reply handling failed"); }
+                _chatSessions.TryRemove(msg.Chat.Id, out _);
+                return;
+            }
+
+            // Other states (SplittingReceipt, AwaitingCategory) are handled via callback buttons.
+            // Free-text while in those states is ignored or prompts /cancel.
+            if (_sender.Client is not null)
+            {
+                await _sender.Client.SendMessage(msg.Chat.Id,
+                    "សូមប្រើប៊ូតុង ឬ វាយ /cancel ដើម្បីបោះបង់។", cancellationToken: ct);
+            }
+            return;
+        }
+
         // A debtor typing the amount after tapping "សងមួយផ្នែក" (partial payment).
         if (!text.StartsWith('/') && _pendingPartial.TryGetValue(fromId, out var pendingPartialDebtId))
         {
@@ -373,6 +411,9 @@ public partial class TelegramBotHostedService : BackgroundService
                     case "/today":
                         response = await SendTodayAsync(msg.Chat.Id, fromId, ct);
                         break;
+                    case "/quick":
+                        response = await SendQuickPresetsAsync(msg.Chat.Id, fromId, ct);
+                        break;
                     case "/undo":
                         response = await HandleUndoAsync(msg.Chat.Id, fromId, ct);
                         break;
@@ -394,6 +435,11 @@ public partial class TelegramBotHostedService : BackgroundService
                     case "/collect":
                         await SendCollectAsync(msg.Chat.Id, fromId, ct);
                         return;
+                    case "/cancel":
+                        _chatSessions.TryRemove(msg.Chat.Id, out _);
+                        _pendingPartial.TryRemove(fromId, out _);
+                        response = await _sender.Client!.SendMessage(msg.Chat.Id, "✅ បោះបង់រួចរាល់។", cancellationToken: ct);
+                        break;
                     case "/roast":
                         response = await HandleRoastToggleAsync(msg.Chat.Id, fromId, ct);
                         break;
@@ -538,7 +584,7 @@ public partial class TelegramBotHostedService : BackgroundService
         await HandleParsedQuickAddAsync(chatId, telegramUserId, parsed, userMessageId, ct);
     }
 
-    private async Task HandleParsedQuickAddAsync(long chatId, long telegramUserId, QuickAdd parsed, int userMessageId, CancellationToken ct)
+    private async Task HandleParsedQuickAddAsync(long chatId, long telegramUserId, QuickAdd parsed, int userMessageId, CancellationToken ct, byte[]? receiptImage = null)
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -556,10 +602,15 @@ public partial class TelegramBotHostedService : BackgroundService
             return;
         }
 
-        // Resolve a category for the detected type using the synonym map (falls back
-        // to the raw keyword). Matching is done in memory over the small category set.
+        // Resolve a category: the user's own keyword→category memory wins, then the
+        // synonym map (falls back to the raw keyword) over the small category set.
         Category? category = null;
         if (!parsed.IsGoal)
+        {
+            var categoryMemory = scope.ServiceProvider.GetRequiredService<ICategoryMemoryService>();
+            category = await categoryMemory.SuggestAsync(user.Id, parsed.Keyword, parsed.Type);
+        }
+        if (!parsed.IsGoal && category is null)
         {
             var terms = QuickAddCategoryMatcher.Synonyms(parsed.Keyword);
             if (terms.Count > 0)
@@ -613,6 +664,13 @@ public partial class TelegramBotHostedService : BackgroundService
             DateTime.UtcNow,
             rate));
 
+        // Receipt photo (when the entry came from an image) — compressed and stored.
+        if (receiptImage is not null)
+        {
+            var imageService = scope.ServiceProvider.GetRequiredService<ITransactionImageService>();
+            await imageService.AttachAsync(user.Id, dto.Id, receiptImage, ct);
+        }
+
         string? splitNote = null;
         if (parsed.SharedWith != null && parsed.SharedWith.Count > 0 && parsed.Type == TransactionType.Expense)
         {
@@ -650,6 +708,32 @@ public partial class TelegramBotHostedService : BackgroundService
             .Where(t => t.UserId == user.Id && t.Type == parsed.Type && t.Currency == parsed.Currency
                         && t.OccurredAt >= dayStart && t.OccurredAt < dayEnd)
             .SumAsync(t => (long?)t.AmountMinor, ct) ?? 0;
+
+        // Soft daily limit: today's spend across both currencies (USD → KHR via the
+        // user's rate) compared to the KHR cap from preferences. Warn, never block.
+        if (parsed.Type == TransactionType.Expense)
+        {
+            var pref = await db.UserPreferences.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.UserId == user.Id, ct);
+            if (pref?.DailyLimitMinor is { } limit && limit > 0)
+            {
+                var todayByCurrency = await db.Transactions
+                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && !t.IsTransfer
+                                && t.OccurredAt >= dayStart && t.OccurredAt < dayEnd)
+                    .GroupBy(t => t.Currency)
+                    .Select(g => new { Currency = g.Key, Sum = g.Sum(t => t.AmountMinor) })
+                    .ToListAsync(ct);
+                var usdRate = user.UsdToKhrRate > 0 ? user.UsdToKhrRate : _options.UsdToKhrRate;
+                long spentKhr = 0;
+                foreach (var row in todayByCurrency)
+                    spentKhr += row.Currency == "USD" ? (long)Math.Round(row.Sum * usdRate / 100m) : row.Sum;
+                if (spentKhr > limit)
+                {
+                    splitNote = (splitNote ?? "") +
+                        $"\n⚠️ លើសដែនកំណត់ថ្ងៃនេះ៖ {FormatMinor(spentKhr, "KHR")} / {FormatMinor(limit, "KHR")}";
+                }
+            }
+        }
 
         var confirmMsg = await SendQuickAddConfirmAsync(chatId, dto, category?.NameKh, parsed.Keyword, todayTotal, userMessageId, splitNote, ct);
         if (confirmMsg is not null)

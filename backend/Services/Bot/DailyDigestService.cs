@@ -31,8 +31,13 @@ public class DailyDigestService
             .Where(u => u.TelegramUserId != null)
             .ToListAsync();
 
+        // Users who switched the daily digest off in preferences.
+        var optedOut = await db.UserPreferences
+            .Where(p => !p.EnableDailyDigest).Select(p => p.UserId).ToHashSetAsync();
+
         foreach (var user in users)
         {
+            if (optedOut.Contains(user.Id)) continue;
             try
             {
                 var expenses = await db.Transactions
@@ -103,8 +108,12 @@ public class DailyDigestService
 
         var users = await db.Users.Where(u => u.TelegramUserId != null).ToListAsync();
 
+        var optedOut = await db.UserPreferences
+            .Where(p => !p.EnableDailyDigest).Select(p => p.UserId).ToHashSetAsync();
+
         foreach (var user in users)
         {
+            if (optedOut.Contains(user.Id)) continue;
             try
             {
                 // Only nudge recently-active users.
@@ -129,6 +138,41 @@ public class DailyDigestService
                     msg.AppendLine("🌙 សង្ខេបល្ងាច — ថ្ងៃនេះអ្នកបានចំណាយ៖");
                     foreach (var e in expenses) msg.AppendLine($"• {FormatMinor(e.Total, e.Currency)}");
                     msg.AppendLine("\nភ្លេចបញ្ចូលអ្វីទៀតទេ?");
+
+                    // Top 3 categories today
+                    var topCats = await db.Transactions
+                        .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && !t.IsTransfer
+                            && t.OccurredAt >= today && t.OccurredAt < tomorrow && t.CategoryId != null)
+                        .GroupBy(t => t.Category!.NameKh)
+                        .Select(g => new { Name = g.Key, Total = g.Sum(x => x.AmountMinor) })
+                        .OrderByDescending(x => x.Total)
+                        .Take(3)
+                        .ToListAsync();
+
+                    if (topCats.Any())
+                    {
+                        msg.AppendLine("\n📂 ចំណាយច្រើនជាងគេ៖");
+                        foreach (var c in topCats)
+                            msg.AppendLine($"• {c.Name}: {FormatMinor(c.Total, expenses.First().Currency)}");
+                    }
+
+                    // Top 3 pending debts summary
+                    var topDebts = await db.Debts
+                        .Include(d => d.Person)
+                        .Where(d => d.UserId == user.Id && d.Status == DebtStatus.Pending)
+                        .OrderByDescending(d => d.PrincipalMinor)
+                        .Take(3)
+                        .ToListAsync();
+
+                    if (topDebts.Any())
+                    {
+                        msg.AppendLine("\n💳 បំណុលសំខាន់៖");
+                        foreach (var d in topDebts)
+                        {
+                            var dir = d.Direction == DebtDirection.Receivable ? "ជំពាក់ខ្ញុំ" : "ខ្ញុំជំពាក់";
+                            msg.AppendLine($"• {d.Person.Name} {dir} {FormatMinor(d.PrincipalMinor, d.Currency)}");
+                        }
+                    }
                 }
 
                 await sender.SendTextAsync(user.TelegramUserId!.Value, msg.ToString());

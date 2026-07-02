@@ -106,6 +106,9 @@ export class ScanComponent implements OnInit {
   // Store who each item is assigned to (index -> personId or null)
   assignments = signal<Record<number, number | null>>({});
 
+  /** The compressed receipt image (no data-URL prefix), kept to attach after saving. */
+  private imageBase64: string | null = null;
+
   ngOnInit() {
     this.api.listPersons().subscribe({ next: ps => this.persons.set(ps), error: () => {} });
   }
@@ -144,6 +147,11 @@ export class ScanComponent implements OnInit {
       };
       
       const createdTx = await this.api.createTransaction(txDto).toPromise();
+
+      // Keep the receipt photo with the transaction — best-effort, never blocks saving.
+      if (this.imageBase64 && createdTx) {
+        await this.api.uploadTransactionImage(createdTx.id, this.imageBase64).toPromise().catch(() => {});
+      }
 
       // Create debts for assigned items
       const assign = this.assignments();
@@ -185,6 +193,7 @@ export class ScanComponent implements OnInit {
     try {
       const base64 = await this.compressImage(file);
       const cleanBase64 = base64.split(',')[1];
+      this.imageBase64 = cleanBase64;
 
       this.api.scanReceiptItems(cleanBase64).subscribe({
         next: (dto) => {

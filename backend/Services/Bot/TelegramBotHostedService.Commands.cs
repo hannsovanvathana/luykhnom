@@ -99,6 +99,10 @@ public partial class TelegramBotHostedService
         });
         rows.Add(new[]
         {
+            InlineKeyboardButton.WithCallbackData("⚡ កត់ត្រារហ័ស", "menu_quick"),
+        });
+        rows.Add(new[]
+        {
             InlineKeyboardButton.WithCallbackData("🤖 សួរ AI", "menu_ask"),
             InlineKeyboardButton.WithCallbackData("❓ ជំនួយ", "menu_help"),
         });
@@ -120,6 +124,7 @@ public partial class TelegramBotHostedService
             case "budget":  await SendBudgetAsync(chatId, fromId, ct); break;
             case "goals":   await SendGoalsAsync(chatId, fromId, ct); break;
             case "debts":   await SendDebtsAsync(chatId, fromId, ct); break;
+            case "quick":   await SendQuickPresetsAsync(chatId, fromId, ct); break;
             case "help":    await SendHelpAsync(chatId, ct); break;
             case "ask":
                 if (_sender.Client is not null)
@@ -158,6 +163,39 @@ public partial class TelegramBotHostedService
         {
             _log.LogWarning(ex, "Auto-link debtor failed for debt {DebtId}", debtId);
         }
+    }
+
+    /// <summary>One-tap presets: the user's frequent expenses as instant-log buttons.
+    /// Saved presets win; otherwise derived from their last 30 days of habits.</summary>
+    private async Task<Message?> SendQuickPresetsAsync(long chatId, long telegramUserId, CancellationToken ct)
+    {
+        if (_sender.Client is null) return null;
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var prefsService = scope.ServiceProvider.GetRequiredService<IUserPreferenceService>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+            return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
+
+        var presets = await prefsService.GetPresetsAsync(user.Id);
+        var rows = new List<InlineKeyboardButton[]>();
+        for (var i = 0; i < presets.Count; i += 2)
+        {
+            var row = new List<InlineKeyboardButton>
+            {
+                InlineKeyboardButton.WithCallbackData(
+                    $"{presets[i].Label} · {BotText.FormatMinor(presets[i].AmountMinor, presets[i].Currency)}", $"preset_{i}"),
+            };
+            if (i + 1 < presets.Count)
+                row.Add(InlineKeyboardButton.WithCallbackData(
+                    $"{presets[i + 1].Label} · {BotText.FormatMinor(presets[i + 1].AmountMinor, presets[i + 1].Currency)}", $"preset_{i + 1}"));
+            rows.Add(row.ToArray());
+        }
+
+        return await _sender.Client.SendMessage(chatId,
+            "⚡ កត់ត្រារហ័ស — ចុចមួយដង កត់ត្រាភ្លាម៖\n(កែប្រែប៊ូតុងទាំងនេះក្នុងកម្មវិធី ➜ ការកំណត់)",
+            replyMarkup: new InlineKeyboardMarkup(rows), cancellationToken: ct);
     }
 
     /// <summary>Savings-goal progress (reuses <see cref="IGoalService"/>).</summary>
@@ -272,6 +310,7 @@ public partial class TelegramBotHostedService
     {
         var help =
             "ពាក្យបញ្ជា៖\n" +
+            "/quick — កត់ត្រារហ័ស ១ប៊ូតុង\n" +
             "/app — បើកកម្មវិធី លុយខ្ញុំ\n" +
             "/balance — សមតុល្យខែនេះ\n" +
             "/report — របាយការណ៍ហិរញ្ញវត្ថុ (ទ្រព្យសុទ្ធ · AR/AP · P&L)\n" +

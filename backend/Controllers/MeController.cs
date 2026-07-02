@@ -13,8 +13,13 @@ namespace LuyKnhom.Api.Controllers;
 public class MeController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly Services.IUserPreferenceService _prefs;
 
-    public MeController(AppDbContext db) => _db = db;
+    public MeController(AppDbContext db, Services.IUserPreferenceService prefs)
+    {
+        _db = db;
+        _prefs = prefs;
+    }
 
     /// <summary>The current authenticated user.</summary>
     [HttpGet]
@@ -51,6 +56,30 @@ public class MeController : ControllerBase
         user.UsdToKhrRate = decimal.Round(dto.UsdToKhrRate, 6);
         await _db.SaveChangesAsync();
         return Ok(ToDto(user));
+    }
+
+    /// <summary>Effective quick-log presets: saved ones, else derived from the user's
+    /// recent habits (same list the bot's /quick shows).</summary>
+    [HttpGet("presets")]
+    public async Task<ActionResult<IReadOnlyList<PresetDto>>> GetPresets()
+        => Ok(await _prefs.GetPresetsAsync(User.GetUserId()));
+
+    /// <summary>Daily-use settings: preset buttons, daily limit, digest hour.</summary>
+    [HttpGet("preferences")]
+    public async Task<ActionResult<UserPreferenceDto>> GetPreferences()
+        => Ok(await _prefs.GetAsync(User.GetUserId()));
+
+    [HttpPut("preferences")]
+    public async Task<ActionResult<UserPreferenceDto>> UpdatePreferences([FromBody] UpdateUserPreferenceDto dto)
+    {
+        try
+        {
+            return Ok(await _prefs.UpdateAsync(User.GetUserId(), dto));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     [HttpPost("toggle-roast")]

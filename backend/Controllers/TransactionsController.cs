@@ -39,8 +39,29 @@ public class TransactionsController : ControllerBase
     {
         var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, HttpContext.RequestAborted);
         if (parsed is null) return BadRequest(new { error = "Could not parse receipt items." });
-        
+
         return Ok(parsed);
+    }
+
+    /// <summary>Attach (or replace) the receipt photo on a transaction. The server
+    /// compresses to max 1280px JPEG before storing — send whatever you have.</summary>
+    [HttpPost("{id:long}/image")]
+    public async Task<IActionResult> AttachImage(
+        long id, [FromBody] ScanRequest req, [FromServices] ITransactionImageService images)
+    {
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(req.Base64Image); }
+        catch (FormatException) { return BadRequest(new { error = "Invalid base64 image" }); }
+
+        var ok = await images.AttachAsync(User.GetUserId(), id, bytes, HttpContext.RequestAborted);
+        return ok ? NoContent() : BadRequest(new { error = "Could not store image" });
+    }
+
+    [HttpGet("{id:long}/image")]
+    public async Task<IActionResult> GetImage(long id, [FromServices] ITransactionImageService images)
+    {
+        var img = await images.GetAsync(User.GetUserId(), id, HttpContext.RequestAborted);
+        return img is null ? NotFound() : File(img.Value.Data, img.Value.ContentType);
     }
 
     [HttpPost]

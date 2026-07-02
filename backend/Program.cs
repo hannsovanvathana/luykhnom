@@ -31,6 +31,9 @@ builder.Services.AddScoped<IJwtIssuer, JwtIssuer>();
 
 // ---- Application services ----
 builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionService, LuyKnhom.Api.Services.TransactionService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IUserPreferenceService, LuyKnhom.Api.Services.UserPreferenceService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.ICategoryMemoryService, LuyKnhom.Api.Services.CategoryMemoryService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionImageService, LuyKnhom.Api.Services.TransactionImageService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IPersonService, LuyKnhom.Api.Services.PersonService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtService, LuyKnhom.Api.Services.DebtService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IGoalService, LuyKnhom.Api.Services.GoalService>();
@@ -77,6 +80,7 @@ builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrSettlementService, LuyKnho
 builder.Services.AddSingleton<ITelegramSender, TelegramSender>();
 builder.Services.AddHostedService<TelegramBotHostedService>();
 builder.Services.AddScoped<DebtReminderJob>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtRequestService, LuyKnhom.Api.Services.DebtRequestService>();
 builder.Services.AddScoped<WeeklyInsightJob>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.Bot.IDebtReminderService, LuyKnhom.Api.Services.Bot.DebtReminderService>();
 builder.Services.AddScoped<KhqrPollingJob>();

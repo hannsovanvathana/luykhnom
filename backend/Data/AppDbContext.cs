@@ -25,6 +25,9 @@ public class AppDbContext : DbContext
     public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<Gift> Gifts => Set<Gift>();
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
+    public DbSet<TransactionCategoryMemory> TransactionCategoryMemories => Set<TransactionCategoryMemory>();
+    public DbSet<TransactionImage> TransactionImages => Set<TransactionImage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -216,6 +219,33 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Category).WithMany()
                 .HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // ----- UserPreference -----
+        b.Entity<UserPreference>(e =>
+        {
+            e.HasKey(x => x.UserId);
+            e.HasOne(x => x.User).WithOne().HasForeignKey<UserPreference>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.DailyPresetsJson).HasColumnType("nvarchar(max)");
+        });
+
+        // ----- TransactionImage (compressed receipt photo, 1:1 with Transaction) -----
+        b.Entity<TransactionImage>(e =>
+        {
+            e.HasIndex(x => x.TransactionId).IsUnique();
+            e.HasOne(x => x.Transaction).WithOne()
+                .HasForeignKey<TransactionImage>(x => x.TransactionId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.ContentType).HasMaxLength(50);
+        });
+
+        // ----- TransactionCategoryMemory -----
+        b.Entity<TransactionCategoryMemory>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.Keyword }).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.NoAction);
+            e.Property(x => x.Keyword).HasMaxLength(200).IsRequired();
         });
     }
 }

@@ -5,7 +5,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
-import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto, FinancialReportDto } from '../../core/models';
+import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto, FinancialReportDto, TodaySummary } from '../../core/models';
 import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
@@ -125,6 +125,40 @@ import { categoryIconSvg } from '../../core/category-icon';
         </span>
         <span class="qa__label">កញ្ចប់លុយ</span>
       </button>
+    </section>
+
+    <!-- Today's Spending Widget -->
+    <section class="card" style="margin: 12px 16px 0; padding: 16px;">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+        <span style="font-weight: 600; font-size: 15px;">ថ្ងៃនេះ</span>
+        <span style="color: var(--text-muted); font-size: 13px;">{{ todaySummary()?.transactionCount || 0 }} ប្រតិបត្តិការ</span>
+      </div>
+      <div class="money" style="font-size: 28px; font-weight: 700; margin-bottom: 12px;">
+        {{ todaySummary() ? formatTodayAmount(todaySummary()!.totalSpentMinor, todaySummary()!.currency) : '០៛' }}
+      </div>
+      @if (dailyLimitMinor() !== null && todaySummary()) {
+        <div class="limit">
+          <div class="limit__track">
+            <div class="limit__fill" [class.limit__fill--over]="limitOver()" [style.width.%]="limitPct()"></div>
+          </div>
+          <div class="limit__lbl" [class.limit__lbl--over]="limitOver()">
+            @if (limitOver()) {
+              លើសដែនកំណត់ {{ formatTodayAmount(todaySummary()!.totalSpentMinor - dailyLimitMinor()!, 'KHR') }}
+            } @else {
+              នៅសល់ {{ formatTodayAmount(dailyLimitMinor()! - todaySummary()!.totalSpentMinor, 'KHR') }} ក្នុងដែនកំណត់ថ្ងៃនេះ
+            }
+          </div>
+        </div>
+      }
+      @if (todaySummary()?.topCategories?.length) {
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          @for (cat of todaySummary()!.topCategories; track cat.name) {
+            <span style="background: var(--bg); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--text-muted);">
+              {{ cat.name }} {{ formatTodayAmount(cat.amountMinor, todaySummary()!.currency) }}
+            </span>
+          }
+        </div>
+      }
     </section>
 
     <section class="recent">
@@ -326,6 +360,14 @@ import { categoryIconSvg } from '../../core/category-icon';
       color: var(--accent);
     }
     .qa__label { font-size:12px; font-weight:500; line-height:1.4; color: var(--text); }
+
+    /* Daily-limit progress inside the Today widget */
+    .limit { margin-bottom: var(--space-3); }
+    .limit__track { height: 6px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+    .limit__fill { height: 100%; border-radius: 999px; background: var(--success); transition: width .3s var(--ease-out); }
+    .limit__fill--over { background: var(--danger); }
+    .limit__lbl { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.7; }
+    .limit__lbl--over { color: var(--danger); font-weight: 500; }
 
     /* Recent transactions */
     .recent__head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:var(--space-3); }
@@ -621,6 +663,41 @@ export class HomeComponent implements OnInit {
       next: (r) => this.report.set(r),
       error: () => { /* non-fatal */ },
     });
+
+    // Load today's spending summary for the widget
+    this.api.getTodaySummary().subscribe({
+      next: (s) => this.todaySummary.set(s),
+      error: () => { /* non-fatal */ }
+    });
+
+    // Daily limit (if the user set one) for the Today progress bar
+    this.api.getPreferences().subscribe({
+      next: (p) => this.dailyLimitMinor.set(p.dailyLimitMinor),
+      error: () => { /* non-fatal — just no limit bar */ },
+    });
+  }
+
+  // Today summary signal
+  todaySummary = signal<TodaySummary | null>(null);
+
+  /** Soft daily limit (KHR riel) from user preferences; null = not set. */
+  protected dailyLimitMinor = signal<number | null>(null);
+  protected limitPct = computed(() => {
+    const limit = this.dailyLimitMinor();
+    const spent = this.todaySummary()?.totalSpentMinor ?? 0;
+    if (!limit || limit <= 0) return 0;
+    return Math.min(100, Math.round((spent / limit) * 100));
+  });
+  protected limitOver = computed(() => {
+    const limit = this.dailyLimitMinor();
+    return limit != null && limit > 0 && (this.todaySummary()?.totalSpentMinor ?? 0) > limit;
+  });
+
+  formatTodayAmount(minor: number, currency: string): string {
+    if (currency === 'USD') {
+      return '$' + (minor / 100).toFixed(2);
+    }
+    return minor.toLocaleString('en-US') + '៛';
   }
 }
 

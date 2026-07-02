@@ -145,4 +145,36 @@ public class ReportService : IReportService
             expenseByCat
         );
     }
+
+    public async Task<TodaySummaryDto> GetTodaySummaryAsync(long userId)
+    {
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
+
+        var expenses = await _db.Transactions
+            .Include(t => t.Category)
+            .Where(t => t.UserId == userId && t.Type == TransactionType.Expense && !t.IsTransfer
+                && t.OccurredAt >= today && t.OccurredAt < tomorrow)
+            .ToListAsync();
+
+        // Normalize everything to KHR so mixed-currency days sum correctly
+        // (riel and cents must never be added as raw numbers).
+        var user = await _db.Users.FindAsync(userId);
+        var rate = user?.UsdToKhrRate > 0 ? user!.UsdToKhrRate : 4100m;
+        long ToKhr(long minor, string currency) =>
+            currency == "USD" ? (long)Math.Round(minor * rate / 100m) : minor;
+
+        var total = expenses.Sum(t => ToKhr(t.AmountMinor, t.Currency));
+        var count = expenses.Count;
+
+        var topCategories = expenses
+            .Where(t => t.CategoryId != null && t.Category != null)
+            .GroupBy(t => t.Category!.NameKh)
+            .Select(g => new CategorySpendingDto(g.Key, g.Sum(x => ToKhr(x.AmountMinor, x.Currency))))
+            .OrderByDescending(x => x.AmountMinor)
+            .Take(3)
+            .ToList();
+
+        return new TodaySummaryDto(total, "KHR", count, topCategories);
+    }
 }

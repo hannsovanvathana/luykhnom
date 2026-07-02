@@ -2,6 +2,7 @@ using System.Globalization;
 using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Entities;
+using LuyKnhom.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Telegram.Bot;
 using Telegram.Bot.Types;
@@ -25,6 +26,36 @@ public partial class TelegramBotHostedService
         if (data.StartsWith("sp_"))
         {
             await HandleReceiptSplitCallbackAsync(bot, cq, data, ct);
+            return;
+        }
+
+        // One-tap preset from /quick — logs the expense instantly.
+        if (data.StartsWith("preset_") && int.TryParse(data["preset_".Length..], out var presetIdx))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var prefsService = scope.ServiceProvider.GetRequiredService<IUserPreferenceService>();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            if (user is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញគណនី", cancellationToken: ct);
+                return;
+            }
+
+            var presets = await prefsService.GetPresetsAsync(user.Id);
+            if (presetIdx < 0 || presetIdx >= presets.Count)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "ប៊ូតុងនេះផុតកំណត់ហើយ — ប្រើ /quick ម្ដងទៀត។", cancellationToken: ct);
+                return;
+            }
+
+            var preset = presets[presetIdx];
+            await bot.AnswerCallbackQuery(cq.Id, $"កំពុងកត់ត្រា {preset.Label}…", cancellationToken: ct);
+            var presetChatId = cq.Message?.Chat.Id ?? cq.From.Id;
+            await HandleParsedQuickAddAsync(presetChatId, cq.From.Id,
+                new QuickAdd(preset.Label, preset.AmountMinor, preset.Currency, TransactionType.Expense),
+                cq.Message?.MessageId ?? 0, ct);
             return;
         }
         
@@ -118,6 +149,11 @@ public partial class TelegramBotHostedService
                     {
                         tx.CategoryId = category.Id;
                         await db.SaveChangesAsync(ct);
+
+                        // Explicit user choice — teach the keyword→category memory.
+                        var categoryMemory = scope.ServiceProvider.GetRequiredService<ICategoryMemoryService>();
+                        await categoryMemory.RecordAsync(user.Id, tx.Note, category.Id);
+
                         await bot.AnswerCallbackQuery(cq.Id, $"បានប្តូរទៅ {category.NameKh}", cancellationToken: ct);
                         
                         if (cq.Message is { } msg)
@@ -164,13 +200,27 @@ public partial class TelegramBotHostedService
             return;
         }
 
-        // Debtor taps "សងមួយផ្នែក" → ask them to type the amount.
+        // Debtor taps "សងមួយផ្នែក" → ask them to type the amount (edit the same message).
         if (data.StartsWith("debt_partial_") && long.TryParse(data["debt_partial_".Length..], out var partialReqDebtId))
         {
             _pendingPartial[cq.From.Id] = partialReqDebtId;
+            _chatSessions[cq.Message?.Chat.Id ?? cq.From.Id] =
+                new ChatSession(ChatSessionState.AwaitingPartialAmount, partialReqDebtId.ToString());
             await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
             if (cq.Message is { } pm)
-                await bot.SendMessage(pm.Chat.Id, "សូមវាយចំនួនទឹកប្រាក់ដែលអ្នកបានសង (ឧ. 20000)៖", cancellationToken: ct);
+            {
+                try
+                {
+                    await bot.EditMessageText(pm.Chat.Id, pm.MessageId,
+                        "សូមវាយចំនួនទឹកប្រាក់ដែលអ្នកបានសង (ឧ. 20000)៖",
+                        replyMarkup: null, cancellationToken: ct);
+                }
+                catch
+                {
+                    // fallback: send new if edit fails (message too old, etc.)
+                    await bot.SendMessage(pm.Chat.Id, "សូមវាយចំនួនទឹកប្រាក់ដែលអ្នកបានសង (ឧ. 20000)៖", cancellationToken: ct);
+                }
+            }
             return;
         }
 
@@ -340,6 +390,42 @@ public partial class TelegramBotHostedService
                         $"✅ {debt.Person.Name} បានសង {FormatMinor(debt.PrincipalMinor, debt.Currency)} ពេញលេញ", cancellationToken: ct);
                 }
                 catch { }
+            }
+            return;
+        }
+
+        // Owner taps "Request Payment" on a debt → generate KHQR and send it.
+        if (data.StartsWith("debt_request_") && long.TryParse(data["debt_request_".Length..], out var requestDebtId))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var debtReq = scope.ServiceProvider.GetRequiredService<IDebtRequestService>();
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            var result = user is not null
+                ? await debtReq.GeneratePaymentRequestAsync(user.Id, requestDebtId, ct)
+                : null;
+            if (result is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id,
+                    "មិនអាចបង្កើតការស្នើសុំបានទេ (បំណុលបានសងរួច ឬ Bakong មិនបានកំណត់)", cancellationToken: ct);
+                return;
+            }
+
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            var requestChatId = cq.Message?.Chat.Id ?? cq.From.Id;
+            try
+            {
+                var png = Convert.FromBase64String(result.PngBase64);
+                using var ms = new MemoryStream(png);
+                await bot.SendPhoto(requestChatId, InputFile.FromStream(ms, "khqr.png"),
+                    caption: $"💳 សូមជួយសង {FormatMinor(result.Amount.AmountMinor, result.Amount.Currency)} តាម KHQR។",
+                    cancellationToken: ct);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "debt_request KHQR send failed for debt {DebtId}", requestDebtId);
+                await bot.SendMessage(requestChatId, "មិនអាចបង្កើត KHQR បានទេ។", cancellationToken: ct);
             }
             return;
         }
@@ -566,7 +652,7 @@ public partial class TelegramBotHostedService
             // Create expense for User's share
             if (userShareMinor > 0)
             {
-                await txService.CreateAsync(session.UserId, new CreateTransactionDto(
+                var createdTx = await txService.CreateAsync(session.UserId, new CreateTransactionDto(
                     TransactionType.Expense,
                     userShareMinor,
                     session.Receipt.Currency,
@@ -575,6 +661,13 @@ public partial class TelegramBotHostedService
                     DateTime.UtcNow,
                     rate
                 ));
+
+                // Keep the receipt photo with the expense (compressed server-side).
+                if (session.ImageBytes is not null)
+                {
+                    var imageService = scope.ServiceProvider.GetRequiredService<ITransactionImageService>();
+                    await imageService.AttachAsync(session.UserId, createdTx.Id, session.ImageBytes, ct);
+                }
             }
 
             // Create Debt for friends' shares

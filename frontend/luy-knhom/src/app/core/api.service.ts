@@ -29,12 +29,28 @@ export class ApiService {
   toggleRoastMode(): Observable<UserDto> {
     return this.http.post<UserDto>(`${this.base}/me/toggle-roast`, {});
   }
+  getPreferences(): Observable<import('./models').UserPreference> {
+    return this.http.get<import('./models').UserPreference>(`${this.base}/me/preferences`);
+  }
+  updatePreferences(dto: import('./models').UpdateUserPreference): Observable<import('./models').UserPreference> {
+    return this.http.put<import('./models').UserPreference>(`${this.base}/me/preferences`, dto);
+  }
+  /** Effective quick-log presets (saved, else habit-derived — same list as the bot's /quick). */
+  getPresets(): Observable<import('./models').Preset[]> {
+    return this.http.get<import('./models').Preset[]>(`${this.base}/me/presets`);
+  }
 
   // ---- Categories ----
   listCategories(type?: TxType): Observable<CategoryDto[]> {
     const params: Record<string, string> = {};
     if (type) params['type'] = type;
     return this.http.get<CategoryDto[]>(`${this.base}/categories`, { params });
+  }
+  /** The category this user usually files a keyword under (learned server-side). */
+  suggestCategory(keyword: string, type?: TxType): Observable<{ category: CategoryDto | null }> {
+    const params: Record<string, string> = { keyword };
+    if (type) params['type'] = type;
+    return this.http.get<{ category: CategoryDto | null }>(`${this.base}/categories/suggest`, { params });
   }
 
   // ---- Transactions ----
@@ -68,6 +84,14 @@ export class ApiService {
 
   scanReceiptItems(base64Image: string): Observable<ReceiptParsedResult> {
     return this.http.post<ReceiptParsedResult>(`${this.base}/transactions/scan-items`, { base64Image });
+  }
+  /** Attach the receipt photo to a transaction (server re-compresses before storing). */
+  uploadTransactionImage(id: number, base64Image: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/transactions/${id}/image`, { base64Image });
+  }
+  /** The stored receipt photo, as a blob (404 → error callback when none). */
+  getTransactionImage(id: number): Observable<Blob> {
+    return this.http.get(`${this.base}/transactions/${id}/image`, { responseType: 'blob' });
   }
 
   // ---- Persons ----
@@ -256,5 +280,9 @@ export class ApiService {
     if (start) p = p.set('start', start);
     if (end) p = p.set('end', end);
     return this.http.get<ProfitAndLossDto>(`${this.base}/reports/profit-and-loss`, { params: p });
+  }
+
+  getTodaySummary(): Observable<import('./models').TodaySummary> {
+    return this.http.get<import('./models').TodaySummary>(`${this.base}/reports/today-summary`);
   }
 }
