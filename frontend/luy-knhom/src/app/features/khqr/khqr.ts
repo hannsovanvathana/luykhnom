@@ -240,11 +240,14 @@ export class KhqrComponent implements OnInit {
   }
 
   setCurrency(c: Currency): void {
+    if (this.khqrCurrency() === c) return; // already selected — do nothing
     this.khqrCurrency.set(c);
     // A typed amount doesn't carry meaning across currencies (100 ≠ 100$) — clear it
     // rather than silently reinterpreting the same number as a different amount.
     this.khqrAmount = null;
-    this.genKhqr(); // Regenerate immediately when currency is switched
+    // NOTE: do NOT regenerate here. Hitting the backend on every currency tap made
+    // the QR "refresh" on each click. The selection just updates; the QR regenerates
+    // when the user presses បង្កើត/បង្កើតថ្មី.
   }
 
   /** KHR QRs only make sense in 100-riel steps — round on blur so the input reflects
