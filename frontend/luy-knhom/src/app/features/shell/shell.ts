@@ -58,6 +58,8 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
       padding-top:var(--safe-top);
       padding-bottom:calc(64px + var(--space-5) + var(--safe-bottom));
       width: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
     }
         .tabbar {
       position: fixed;
@@ -112,11 +114,13 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
         background: var(--surface);
       }
       .shell__content {
-        padding-bottom: var(--space-5); /* Remove bottom bar padding */
+        padding-bottom: var(--space-5);
         padding-top: var(--space-5);
-        padding-left: 0; width: auto; flex: 1; overflow-x: hidden;
+        padding-left: 0; width: auto; flex: 1;
         background: var(--surface);
         min-height: 100dvh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .tabbar {
         position: sticky;

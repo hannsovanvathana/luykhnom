@@ -53,7 +53,7 @@ public class KhqrService : IKhqrService
 
         var info = new IndividualInfo
         {
-            BakongAccountID = user.BakongAccountId,
+            BakongAccountID = GetBakongAccountIdForCurrency(user.BakongAccountId, debt.Currency),
             MerchantName = string.IsNullOrWhiteSpace(user.DisplayName) ? "LuyKnhom" : user.DisplayName,
             MerchantCity = "Phnom Penh",
             Currency = debt.Currency == "USD" ? KHQRCurrency.USD : KHQRCurrency.KHR,
@@ -123,7 +123,7 @@ public class KhqrService : IKhqrService
 
         var info = new IndividualInfo
         {
-            BakongAccountID = user.BakongAccountId,
+            BakongAccountID = GetBakongAccountIdForCurrency(user.BakongAccountId, currency),
             MerchantName = string.IsNullOrWhiteSpace(user.DisplayName) ? "LuyKnhom" : user.DisplayName,
             MerchantCity = "Phnom Penh",
             Currency = currency == "USD" ? KHQRCurrency.USD : KHQRCurrency.KHR,
@@ -177,5 +177,29 @@ public class KhqrService : IKhqrService
         using var data = generator.CreateQrCode(qrString, QRCodeGenerator.ECCLevel.M);
         var png = new PngByteQRCode(data);
         return png.GetGraphic(20);
+    }
+
+    private static string GetBakongAccountIdForCurrency(string baseAccountId, string currency)
+    {
+        if (string.IsNullOrWhiteSpace(baseAccountId)) return baseAccountId;
+
+        var parts = baseAccountId.Split('@');
+        if (parts.Length != 2) return baseAccountId;
+
+        var username = parts[0];
+        var domain = parts[1].ToLowerInvariant();
+
+        if (currency == "USD")
+        {
+            if (domain == "bkrt") return $"{username}@bkus";
+            if (domain == "khr") return $"{username}@usd";
+        }
+        else if (currency == "KHR")
+        {
+            if (domain == "bkus") return $"{username}@bkrt";
+            if (domain == "usd") return $"{username}@khr";
+        }
+
+        return baseAccountId;
     }
 }

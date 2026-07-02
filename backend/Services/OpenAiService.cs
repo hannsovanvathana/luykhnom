@@ -65,7 +65,16 @@ public class OpenAiService : IAiService
         "and use «ៗ» for repetition where natural.\n" +
         "8. Format money clearly (riel as «1,000៛», dollars as «$1.00»).\n" +
         "9. SELF-CHECK before you reply: silently re-read your Khmer and fix any grammar, spelling, " +
-        "spacing, or particle mistakes so the final text reads as flawless native Khmer. Output only the corrected text.";
+        "spacing, or particle mistakes so the final text reads as flawless native Khmer. Output only the corrected text.\n" +
+        "10. PARTICLE CHEAT-SHEET (never confuse these):\n" +
+        "    - បាន (past/completed) vs នឹង (future) vs កំពុង (ongoing)\n" +
+        "    - ឱ្យ (give/let/cause) vs ឲ្យ (same, variant spelling)\n" +
+        "    - ត្រូវ (must/should) vs គួរ (should/recommend)\n" +
+        "    - ស្រួល (easy/comfortable) vs ងាយ (easy)\n" +
+        "11. COMMON MISTAKES TO AVOID:\n" +
+        "    - Never write \"ខ្ញុំ បាន ចំណាយ\" (wrong spacing) → correct: \"ខ្ញុំបានចំណាយ\"\n" +
+        "    - Never write \"5,000 រៀល\" when spell-out is required → \"ប្រាំពាន់រៀល\"\n" +
+        "    - Never mix English inside Khmer sentences unless quoting a proper noun.";
 
     // JSON shape + amount/currency rules reused by the text and voice parsers.
     private const string QuickAddSchema =
@@ -115,17 +124,22 @@ public class OpenAiService : IAiService
         if (!IsEnabled || string.IsNullOrWhiteSpace(base64Image)) return null;
 
         var prompt =
-            "You are an advanced AI Cambodian finance receipt parser. " + LanguageRule + "\n" +
-            "Read the receipt image. Extract the Merchant Name EXACTLY AS WRITTEN in Khmer or English. Do not translate Khmer names (e.g. ហាងកាហ្វេ stays ហាងកាហ្វេ). " +
-            "Extract the Total Amount (KHR or USD), and categorize it. Pay close attention to '៛' vs '$' in blurry KHQR receipts.\n" +
-            "Return JSON:\n" +
+            "You are an expert AI receipt parser for a Cambodian finance app. " + LanguageRule + "\n" +
+            "CRITICAL RULES:\n" +
+            "1. MERCHANT NAME: Extract EXACTLY as written. Never translate Khmer names (ហាងកាហ្វេ stays ហាងកាហ្វេ, ស៊ុបគោ stays ស៊ុបគោ). Preserve original script and spelling.\n" +
+            "2. CURRENCY DETECTION (MUST DO THIS FIRST):\n" +
+            "   - Look for ៛, Riel, រៀល, KHR, or រៀល → currency = \"KHR\"\n" +
+            "   - Look for $, USD, ដុល្លារ, dollar → currency = \"USD\"\n" +
+            "   - If both appear, the dominant one wins. If none visible, default to KHR for numbers > 10000.\n" +
+            "3. TOTAL AMOUNT: Extract the final grand total only (ignore subtotals, tax, service charge).\n" +
+            "4. BLURRY / LOW-QUALITY IMAGES: Extract whatever is clearly readable. Do NOT hallucinate missing digits or names.\n" +
+            "Return ONLY this JSON (no markdown, no extra text):\n" +
             "{\n" +
-            "  \"keyword\": \"exact merchant name or main items, in Khmer or English\",\n" +
-            "  \"amountMinor\": number (KHR = whole number; USD = total*100, e.g. $10.50 -> 1050),\n" +
+            "  \"keyword\": \"exact merchant or main items\",\n" +
+            "  \"amountMinor\": number (KHR=whole, USD=total*100),\n" +
             "  \"currency\": \"KHR\" or \"USD\",\n" +
             "  \"type\": \"Expense\"\n" +
-            "}\n" +
-            "Return ONLY the raw JSON. No markdown.";
+            "}";
 
         // Single small JSON object out — low temp + token cap for speed/reliability.
         var raw = await _chat.CompleteVisionAsync(prompt, "", Convert.FromBase64String(base64Image), "image/jpeg",
@@ -189,22 +203,23 @@ public class OpenAiService : IAiService
         if (!IsEnabled || string.IsNullOrWhiteSpace(base64Image)) return null;
 
         var prompt =
-            "You are an advanced AI Cambodian finance receipt parser. " + LanguageRule + "\n" +
-            "Read the receipt image. Extract the Merchant Name EXACTLY AS WRITTEN in Khmer or English. " +
-            "Extract the Total Amount (KHR or USD). " +
-            "Most importantly, extract every individual line item from the receipt with its name and price. " +
-            "Convert all prices to a minor integer (KHR = whole number; USD = total*100, e.g. $10.50 -> 1050).\n" +
-            "Return JSON:\n" +
+            "You are an expert AI receipt parser for a Cambodian finance app. " + LanguageRule + "\n" +
+            "CRITICAL RULES:\n" +
+            "1. MERCHANT NAME: Extract EXACTLY as written. Never translate Khmer names (ហាងកាហ្វេ stays ហាងកាហ្វេ). Preserve original script.\n" +
+            "2. CURRENCY DETECTION (MUST DO THIS FIRST):\n" +
+            "   - Look for ៛, Riel, រៀល, KHR → \"KHR\"\n" +
+            "   - Look for $, USD, ដុល្លារ → \"USD\"\n" +
+            "   - If both appear, the dominant one wins. Default to KHR for totals > 10000 if unclear.\n" +
+            "3. LINE ITEMS: Extract EVERY visible item with its exact name and price. Do not skip or combine items.\n" +
+            "4. PRICES: Convert to minor units (KHR = whole number, USD = cents). Ignore tax/service lines.\n" +
+            "5. BLURRY IMAGES: Extract only what is clearly readable. Never hallucinate missing text or numbers.\n" +
+            "Return ONLY this JSON (no markdown, no extra text):\n" +
             "{\n" +
-            "  \"merchantName\": \"Name\",\n" +
+            "  \"merchantName\": \"exact name as written\",\n" +
             "  \"totalAmountMinor\": number,\n" +
             "  \"currency\": \"KHR\" or \"USD\",\n" +
-            "  \"items\": [\n" +
-            "    { \"name\": \"Item 1\", \"priceMinor\": number },\n" +
-            "    { \"name\": \"Item 2\", \"priceMinor\": number }\n" +
-            "  ]\n" +
-            "}\n" +
-            "Return ONLY the raw JSON. No markdown.";
+            "  \"items\": [ { \"name\": \"Item\", \"priceMinor\": number }, ... ]\n" +
+            "}";
 
         try
         {
@@ -217,7 +232,26 @@ public class OpenAiService : IAiService
                 raw = raw.Substring(7);
                 if (raw.EndsWith("```")) raw = raw.Substring(0, raw.Length - 3);
             }
-            return JsonSerializer.Deserialize<LuyKnhom.Api.Dtos.ReceiptParsedResultDto>(raw, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var parsed = JsonSerializer.Deserialize<LuyKnhom.Api.Dtos.ReceiptParsedResultDto>(raw, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (parsed is null) return null;
+
+            // Lightweight clean-up pass: fix common JSON issues and enforce rules
+            var cleanedMerchant = await CleanReceiptTextAsync(parsed.MerchantName, ct);
+            var cleanedItems = new List<LuyKnhom.Api.Dtos.ReceiptItemDto>();
+            foreach (var item in parsed.Items)
+            {
+                var cleanedName = await CleanReceiptTextAsync(item.Name, ct);
+                if (!string.IsNullOrWhiteSpace(cleanedName) && item.PriceMinor > 0)
+                    cleanedItems.Add(new LuyKnhom.Api.Dtos.ReceiptItemDto(cleanedName, item.PriceMinor));
+            }
+
+            var currency = parsed.Currency?.Trim().ToUpperInvariant() is "USD" ? "USD" : "KHR";
+            return new LuyKnhom.Api.Dtos.ReceiptParsedResultDto(
+                cleanedMerchant ?? parsed.MerchantName,
+                parsed.TotalAmountMinor,
+                currency,
+                cleanedItems.Count > 0 ? cleanedItems : parsed.Items
+            );
         }
         catch (Exception ex)
         {
@@ -225,6 +259,23 @@ public class OpenAiService : IAiService
             return null;
         }
     }
+
+    /// <summary>
+    /// Cheap text-only clean-up for receipt fields (merchant name, item names).
+    /// Removes markdown, fixes spacing, and prevents translation.
+    /// </summary>
+    private async Task<string?> CleanReceiptTextAsync(string text, CancellationToken ct)
+    {
+        if (!IsEnabled || string.IsNullOrWhiteSpace(text)) return text;
+
+        var prompt =
+            "Clean this receipt text: remove markdown, fix spacing, keep original Khmer/English exactly as written. " +
+            "Never translate. Output ONLY the cleaned text, nothing else.\n\n" + text;
+
+        var cleaned = await _chat.CompleteTextAsync(prompt, "", temperature: 0f, maxOutputTokens: 100, fast: true, ct);
+        return string.IsNullOrWhiteSpace(cleaned) ? text : cleaned.Trim();
+    }
+
 
     public async Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, bool spellOutNumbers, CancellationToken ct)
     {
@@ -245,10 +296,16 @@ public class OpenAiService : IAiService
             $"{mode} Keep it to 1-2 short sentences in Khmer language ONLY.\n" +
             $"{numberInstruction}\n" +
             $"{KhmerStyle}\n\n" +
+            "EXAMPLES (Khmer only, natural tone):\n" +
+            "Stats: {\"week\":\"spent 120000 KHR on food\"}\n" +
+            "Good: \"អ្នកចំណាយលុយលើអាហារ១២ម៉ឺនរៀលក្នុងមួយសប្តាហ៍។ ព្យាយាមកាត់បន្ថយញ៉ាំខាងក្រៅណាស់។\"\n" +
+            "Stats: {\"week\":\"saved 50000 KHR\"}\n" +
+            "Good: \"អ្នកសន្សំបាន៥ម៉ឺនរៀល។ ល្អណាស់ បន្តទៀត។\"\n\n" +
             $"User's weekly spending stats (JSON):\n{jsonStats}\n\nGenerate the response text directly (no markdown):";
 
         var raw = await _chat.CompleteTextAsync(prompt, "", temperature: null, maxOutputTokens: null, fast: false, ct);
-        return raw?.Trim();
+        var corrected = await CorrectKhmerAsync(raw?.Trim() ?? "", ct);
+        return corrected;
     }
 
     public async Task<string?> AnswerQuestionAsync(string question, string jsonStats, CancellationToken ct)
@@ -262,10 +319,16 @@ public class OpenAiService : IAiService
             "(Khmer question → Khmer answer; English → English). Keep it concise and friendly. " +
             "If you reply in Khmer: " + KhmerStyle + " " +
             "Amounts are in minor units: KHR = riel as-is, USD = cents (divide by 100). Format money nicely.\n\n" +
+            "EXAMPLES:\n" +
+            "Q: ខែនេះខ្ញុំចំណាយប៉ុន្មាន?\n" +
+            "Good: \"ខែនេះអ្នកចំណាយសរុប ១៥០,០០០៛។\"\n" +
+            "Q: How much did I save last month?\n" +
+            "Good: \"Last month you saved $45.00.\"\n\n" +
             $"User's finance data (JSON):\n{jsonStats}";
 
         var raw = await _chat.CompleteTextAsync(prompt, question, temperature: null, maxOutputTokens: null, fast: false, ct);
-        return raw?.Trim();
+        var corrected = await CorrectKhmerAsync(raw?.Trim() ?? "", ct);
+        return corrected;
     }
 
     public async Task<string?> AnalyzeDebtExcuseAsync(string excuse, CancellationToken ct)
@@ -277,10 +340,16 @@ public class OpenAiService : IAiService
             "A debtor gave this excuse for not repaying money they owe: " +
             $"\"{excuse}\"\n\n" +
             "Analyze it. If it sounds fake or lame, roast it playfully. If it sounds genuine, be mildly empathetic but firm that they still must pay. " +
-            "Write your reply in Khmer, under 3 sentences. " + KhmerStyle;
+            "Write your reply in Khmer, under 3 sentences. " + KhmerStyle + "\n\n" +
+            "EXAMPLES:\n" +
+            "Excuse: \"ខ្ញុំភ្លេច\"\n" +
+            "Good: \"ភ្លេចម្តងៗក៏អាចទៅរួច ប៉ុន្តែប្រាក់នៅតែត្រូវសងណាស់។\"\n" +
+            "Excuse: \"គ្មានលុយទេ\"\n" +
+            "Good: \"បើគ្មានលុយមែន ចូរប្រាប់ពេលណានឹងសង កុំបាច់និយាយកុហក។\"\n";
 
         var raw = await _chat.CompleteTextAsync(prompt, "", temperature: null, maxOutputTokens: null, fast: false, ct);
-        return raw?.Trim();
+        var corrected = await CorrectKhmerAsync(raw?.Trim() ?? "", ct);
+        return corrected;
     }
 
     /// <summary>Deserialize a model reply into a validated QuickAdd, or null if unusable.</summary>
@@ -329,6 +398,26 @@ public class OpenAiService : IAiService
         return json == "{}" ? null : json;
     }
 
+    /// <summary>
+    /// Lightweight self-correction pass for free-text Khmer output.
+    /// Runs on the fast/cheap model with temperature 0 so it only fixes grammar,
+    /// spelling, particles, and spacing — never rewrites content.
+    /// </summary>
+    private async Task<string?> CorrectKhmerAsync(string text, CancellationToken ct)
+    {
+        if (!IsEnabled || string.IsNullOrWhiteSpace(text)) return text;
+
+        var prompt =
+            "Proof-read and correct ONLY the Khmer text below. " +
+            "Fix grammar, spelling, particles (បាន/នឹង/កំពុង, ឱ្យ/ត្រូវ/គួរ), word spacing, and unnatural phrasing. " +
+            "Do NOT translate, do NOT add English, do NOT change meaning. " +
+            "Output ONLY the corrected Khmer text — nothing else, no explanations, no quotes.\n\n" +
+            text;
+
+        var corrected = await _chat.CompleteTextAsync(prompt, "", temperature: 0f, maxOutputTokens: null, fast: true, ct);
+        return string.IsNullOrWhiteSpace(corrected) ? text : corrected.Trim();
+    }
+
     public async Task<string?> GenerateCoachCommentAsync(string txDetails, string coachContext, bool isRoast, CancellationToken ct)
     {
         if (!IsEnabled) return null;
@@ -340,10 +429,16 @@ public class OpenAiService : IAiService
         var prompt = tone + "\n\n" + LanguageRule + "\n" + KhmerStyle +
             $"\n\nNEW TRANSACTION:\n{txDetails}" +
             $"\n\nUSER BUDGET CONTEXT:\n{coachContext}" +
-            "\n\nWrite a short, engaging, and very human-like 1-2 sentence response to the user on Telegram. Make it sound like a real person talking naturally.";
+            "\n\nWrite a short, engaging, and very human-like 1-2 sentence response to the user on Telegram. Make it sound like a real person talking naturally.\n\n" +
+            "EXAMPLES:\n" +
+            "Tx: កាហ្វេ 5000៛\n" +
+            "Good: \"ចាយកាហ្វេម្តងទៀតហើយមេ! សាកល្បងធ្វើនៅផ្ទះមើលណា។\"\n" +
+            "Tx: ប្រាក់ខែ 2000000៛\n" +
+            "Good: \"ប្រាក់ខែចូលហើយ! សន្សំមួយផ្នែកណាស់។\"\n";
 
         var raw = await _chat.CompleteTextAsync(prompt, "", temperature: null, maxOutputTokens: null, fast: false, ct);
-        return raw;
+        var corrected = await CorrectKhmerAsync(raw?.Trim() ?? "", ct);
+        return corrected;
     }
 
     public async Task<string?> SpeechToTextAsync(byte[] oggData, CancellationToken ct)

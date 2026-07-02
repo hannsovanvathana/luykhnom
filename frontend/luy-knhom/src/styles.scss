@@ -149,6 +149,7 @@ html, body {
   user-select: none;
   -webkit-touch-callout: none;
   overflow-x: hidden;       /* never allow horizontal scroll on any device */
+  overflow-y: auto;         /* allow vertical scroll on desktop / tall viewports */
 }
 
 /* Responsive safety: media never overflows its container, and on very narrow
