@@ -423,16 +423,21 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.id = Number(this.route.snapshot.paramMap.get('id'));
     const autoSend = this.route.snapshot.queryParamMap.get('send') === '1';
-    this.load(autoSend);
+    const autoKhqr = this.route.snapshot.queryParamMap.get('khqr') === '1';
+    this.load(autoSend, autoKhqr);
   }
 
-  private load(autoSend = false): void {
+  private load(autoSend = false, autoKhqr = false): void {
     this.api.getDebt(this.id).subscribe({
       next: (d) => {
         this.detail.set(d);
         // Triggered right after creating a "people owe me" debt: send the KHQR + message.
         if (autoSend && d.debt.direction === 'Receivable' && d.debt.remaining.amountMinor > 0) {
           this.remind(d);
+        }
+        // One-tap "ទារលុយ" from the debts list: open straight into the KHQR.
+        else if (autoKhqr && d.debt.direction === 'Receivable' && d.debt.remaining.amountMinor > 0) {
+          this.genKhqr();
         }
       },
       error: () => {},

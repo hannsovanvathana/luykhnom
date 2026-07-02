@@ -102,6 +102,12 @@ import { TelegramService } from '../../core/telegram.service';
               </div>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="row__chevron"><polyline points="9 18 15 12 9 6"/></svg>
             </div>
+            @if (dir() === 'Receivable' && d.remaining.amountMinor > 0) {
+              <span class="row__qr" role="button" tabindex="0" aria-label="ទារលុយ KHQR"
+                (click)="requestPay($event, d)" (keydown.enter)="requestPay($event, d)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01M21 21v.01M17 21h4v-4"/></svg>
+              </span>
+            }
           </button>
         }
       </div>
@@ -208,6 +214,14 @@ import { TelegramService } from '../../core/telegram.service';
     .row__amt { font-size:15px; font-weight:600; }
     .money--shame { color:var(--danger); }
     .row__chevron { color:var(--text-muted); opacity:0.5; }
+    /* One-tap KHQR shortcut on receivable rows (span, not button — rows are buttons) */
+    .row__qr {
+      display:flex; align-items:center; justify-content:center; flex-shrink:0;
+      width:34px; height:34px; margin-left:var(--space-2); border-radius:10px;
+      background:var(--accent-soft); color:var(--accent); cursor:pointer;
+      transition:transform .12s var(--ease-out);
+    }
+    .row__qr:active { transform:scale(0.92); }
 
     /* Inline "new debt" pill — replaces the floating FAB so it never overlaps content. */
     .new-btn {
@@ -282,6 +296,12 @@ export class DebtsComponent implements OnInit {
 
   open(d: DebtDto): void {
     this.router.navigate(['/debts', d.id]);
+  }
+
+  /** One-tap "ទារលុយ": jump into the debt with the KHQR already generating. */
+  requestPay(event: Event, d: DebtDto): void {
+    event.stopPropagation();
+    this.router.navigate(['/debts', d.id], { queryParams: { khqr: '1' } });
   }
 
   remind(d: DebtDto, event: Event): void {

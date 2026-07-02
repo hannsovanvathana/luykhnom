@@ -128,6 +128,7 @@ public class DailyDigestService
                     .ToListAsync();
 
                 var msg = new System.Text.StringBuilder();
+                Telegram.Bot.Types.ReplyMarkups.InlineKeyboardMarkup? markup = null;
                 if (expenses.Count == 0)
                 {
                     msg.AppendLine("🌙 ល្ងាចហើយ! ថ្ងៃនេះអ្នកមិនទាន់កត់ត្រាការចំណាយទេ។");
@@ -172,10 +173,25 @@ public class DailyDigestService
                             var dir = d.Direction == DebtDirection.Receivable ? "ជំពាក់ខ្ញុំ" : "ខ្ញុំជំពាក់";
                             msg.AppendLine($"• {d.Person.Name} {dir} {FormatMinor(d.PrincipalMinor, d.Currency)}");
                         }
+
+                        // One-tap actions for the receivables: request payment (KHQR)
+                        // and remind — wired to the debt_request_/debt_remind_ callbacks.
+                        var buttonRows = topDebts
+                            .Where(d => d.Direction == DebtDirection.Receivable)
+                            .Select(d => new[]
+                            {
+                                Telegram.Bot.Types.ReplyMarkups.InlineKeyboardButton
+                                    .WithCallbackData($"💳 ស្នើសុំសង {d.Person.Name}", $"debt_request_{d.Id}"),
+                                Telegram.Bot.Types.ReplyMarkups.InlineKeyboardButton
+                                    .WithCallbackData("រំលឹក", $"debt_remind_{d.Id}"),
+                            })
+                            .ToList();
+                        if (buttonRows.Count > 0)
+                            markup = new Telegram.Bot.Types.ReplyMarkups.InlineKeyboardMarkup(buttonRows);
                     }
                 }
 
-                await sender.SendTextAsync(user.TelegramUserId!.Value, msg.ToString());
+                await sender.SendTextAsync(user.TelegramUserId!.Value, msg.ToString(), markup);
             }
             catch (Exception ex)
             {
