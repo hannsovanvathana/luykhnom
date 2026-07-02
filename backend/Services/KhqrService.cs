@@ -103,13 +103,18 @@ public class KhqrService : IKhqrService
 
         var hasAmount = amountMinor > 0;
         // Bakong's own floor: KHR QRs need at least 100 riel, USD QRs at least $0.01.
-        // Reject below-floor amounts with a clear message instead of a cryptic SDK error.
+        // Ceiling: cap a single QR at $10,000 / 40,000,000៛ so a typo (extra zero)
+        // can't produce an absurd invoice. Clear messages instead of cryptic SDK errors.
         if (hasAmount)
         {
             if (currency == "KHR" && amountMinor < 100)
                 throw new InvalidOperationException("ចំនួនតូចជាងកំណត់ — យ៉ាងតិច 100៛");
             if (currency == "USD" && amountMinor < 1)
                 throw new InvalidOperationException("ចំនួនតូចជាងកំណត់ — យ៉ាងតិច $0.01");
+            if (currency == "KHR" && amountMinor > 40_000_000)
+                throw new InvalidOperationException("ចំនួនធំជាងកំណត់ — អតិបរមា 40,000,000៛");
+            if (currency == "USD" && amountMinor > 1_000_000) // $10,000 in cents
+                throw new InvalidOperationException("ចំនួនធំជាងកំណត់ — អតិបរមា $10,000");
         }
 
         // Bakong expects whole riel for KHR and a 2-decimal value for USD.

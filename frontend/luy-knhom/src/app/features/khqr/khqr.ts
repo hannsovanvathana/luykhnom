@@ -245,6 +245,7 @@ export class KhqrComponent implements OnInit {
     // A typed amount doesn't carry meaning across currencies (100 ≠ 100$) — clear it
     // rather than silently reinterpreting the same number as a different amount.
     this.khqrAmount = null;
+    this.khqrErr.set(null);
     // NOTE: do NOT regenerate here. Hitting the backend on every currency tap made
     // the QR "refresh" on each click. The selection just updates; the QR regenerates
     // when the user presses បង្កើត/បង្កើតថ្មី.
@@ -264,6 +265,10 @@ export class KhqrComponent implements OnInit {
 
   resetKhqr(): void { this.khqr.set(null); this.khqrErr.set(null); }
 
+  /** Per-QR amount limits (matches the backend's validation in KhqrService). */
+  private static readonly MAX_KHR = 40_000_000;      // 40,000,000៛
+  private static readonly MAX_USD_CENTS = 1_000_000; // $10,000
+
   genKhqr(): void {
     if (this.khqrBusy()) return;
     const cur = this.khqrCurrency();
@@ -273,6 +278,17 @@ export class KhqrComponent implements OnInit {
       this.khqrAmount = amt;
     }
     const minor = amt > 0 ? toMinor(amt, cur) : 0;
+
+    // Instant client-side limit check — same rule as the backend, but no round trip.
+    if (cur === 'KHR' && minor > KhqrComponent.MAX_KHR) {
+      this.khqrErr.set('ចំនួន​ធំ​ជាង​កំណត់ — អតិបរមា 40,000,000៛');
+      return;
+    }
+    if (cur === 'USD' && minor > KhqrComponent.MAX_USD_CENTS) {
+      this.khqrErr.set('ចំនួន​ធំ​ជាង​កំណត់ — អតិបរមា $10,000');
+      return;
+    }
+
     this.khqrBusy.set(true);
     this.khqrErr.set(null);
     this.api.createKhqr(minor, this.khqrCurrency()).subscribe({
