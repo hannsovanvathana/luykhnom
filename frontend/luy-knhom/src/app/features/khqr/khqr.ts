@@ -62,10 +62,6 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
         </div>
       </div>
 
-      <p class="kq__hint">
-        ទុក​ទទេ = QR បើក (អ្នក​បង់​វាយ​ចំនួន​ខ្លួន​ឯង)។
-        @if (khqrCurrency() === 'KHR') { រៀល​ជា​ជុំ ១០០។ }
-      </p>
       @if (khqrErr()) { <p class="kq__err">{{ khqrErr() }}</p> }
 
       <div class="kq-acts">
@@ -92,8 +88,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     }
     .ah__back:active { transform:scale(0.94); background:var(--bg); }
 
-    .kq__hint { font-size:12px; color:var(--text-muted); line-height:1.6; margin:var(--space-2) 0 var(--space-3); text-align:center; }
-    .kq__err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); text-align:center; }
+    .kq__err { color:var(--danger); font-size:13px; margin:var(--space-2) 0 0; text-align:center; }
 
     /* Amount field — one clean rounded box with an inline currency segmented toggle. */
     .amt { margin-bottom:var(--space-2); }
