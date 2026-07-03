@@ -74,6 +74,27 @@ export interface ReceiptItem {
   priceMinor: number;
 }
 
+/** A saved product: photo + fixed price + category — teach once, log with one tap or a photo. */
+export interface ProductDto {
+  id: number;
+  name: string;
+  priceMinor: number;
+  currency: string;
+  categoryId?: number | null;
+  categoryNameKh?: string | null;
+  hasImage: boolean;
+  createdAt: string;
+}
+
+export interface SaveProduct {
+  name: string;
+  priceMinor: number;
+  currency: Currency;
+  categoryId: number | null;
+  /** Raw base64 (no data-URL prefix); null on update keeps the existing photo. */
+  base64Image: string | null;
+}
+
 export interface ReceiptParsedResult {
   merchantName: string;
   totalAmountMinor: number;

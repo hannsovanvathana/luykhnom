@@ -28,6 +28,7 @@ public class AppDbContext : DbContext
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
     public DbSet<TransactionCategoryMemory> TransactionCategoryMemories => Set<TransactionCategoryMemory>();
     public DbSet<TransactionImage> TransactionImages => Set<TransactionImage>();
+    public DbSet<Product> Products => Set<Product>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -236,6 +237,18 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Transaction).WithOne()
                 .HasForeignKey<TransactionImage>(x => x.TransactionId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.ContentType).HasMaxLength(50);
+        });
+
+        // ----- Product (saved product: photo + fixed price + category) -----
+        b.Entity<Product>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+            e.Property(x => x.ImageContentType).HasMaxLength(50);
+            e.HasIndex(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            // NoAction (not SetNull) to avoid multiple cascade paths to Users.
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.NoAction);
         });
 
         // ----- TransactionCategoryMemory -----

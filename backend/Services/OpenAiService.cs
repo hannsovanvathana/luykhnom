@@ -14,6 +14,9 @@ public interface IAiService
     /// the AI also picks the best-fitting one (returned via <see cref="QuickAdd.Category"/>).</summary>
     Task<QuickAdd?> ParseReceiptAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct);
     Task<LuyKnhom.Api.Dtos.ReceiptParsedResultDto?> ParseReceiptItemsAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct);
+    /// <summary>Which of the user's saved products is in this photo? Returns the matching
+    /// name from <paramref name="productNames"/>, or null when none clearly matches.</summary>
+    Task<string?> IdentifyProductAsync(string base64Image, IReadOnlyList<string> productNames, CancellationToken ct);
     /// <summary><paramref name="spellOutNumbers"/> forces Khmer-word numbers; leave false for on-screen text so money shows as «5,000៛».</summary>
     Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, bool spellOutNumbers, CancellationToken ct);
     Task<string?> AnswerQuestionAsync(string question, string jsonStats, CancellationToken ct);
@@ -265,6 +268,43 @@ public class OpenAiService : IAiService
         catch (Exception ex)
         {
             _log.LogWarning(ex, "AI ParseReceiptItems failed");
+            return null;
+        }
+    }
+
+    public async Task<string?> IdentifyProductAsync(string base64Image, IReadOnlyList<string> productNames, CancellationToken ct)
+    {
+        if (!IsEnabled || string.IsNullOrWhiteSpace(base64Image) || productNames.Count == 0) return null;
+
+        var prompt =
+            "You identify products for a Cambodian finance app. The user photographed ONE product/food/drink.\n" +
+            "Their saved products:\n" +
+            string.Join("\n", productNames.Select(n => "- " + n)) + "\n" +
+            "Which saved product is in the photo? Judge by what the item IS (type of food/drink/object), " +
+            "not by background or angle. If none of them clearly matches, answer null — never guess.\n" +
+            "Return ONLY this JSON (no markdown): {\"product\": \"exact name copied from the list, or null\"}";
+
+        var raw = await _chat.CompleteVisionAsync("", prompt, Convert.FromBase64String(base64Image), "image/jpeg",
+            temperature: 0f, maxOutputTokens: 100, ct);
+        var json = ExtractJson(raw);
+        if (json is null) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("product", out var el) || el.ValueKind != JsonValueKind.String)
+                return null;
+            var name = el.GetString()?.Trim();
+            if (string.IsNullOrWhiteSpace(name) || string.Equals(name, "null", StringComparison.OrdinalIgnoreCase))
+                return null;
+            // Only accept names that actually exist in the list (exact, then containment).
+            return productNames.FirstOrDefault(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase))
+                ?? productNames.FirstOrDefault(p =>
+                    p.Contains(name, StringComparison.OrdinalIgnoreCase) ||
+                    name.Contains(p, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "AI IdentifyProduct failed to parse: {Raw}", raw);
             return null;
         }
     }

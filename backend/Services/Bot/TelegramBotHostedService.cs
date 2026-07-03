@@ -238,6 +238,33 @@ public partial class TelegramBotHostedService : BackgroundService
                         await HandleParsedQuickAddAsync(msg.Chat.Id, fromId, basicParsed, msg.MessageId, ct, imageBytes);
                         return;
                     }
+
+                    // Not a receipt — maybe it's a photo of one of the user's saved
+                    // products (taught once with price + category in the app).
+                    if (user is not null)
+                    {
+                        var products = await db.Products.AsNoTracking()
+                            .Where(p => p.UserId == user.Id)
+                            .Select(p => new { p.Name, p.PriceMinor, p.Currency, p.CategoryId })
+                            .ToListAsync(ct);
+                        if (products.Count > 0)
+                        {
+                            var matchName = await ai.IdentifyProductAsync(base64Image, products.Select(p => p.Name).ToList(), ct);
+                            var product = matchName is null ? null
+                                : products.FirstOrDefault(p => p.Name == matchName);
+                            if (product is not null)
+                            {
+                                var productCatName = product.CategoryId is { } pcid
+                                    ? cats.FirstOrDefault(c => c.Id == pcid)?.NameKh : null;
+                                await HandleParsedQuickAddAsync(msg.Chat.Id, fromId,
+                                    new QuickAdd(product.Name, product.PriceMinor, product.Currency,
+                                        TransactionType.Expense, Category: productCatName),
+                                    msg.MessageId, ct, imageBytes);
+                                return;
+                            }
+                        }
+                    }
+
                     var errReply = await _sender.Client.SendMessage(msg.Chat.Id, "សុំទោស ខ្ញុំមើលវិក្កយបត្រនេះមិនយល់ទេ។", cancellationToken: ct);
                     ScheduleMessagesDeletion(msg.Chat.Id, new List<int> { msg.MessageId, errReply.MessageId }, 15);
                     return;

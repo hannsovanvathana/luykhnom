@@ -8,7 +8,7 @@ import {
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
   TontineDto, CreateTontine, WalletDto, CreateWallet, UpdateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
   BalanceSheetDto, ProfitAndLossDto, CashFlowProjectionDto, ReceiptParsedResult, TrendsDto,
-  GiftDto, CreateGiftDto, GiftReciprocityDto
+  GiftDto, CreateGiftDto, GiftReciprocityDto, ProductDto, SaveProduct
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -92,6 +92,27 @@ export class ApiService {
   /** The stored receipt photo, as a blob (404 → error callback when none). */
   getTransactionImage(id: number): Observable<Blob> {
     return this.http.get(`${this.base}/transactions/${id}/image`, { responseType: 'blob' });
+  }
+
+  // ---- Products (saved product = photo + fixed price + category) ----
+  listProducts(): Observable<ProductDto[]> {
+    return this.http.get<ProductDto[]>(`${this.base}/products`);
+  }
+  createProduct(dto: SaveProduct): Observable<ProductDto> {
+    return this.http.post<ProductDto>(`${this.base}/products`, dto);
+  }
+  updateProduct(id: number, dto: SaveProduct): Observable<ProductDto> {
+    return this.http.put<ProductDto>(`${this.base}/products/${id}`, dto);
+  }
+  deleteProduct(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/products/${id}`);
+  }
+  getProductImage(id: number): Observable<Blob> {
+    return this.http.get(`${this.base}/products/${id}/image`, { responseType: 'blob' });
+  }
+  /** One-tap: log an expense at the product's saved price/category. */
+  logProduct(id: number): Observable<TransactionDto> {
+    return this.http.post<TransactionDto>(`${this.base}/products/${id}/log`, {});
   }
 
   // ---- Persons ----

@@ -34,6 +34,7 @@ builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionService, LuyKnhom.A
 builder.Services.AddScoped<LuyKnhom.Api.Services.IUserPreferenceService, LuyKnhom.Api.Services.UserPreferenceService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ICategoryMemoryService, LuyKnhom.Api.Services.CategoryMemoryService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionImageService, LuyKnhom.Api.Services.TransactionImageService>();
+builder.Services.AddScoped<LuyKnhom.Api.Services.IProductService, LuyKnhom.Api.Services.ProductService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IPersonService, LuyKnhom.Api.Services.PersonService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtService, LuyKnhom.Api.Services.DebtService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IGoalService, LuyKnhom.Api.Services.GoalService>();
