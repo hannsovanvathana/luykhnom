@@ -240,6 +240,8 @@ public class OpenAiService : IAiService
             }
             var parsed = JsonSerializer.Deserialize<LuyKnhom.Api.Dtos.ReceiptParsedResultDto>(raw, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (parsed is null) return null;
+            // Models sometimes omit fields entirely — never trust the shape.
+            parsed = parsed with { MerchantName = parsed.MerchantName ?? "", Items = parsed.Items ?? new() };
 
             // Lightweight clean-up pass: fix common JSON issues and enforce rules
             var cleanedMerchant = await CleanReceiptTextAsync(parsed.MerchantName, ct);
