@@ -28,7 +28,7 @@ public partial class TelegramBotHostedService
             "<b>លុយខ្ញុំ</b> — ជំនួយការហិរញ្ញវត្ថុរបស់អ្នក\n\n" +
             "កត់ត្រាចំណូលចំណាយបានយ៉ាងងាយ៖\n" +
             "• វាយសារធម្មតា — <i>កាហ្វេ ៥ពាន់</i> ឬ <i>ចាក់សាំង $5</i>\n" +
-            "• ថតវិក្កយបត្រ — AI អានឲ្យ\n" +
+            "• ថតវិក្កយបត្រ — AI អានតម្លៃ + ប្រភេទឲ្យ\n" +
             "• ផ្ញើ PDF របាយការណ៍ធនាគារ — បញ្ចូលដោយស្វ័យប្រវត្តិ\n\n" +
             "ប៉ះប៊ូតុងខាងក្រោម ឬវាយ /help សម្រាប់បញ្ជីពាក្យបញ្ជា។";
 
@@ -311,6 +311,7 @@ public partial class TelegramBotHostedService
         var help =
             "ពាក្យបញ្ជា៖\n" +
             "/quick — កត់ត្រារហ័ស ១ប៊ូតុង\n" +
+            "/scan — ស្កែនវិក្កយបត្រ (AI អានតម្លៃ + ប្រភេទ)\n" +
             "/app — បើកកម្មវិធី លុយខ្ញុំ\n" +
             "/balance — សមតុល្យខែនេះ\n" +
             "/report — របាយការណ៍ហិរញ្ញវត្ថុ (ទ្រព្យសុទ្ធ · AR/AP · P&L)\n" +
@@ -327,7 +328,7 @@ public partial class TelegramBotHostedService
             "• \"+50000 ប្រាក់ខែ\" — ចំណូល (+ ពីមុខ)\n" +
             "• \"$3.50 lunch\" — ដុល្លារ ($)\n" +
             "• និយាយធម្មតា (ខ្មែរ/English) AI យល់ ឧ. \"spent 20 bucks on lunch\"\n" +
-            "• ផ្ញើ 📷 រូបវិក្កយបត្រ ➜ AI កត់ត្រាឲ្យ\n" +
+            "• ផ្ញើ 📷 រូបវិក្កយបត្រ ➜ AI អានតម្លៃ + ជ្រើសប្រភេទឲ្យស្វ័យប្រវត្តិ\n" +
             "បន្ទាប់មកអាចចុច មិនយក ដើម្បីលុបវិញ។";
         if (_sender.Client is null) return null;
         return await _sender.Client.SendMessage(chatId, help,
@@ -338,6 +339,16 @@ public partial class TelegramBotHostedService
     private async Task<Message?> SendAppAsync(long chatId, CancellationToken ct)
     {
         return await SendTextWithAppButtonAsync(chatId, "ចុចខាងក្រោមដើម្បីបើកកម្មវិធី លុយខ្ញុំ៖", ct);
+    }
+
+    /// <summary>/scan — receipts are scanned by just sending a photo; this teaches that.</summary>
+    private async Task<Message?> SendScanHintAsync(long chatId, CancellationToken ct)
+    {
+        return await SendTextWithAppButtonAsync(chatId,
+            "📷 ស្កែនវិក្កយបត្រ៖ គ្រាន់តែផ្ញើរូបថតវិក្កយបត្រមកខ្ញុំក្នុងជជែកនេះ។\n" +
+            "AI នឹងអានតម្លៃ រូបិយប័ណ្ណ និងជ្រើសប្រភេទចំណាយឲ្យស្វ័យប្រវត្តិ " +
+            "ហើយរូបភាពត្រូវបានបង្រួម និងរក្សាទុកជាមួយប្រតិបត្តិការ។\n" +
+            "ឬបើកកម្មវិធី រួចចូល «ស្កែនវិក្កយបត្រ»៖", ct);
     }
 
     private async Task<Message?> SendBalanceAsync(long chatId, long telegramUserId, CancellationToken ct)

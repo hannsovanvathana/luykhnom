@@ -92,6 +92,7 @@ public partial class TelegramBotHostedService : BackgroundService
                 [
                     new() { Command = "start", Description = "ចាប់ផ្តើមប្រើប្រាស់ (Start)" },
                     new() { Command = "quick", Description = "កត់ត្រារហ័ស ១ប៊ូតុង (Quick log)" },
+                    new() { Command = "scan", Description = "ស្កែនវិក្កយបត្រ AI (Scan receipt)" },
                     new() { Command = "help", Description = "ជំនួយ (Help)" },
                     new() { Command = "today", Description = "ចំណាយថ្ងៃនេះ (Today)" },
                     new() { Command = "balance", Description = "សមតុល្ប៍ (Balance)" },
@@ -425,6 +426,9 @@ public partial class TelegramBotHostedService : BackgroundService
                         break;
                     case "/quick":
                         response = await SendQuickPresetsAsync(msg.Chat.Id, fromId, ct);
+                        break;
+                    case "/scan":
+                        response = await SendScanHintAsync(msg.Chat.Id, ct);
                         break;
                     case "/undo":
                         response = await HandleUndoAsync(msg.Chat.Id, fromId, ct);
