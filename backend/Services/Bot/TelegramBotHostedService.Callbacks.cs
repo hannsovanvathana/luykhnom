@@ -656,7 +656,7 @@ public partial class TelegramBotHostedService
                     TransactionType.Expense,
                     userShareMinor,
                     session.Receipt.Currency,
-                    null,
+                    session.CategoryId,
                     "Split: "+session.Receipt.MerchantName,
                     DateTime.UtcNow,
                     rate

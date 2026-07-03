@@ -47,6 +47,8 @@ public partial class TelegramBotHostedService : BackgroundService
         public List<Person> Friends { get; set; } = new();
         /// <summary>Original receipt photo — attached to the expense on confirm.</summary>
         public byte[]? ImageBytes { get; set; }
+        /// <summary>AI-suggested category (already resolved to the user's own id) — used on confirm.</summary>
+        public long? CategoryId { get; set; }
     }
     private static readonly ConcurrentDictionary<string, ReceiptSplitSession> _splitSessions = new();
 
@@ -211,15 +213,25 @@ public partial class TelegramBotHostedService : BackgroundService
                 using var scope = _scopes.CreateScope();
                 var ai = scope.ServiceProvider.GetRequiredService<IAiService>();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                
+
                 // Show typing indicator
                 await _sender.Client.SendChatAction(msg.Chat.Id, ChatAction.Typing, cancellationToken: ct);
-                
-                var parsed = await ai.ParseReceiptItemsAsync(base64Image, ct);
+
+                // The user's expense categories go into the AI prompt so it can pick one
+                // straight from the image (unlinked users just parse without a category).
+                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == fromId, ct);
+                var cats = user is null
+                    ? new List<Category>()
+                    : await db.Categories
+                        .Where(c => (c.UserId == null || c.UserId == user.Id) && c.Type == TransactionType.Expense)
+                        .ToListAsync(ct);
+                var catNames = CategoryNameMatcher.ToPromptNames(cats);
+
+                var parsed = await ai.ParseReceiptItemsAsync(base64Image, catNames, ct);
                 if (parsed == null || parsed.Items == null || parsed.Items.Count == 0)
                 {
                     // Fallback to basic receipt parser
-                    var basicParsed = await ai.ParseReceiptAsync(base64Image, ct);
+                    var basicParsed = await ai.ParseReceiptAsync(base64Image, catNames, ct);
                     if (basicParsed != null)
                     {
                         await HandleParsedQuickAddAsync(msg.Chat.Id, fromId, basicParsed, msg.MessageId, ct, imageBytes);
@@ -230,7 +242,6 @@ public partial class TelegramBotHostedService : BackgroundService
                     return;
                 }
 
-                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == fromId, ct);
                 if (user == null) return;
                 var friends = await db.Persons.Where(p => p.UserId == user.Id).ToListAsync(ct);
 
@@ -241,7 +252,8 @@ public partial class TelegramBotHostedService : BackgroundService
                     MessageId = msg.MessageId,
                     Receipt = parsed,
                     Friends = friends,
-                    ImageBytes = imageBytes
+                    ImageBytes = imageBytes,
+                    CategoryId = CategoryNameMatcher.Match(cats, parsed.SuggestedCategory)?.Id
                 };
                 _splitSessions[splitSession.Id] = splitSession;
 
@@ -603,7 +615,8 @@ public partial class TelegramBotHostedService : BackgroundService
         }
 
         // Resolve a category: the user's own keyword→category memory wins, then the
-        // synonym map (falls back to the raw keyword) over the small category set.
+        // AI's pick from the receipt image, then the synonym map (falls back to the
+        // raw keyword) over the small category set.
         Category? category = null;
         if (!parsed.IsGoal)
         {
@@ -613,15 +626,16 @@ public partial class TelegramBotHostedService : BackgroundService
         if (!parsed.IsGoal && category is null)
         {
             var terms = QuickAddCategoryMatcher.Synonyms(parsed.Keyword);
-            if (terms.Count > 0)
+            if (!string.IsNullOrWhiteSpace(parsed.Category) || terms.Count > 0)
             {
                 var cats = await db.Categories
                     .Where(c => (c.UserId == null || c.UserId == user.Id) && c.Type == parsed.Type)
                     .ToListAsync(ct);
-                category = cats.FirstOrDefault(c => terms.Any(t =>
-                    c.NameKh.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                    (!string.IsNullOrEmpty(c.NameEn) && c.NameEn.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
-                    t.Contains(c.NameKh, StringComparison.OrdinalIgnoreCase)));
+                category = CategoryNameMatcher.Match(cats, parsed.Category)
+                    ?? cats.FirstOrDefault(c => terms.Any(t =>
+                        c.NameKh.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrEmpty(c.NameEn) && c.NameEn.Contains(t, StringComparison.OrdinalIgnoreCase)) ||
+                        t.Contains(c.NameKh, StringComparison.OrdinalIgnoreCase)));
             }
         }
 

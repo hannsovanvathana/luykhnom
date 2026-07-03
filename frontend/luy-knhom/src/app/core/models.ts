@@ -79,6 +79,9 @@ export interface ReceiptParsedResult {
   totalAmountMinor: number;
   currency: string;
   items: ReceiptItem[];
+  /** Category the AI picked from the user's own list, when confident. */
+  suggestedCategory?: string | null;
+  suggestedCategoryId?: number | null;
 }
 
 export interface WalletDto {

@@ -10,8 +10,10 @@ public interface IAiService
     /// <summary>True when a text provider (OpenAI or Gemini) is configured; lets callers skip AI work entirely.</summary>
     bool IsEnabled { get; }
     Task<QuickAdd?> ParseTextAsync(string text, string? userContext, CancellationToken ct);
-    Task<QuickAdd?> ParseReceiptAsync(string base64Image, CancellationToken ct);
-    Task<LuyKnhom.Api.Dtos.ReceiptParsedResultDto?> ParseReceiptItemsAsync(string base64Image, CancellationToken ct);
+    /// <summary><paramref name="categoryNames"/> = the user's own category names; when given,
+    /// the AI also picks the best-fitting one (returned via <see cref="QuickAdd.Category"/>).</summary>
+    Task<QuickAdd?> ParseReceiptAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct);
+    Task<LuyKnhom.Api.Dtos.ReceiptParsedResultDto?> ParseReceiptItemsAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct);
     /// <summary><paramref name="spellOutNumbers"/> forces Khmer-word numbers; leave false for on-screen text so money shows as «5,000៛».</summary>
     Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, bool spellOutNumbers, CancellationToken ct);
     Task<string?> AnswerQuestionAsync(string question, string jsonStats, CancellationToken ct);
@@ -119,7 +121,7 @@ public class OpenAiService : IAiService
         return ToQuickAdd(raw);
     }
 
-    public async Task<QuickAdd?> ParseReceiptAsync(string base64Image, CancellationToken ct)
+    public async Task<QuickAdd?> ParseReceiptAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct)
     {
         if (!IsEnabled || string.IsNullOrWhiteSpace(base64Image)) return null;
 
@@ -133,12 +135,14 @@ public class OpenAiService : IAiService
             "   - If both appear, the dominant one wins. If none visible, default to KHR for numbers > 10000.\n" +
             "3. TOTAL AMOUNT: Extract the final grand total only (ignore subtotals, tax, service charge).\n" +
             "4. BLURRY / LOW-QUALITY IMAGES: Extract whatever is clearly readable. Do NOT hallucinate missing digits or names.\n" +
+            CategoryRule(categoryNames, "category", ruleNumber: 5) +
             "Return ONLY this JSON (no markdown, no extra text):\n" +
             "{\n" +
             "  \"keyword\": \"exact merchant or main items\",\n" +
             "  \"amountMinor\": number (KHR=whole, USD=total*100),\n" +
             "  \"currency\": \"KHR\" or \"USD\",\n" +
-            "  \"type\": \"Expense\"\n" +
+            "  \"type\": \"Expense\",\n" +
+            "  \"category\": \"one Khmer name copied from the CATEGORY list, or null\"\n" +
             "}";
 
         // Single small JSON object out — low temp + token cap for speed/reliability.
@@ -198,7 +202,7 @@ public class OpenAiService : IAiService
         }
     }
 
-    public async Task<LuyKnhom.Api.Dtos.ReceiptParsedResultDto?> ParseReceiptItemsAsync(string base64Image, CancellationToken ct)
+    public async Task<LuyKnhom.Api.Dtos.ReceiptParsedResultDto?> ParseReceiptItemsAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct)
     {
         if (!IsEnabled || string.IsNullOrWhiteSpace(base64Image)) return null;
 
@@ -213,12 +217,14 @@ public class OpenAiService : IAiService
             "3. LINE ITEMS: Extract EVERY visible item with its exact name and price. Do not skip or combine items.\n" +
             "4. PRICES: Convert to minor units (KHR = whole number, USD = cents). Ignore tax/service lines.\n" +
             "5. BLURRY IMAGES: Extract only what is clearly readable. Never hallucinate missing text or numbers.\n" +
+            CategoryRule(categoryNames, "suggestedCategory", ruleNumber: 6) +
             "Return ONLY this JSON (no markdown, no extra text):\n" +
             "{\n" +
             "  \"merchantName\": \"exact name as written\",\n" +
             "  \"totalAmountMinor\": number,\n" +
             "  \"currency\": \"KHR\" or \"USD\",\n" +
-            "  \"items\": [ { \"name\": \"Item\", \"priceMinor\": number }, ... ]\n" +
+            "  \"items\": [ { \"name\": \"Item\", \"priceMinor\": number }, ... ],\n" +
+            "  \"suggestedCategory\": \"one Khmer name copied from the CATEGORY list, or null\"\n" +
             "}";
 
         try
@@ -250,7 +256,8 @@ public class OpenAiService : IAiService
                 cleanedMerchant ?? parsed.MerchantName,
                 parsed.TotalAmountMinor,
                 currency,
-                cleanedItems.Count > 0 ? cleanedItems : parsed.Items
+                cleanedItems.Count > 0 ? cleanedItems : parsed.Items,
+                parsed.SuggestedCategory
             );
         }
         catch (Exception ex)
@@ -258,6 +265,19 @@ public class OpenAiService : IAiService
             _log.LogWarning(ex, "AI ParseReceiptItems failed");
             return null;
         }
+    }
+
+    /// <summary>
+    /// Extra prompt rule that lets the vision model pick a category from the user's
+    /// own list. Empty when no categories were supplied (parse still works without it).
+    /// </summary>
+    private static string CategoryRule(IReadOnlyList<string>? categoryNames, string jsonField, int ruleNumber)
+    {
+        if (categoryNames is not { Count: > 0 }) return "";
+        return $"{ruleNumber}. CATEGORY: Choose the ONE category that best fits this receipt from this exact list:\n" +
+               string.Join("\n", categoryNames.Select(n => "   - " + n)) + "\n" +
+               $"   Put ONLY the Khmer name, copied EXACTLY as listed, in \"{jsonField}\". " +
+               "If none fits or you are unsure, use null. Never invent a new category.\n";
     }
 
     /// <summary>
@@ -375,7 +395,8 @@ public class OpenAiService : IAiService
             var shared = parsed.SharedWith?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
 
             return new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor, currency, type,
-                shared is { Count: > 0 } ? shared : null, isGoal);
+                shared is { Count: > 0 } ? shared : null, isGoal,
+                string.IsNullOrWhiteSpace(parsed.Category) ? null : parsed.Category.Trim());
         }
         catch (Exception ex)
         {
@@ -500,4 +521,5 @@ public class AiQuickAddResult
     public string Currency { get; set; } = "KHR";
     public string Type { get; set; } = "Expense";
     public List<string> SharedWith { get; set; } = new();
+    public string? Category { get; set; }
 }

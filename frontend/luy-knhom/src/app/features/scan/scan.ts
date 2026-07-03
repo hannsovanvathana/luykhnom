@@ -31,7 +31,14 @@ import { CommonModule } from '@angular/common';
       } @else if (parsed()) {
         <div class="card card--pad" style="margin-top: 16px;">
           <h2 style="font-size: 18px; font-weight: 600; text-align: center; margin-bottom: 4px;">{{ parsed()!.merchantName }}</h2>
-          <p style="text-align: center; color: var(--text-muted); margin-bottom: 16px; font-size: 14px;">សរុប៖ {{ formatValue(parsed()!.totalAmountMinor, parsed()!.currency) }}</p>
+          <p style="text-align: center; color: var(--text-muted); margin-bottom: 4px; font-size: 14px;">សរុប៖ {{ formatValue(parsed()!.totalAmountMinor, parsed()!.currency) }}</p>
+          @if (parsed()!.suggestedCategory) {
+            <p style="text-align: center; margin-bottom: 16px;">
+              <span class="cat-chip">{{ parsed()!.suggestedCategory }}</span>
+            </p>
+          } @else {
+            <div style="margin-bottom: 12px;"></div>
+          }
 
           <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;">
             @for (item of parsed()!.items; track $index) {
@@ -90,6 +97,7 @@ import { CommonModule } from '@angular/common';
     .scan-btn { display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
     .scan-btn input { display: none; }
     .item-row { display: flex; align-items: center; background: var(--bg); padding: 12px; border-radius: var(--radius-sm); border: 0.5px solid var(--hairline); }
+    .cat-chip { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--bg); border: 0.5px solid var(--hairline); font-size: 13px; color: var(--text-muted); }
     .person-select { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-sm); padding: 8px; font-family: var(--font-app); max-width: 130px; }
   `]
 })
@@ -141,7 +149,7 @@ export class ScanComponent implements OnInit {
         type: 'Expense',
         amountMinor: data.totalAmountMinor,
         currency: data.currency,
-        categoryId: null, // Let them edit later or AI didn't return one here
+        categoryId: data.suggestedCategoryId ?? null, // AI's pick from the receipt; editable after save
         note: data.merchantName,
         occurredAt: new Date().toISOString()
       };

@@ -1,8 +1,10 @@
 using LuyKnhom.Api.Auth;
+using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using LuyKnhom.Api.Entities;
 
 namespace LuyKnhom.Api.Controllers;
@@ -23,24 +25,39 @@ public class TransactionsController : ControllerBase
 
     public class ScanRequest { public string Base64Image { get; set; } = ""; }
 
-    [HttpPost("scan")]
-    public async Task<ActionResult<CreateTransactionDto>> Scan([FromBody] ScanRequest req)
+    /// <summary>The user's expense categories — given to the AI so it can pick one from the image.</summary>
+    private async Task<List<Category>> ExpenseCategoriesAsync(AppDbContext db)
     {
-        var parsed = await _ai.ParseReceiptAsync(req.Base64Image, HttpContext.RequestAborted);
+        var userId = User.GetUserId();
+        return await db.Categories
+            .Where(c => (c.UserId == null || c.UserId == userId) && c.Type == TransactionType.Expense)
+            .ToListAsync(HttpContext.RequestAborted);
+    }
+
+    [HttpPost("scan")]
+    public async Task<ActionResult<CreateTransactionDto>> Scan(
+        [FromBody] ScanRequest req, [FromServices] AppDbContext db)
+    {
+        var cats = await ExpenseCategoriesAsync(db);
+        var parsed = await _ai.ParseReceiptAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
         if (parsed is null) return BadRequest(new { error = "Could not parse receipt." });
-        
+
+        var category = CategoryNameMatcher.Match(cats, parsed.Category);
         return Ok(new CreateTransactionDto(
-            parsed.Type, parsed.AmountMinor, parsed.Currency, null, parsed.Keyword, DateTime.UtcNow, null
+            parsed.Type, parsed.AmountMinor, parsed.Currency, category?.Id, parsed.Keyword, DateTime.UtcNow, null
         ));
     }
 
     [HttpPost("scan-items")]
-    public async Task<ActionResult<ReceiptParsedResultDto>> ScanItems([FromBody] ScanRequest req)
+    public async Task<ActionResult<ReceiptParsedResultDto>> ScanItems(
+        [FromBody] ScanRequest req, [FromServices] AppDbContext db)
     {
-        var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, HttpContext.RequestAborted);
+        var cats = await ExpenseCategoriesAsync(db);
+        var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
         if (parsed is null) return BadRequest(new { error = "Could not parse receipt items." });
 
-        return Ok(parsed);
+        var category = CategoryNameMatcher.Match(cats, parsed.SuggestedCategory);
+        return Ok(parsed with { SuggestedCategory = category?.NameKh ?? parsed.SuggestedCategory, SuggestedCategoryId = category?.Id });
     }
 
     /// <summary>Attach (or replace) the receipt photo on a transaction. The server

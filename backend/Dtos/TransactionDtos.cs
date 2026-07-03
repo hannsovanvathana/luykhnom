@@ -8,7 +8,9 @@ public record ReceiptParsedResultDto(
     string MerchantName,
     long TotalAmountMinor,
     string Currency,
-    List<ReceiptItemDto> Items
+    List<ReceiptItemDto> Items,
+    string? SuggestedCategory = null,  // category name the AI picked from the user's own list
+    long? SuggestedCategoryId = null   // resolved server-side, never by the AI
 );
 
 public record CreateTransactionDto(
