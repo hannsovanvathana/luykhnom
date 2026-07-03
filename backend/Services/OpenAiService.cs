@@ -135,9 +135,11 @@ public class OpenAiService : IAiService
             "2. CURRENCY DETECTION (MUST DO THIS FIRST):\n" +
             "   - Look for ៛, Riel, រៀល, KHR, or រៀល → currency = \"KHR\"\n" +
             "   - Look for $, USD, ដុល្លារ, dollar → currency = \"USD\"\n" +
-            "   - If both appear, the dominant one wins. If none visible, default to KHR for numbers > 10000.\n" +
-            "3. TOTAL AMOUNT: Extract the final grand total only (ignore subtotals, tax, service charge).\n" +
-            "4. BLURRY / LOW-QUALITY IMAGES: Extract whatever is clearly readable. Do NOT hallucinate missing digits or names.\n" +
+            "   - Cambodian receipts often print the total in BOTH USD and KHR — use the currency the items are priced in, report only that total.\n" +
+            "   - If none visible, default to KHR for numbers > 10000.\n" +
+            "3. TOTAL AMOUNT: the printed grand total only (សរុប, Total, Amount Due — ignore subtotal/tax/service/change lines). " +
+            "Plain digits only, no commas/symbols; convert Khmer numerals (១២៣ → 123). Never output null for a number.\n" +
+            "4. HARD IMAGES: read carefully even when rotated, dim, or crumpled thermal paper. Extract only what is readable — never invent digits or names.\n" +
             CategoryRule(categoryNames, "category", ruleNumber: 5) +
             "Return ONLY this JSON (no markdown, no extra text):\n" +
             "{\n" +
@@ -187,13 +189,13 @@ public class OpenAiService : IAiService
             var list = new List<QuickAdd>();
             foreach (var element in txArray.EnumerateArray())
             {
-                var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(element.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (parsed != null && parsed.AmountMinor > 0)
+                var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(element.GetRawText(), TolerantJson);
+                if (parsed?.AmountMinor is > 0)
                 {
                     var currency = parsed.Currency?.Trim().ToUpperInvariant() == "USD" ? "USD" : "KHR";
                     var type = string.Equals(parsed.Type?.Trim(), "Income", StringComparison.OrdinalIgnoreCase)
                         ? TransactionType.Income : TransactionType.Expense;
-                    list.Add(new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor, currency, type, null));
+                    list.Add(new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor.Value, currency, type, null));
                 }
             }
             return list;
@@ -216,11 +218,17 @@ public class OpenAiService : IAiService
             "2. CURRENCY DETECTION (MUST DO THIS FIRST):\n" +
             "   - Look for ៛, Riel, រៀល, KHR → \"KHR\"\n" +
             "   - Look for $, USD, ដុល្លារ → \"USD\"\n" +
-            "   - If both appear, the dominant one wins. Default to KHR for totals > 10000 if unclear.\n" +
-            "3. LINE ITEMS: Extract EVERY visible item with its exact name and price. Do not skip or combine items.\n" +
-            "4. PRICES: Convert to minor units (KHR = whole number, USD = cents). Ignore tax/service lines.\n" +
-            "5. BLURRY IMAGES: Extract only what is clearly readable. Never hallucinate missing text or numbers.\n" +
-            CategoryRule(categoryNames, "suggestedCategory", ruleNumber: 6) +
+            "   - Cambodian receipts often print the total in BOTH USD and KHR. Use the currency the LINE ITEMS are priced in, and report only that total.\n" +
+            "   - If still unclear, default to KHR for totals > 10000.\n" +
+            "3. LINE ITEMS: Extract EVERY purchased item with its exact name and FINAL line price. " +
+            "A quantity line like «2 x 3,000» means priceMinor 6000 for that line. Skip subtotal/tax/service/discount/change/cash/payment lines.\n" +
+            "4. NUMBERS: minor units (KHR = whole riel, USD = cents: $3.50 → 350). Plain digits ONLY — no commas, no symbols. " +
+            "Convert Khmer numerals (១២៣ → 123).\n" +
+            "5. TOTAL: totalAmountMinor = the printed grand total (សរុប, Total, Grand Total, Amount Due). " +
+            "If the grand total is unreadable, use the sum of the items instead. Never output null for a number — omit the field if truly unknown.\n" +
+            "6. HARD IMAGES: read carefully even when the photo is rotated, dim, crumpled, or low-contrast thermal paper. " +
+            "Extract only what is readable — never invent digits or names.\n" +
+            CategoryRule(categoryNames, "suggestedCategory", ruleNumber: 7) +
             "Return ONLY this JSON (no markdown, no extra text):\n" +
             "{\n" +
             "  \"merchantName\": \"exact name as written\",\n" +
@@ -234,35 +242,29 @@ public class OpenAiService : IAiService
         {
             var raw = await _chat.CompleteVisionAsync("", prompt, Convert.FromBase64String(base64Image), "image/jpeg",
                 temperature: 0.1f, maxOutputTokens: null, ct);
-            if (raw is null) return null;
-            raw = raw.Trim();
-            if (raw.StartsWith("```json"))
-            {
-                raw = raw.Substring(7);
-                if (raw.EndsWith("```")) raw = raw.Substring(0, raw.Length - 3);
-            }
-            var parsed = JsonSerializer.Deserialize<LuyKnhom.Api.Dtos.ReceiptParsedResultDto>(raw, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var json = ExtractJson(raw);
+            if (json is null) return null;
+
+            // Tolerant shape: models return null/strings/missing fields — never crash on them.
+            var parsed = JsonSerializer.Deserialize<RawReceipt>(json, TolerantJson);
             if (parsed is null) return null;
-            // Models sometimes omit fields entirely — never trust the shape.
-            parsed = parsed with { MerchantName = parsed.MerchantName ?? "", Items = parsed.Items ?? new() };
 
-            // Lightweight clean-up pass: fix common JSON issues and enforce rules
-            var cleanedMerchant = await CleanReceiptTextAsync(parsed.MerchantName, ct);
-            var cleanedItems = new List<LuyKnhom.Api.Dtos.ReceiptItemDto>();
-            foreach (var item in parsed.Items)
-            {
-                var cleanedName = await CleanReceiptTextAsync(item.Name, ct);
-                if (!string.IsNullOrWhiteSpace(cleanedName) && item.PriceMinor > 0)
-                    cleanedItems.Add(new LuyKnhom.Api.Dtos.ReceiptItemDto(cleanedName, item.PriceMinor));
-            }
+            var items = (parsed.Items ?? new())
+                .Where(i => !string.IsNullOrWhiteSpace(i.Name) && i.PriceMinor is > 0)
+                .Select(i => new LuyKnhom.Api.Dtos.ReceiptItemDto(i.Name!.Trim(), i.PriceMinor!.Value))
+                .ToList();
 
-            var currency = parsed.Currency?.Trim().ToUpperInvariant() is "USD" ? "USD" : "KHR";
+            // Printed grand total wins; fall back to the item sum when it's missing.
+            var total = parsed.TotalAmountMinor is > 0 ? parsed.TotalAmountMinor.Value : items.Sum(i => i.PriceMinor);
+            if (total <= 0) return null;
+
+            var currency = parsed.Currency?.Trim().ToUpperInvariant() == "USD" ? "USD" : "KHR";
             return new LuyKnhom.Api.Dtos.ReceiptParsedResultDto(
-                cleanedMerchant ?? parsed.MerchantName,
-                parsed.TotalAmountMinor,
+                parsed.MerchantName?.Trim() ?? "",
+                total,
                 currency,
-                cleanedItems.Count > 0 ? cleanedItems : parsed.Items,
-                parsed.SuggestedCategory
+                items,
+                string.IsNullOrWhiteSpace(parsed.SuggestedCategory) ? null : parsed.SuggestedCategory.Trim()
             );
         }
         catch (Exception ex)
@@ -270,6 +272,28 @@ public class OpenAiService : IAiService
             _log.LogWarning(ex, "AI ParseReceiptItems failed");
             return null;
         }
+    }
+
+    /// <summary>Accepts numbers-as-strings and is case-insensitive — LLM JSON is never trusted.</summary>
+    private static readonly JsonSerializerOptions TolerantJson = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
+    };
+
+    private sealed class RawReceiptItem
+    {
+        public string? Name { get; set; }
+        public long? PriceMinor { get; set; }
+    }
+
+    private sealed class RawReceipt
+    {
+        public string? MerchantName { get; set; }
+        public long? TotalAmountMinor { get; set; }
+        public string? Currency { get; set; }
+        public List<RawReceiptItem>? Items { get; set; }
+        public string? SuggestedCategory { get; set; }
     }
 
     public async Task<string?> IdentifyProductAsync(string base64Image, IReadOnlyList<string> productNames, CancellationToken ct)
@@ -321,23 +345,6 @@ public class OpenAiService : IAiService
                $"   Put ONLY the Khmer name, copied EXACTLY as listed, in \"{jsonField}\". " +
                "If none fits or you are unsure, use null. Never invent a new category.\n";
     }
-
-    /// <summary>
-    /// Cheap text-only clean-up for receipt fields (merchant name, item names).
-    /// Removes markdown, fixes spacing, and prevents translation.
-    /// </summary>
-    private async Task<string?> CleanReceiptTextAsync(string text, CancellationToken ct)
-    {
-        if (!IsEnabled || string.IsNullOrWhiteSpace(text)) return text;
-
-        var prompt =
-            "Clean this receipt text: remove markdown, fix spacing, keep original Khmer/English exactly as written. " +
-            "Never translate. Output ONLY the cleaned text, nothing else.\n\n" + text;
-
-        var cleaned = await _chat.CompleteTextAsync(prompt, "", temperature: 0f, maxOutputTokens: 100, fast: true, ct);
-        return string.IsNullOrWhiteSpace(cleaned) ? text : cleaned.Trim();
-    }
-
 
     public async Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, bool spellOutNumbers, CancellationToken ct)
     {
@@ -422,9 +429,8 @@ public class OpenAiService : IAiService
 
         try
         {
-            var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(
-                json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (parsed is null || parsed.AmountMinor <= 0) return null;
+            var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(json, TolerantJson);
+            if (parsed?.AmountMinor is not > 0) return null;
 
             var currency = parsed.Currency?.Trim().ToUpperInvariant() == "USD" ? "USD" : "KHR";
 
@@ -436,7 +442,7 @@ public class OpenAiService : IAiService
 
             var shared = parsed.SharedWith?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
 
-            return new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor, currency, type,
+            return new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor.Value, currency, type,
                 shared is { Count: > 0 } ? shared : null, isGoal,
                 string.IsNullOrWhiteSpace(parsed.Category) ? null : parsed.Category.Trim());
         }
@@ -559,7 +565,8 @@ public class OpenAiService : IAiService
 public class AiQuickAddResult
 {
     public string Keyword { get; set; } = "";
-    public long AmountMinor { get; set; }
+    /// <summary>Nullable: models sometimes emit null when unsure — callers must check.</summary>
+    public long? AmountMinor { get; set; }
     public string Currency { get; set; } = "KHR";
     public string Type { get; set; } = "Expense";
     public List<string> SharedWith { get; set; } = new();

@@ -219,6 +219,8 @@ export class ScanComponent implements OnInit {
     }
   }
 
+  /** Keep receipts sharp for the AI: small text needs ≥1600px. The server
+   *  re-compresses the stored copy to its own policy, so upload size is fine. */
   private compressImage(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -230,7 +232,7 @@ export class ScanComponent implements OnInit {
           const canvas = document.createElement('canvas');
           let width = img.width;
           let height = img.height;
-          const maxDim = 800;
+          const maxDim = 1600;
           if (width > height && width > maxDim) {
             height *= maxDim / width;
             width = maxDim;
@@ -242,7 +244,7 @@ export class ScanComponent implements OnInit {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx?.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.7));
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
         };
         img.onerror = (e) => reject(e);
       };

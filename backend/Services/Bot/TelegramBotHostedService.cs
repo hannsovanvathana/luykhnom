@@ -277,7 +277,9 @@ public partial class TelegramBotHostedService : BackgroundService
                 {
                     UserId = user.Id,
                     ChatId = msg.Chat.Id,
-                    MessageId = msg.MessageId,
+                    // 0 = "no menu message yet": the split menu must be SENT as a new
+                    // message first (we can never edit the user's own photo message).
+                    MessageId = 0,
                     Receipt = parsed,
                     Friends = friends,
                     ImageBytes = imageBytes,
