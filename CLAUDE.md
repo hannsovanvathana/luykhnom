@@ -48,8 +48,8 @@ Core tables: `Users`, `Categories`, `Transactions`, `Persons`, `Debts`, `DebtPay
 Crypto/web3, social feed, AI chatbot gimmicks, in-app chat (Telegram is the chat), stock/investment, languages beyond Khmer + English at launch.
 
 ## Commands
-- Backend (in `/backend`): `dotnet build`, `dotnet run` (dev URL `http://localhost:5023`), `dotnet ef migrations add <Name>`, `dotnet ef database update`. Set `Telegram:BotToken` (and optionally `BotUsername`) + `Jwt:Key` in `appsettings.Development.json`; the bot/reminders no-op until a real token is set. Hangfire dashboard at `/hangfire` (dev).
-- Frontend (in `/frontend/luy-knhom`): `npm start` (ng serve on `:4200`), `npm run build`. Drop the woff2 fonts into `public/assets/fonts/` (see README there). Dev `apiBase` → `http://localhost:5023/api`.
+- Backend (in `/backend`): `dotnet build`, `dotnet run` (dev URL `http://localhost:5025` — the canonical port is whatever `Properties/launchSettings.json` `http` profile says; `frontend/luy-knhom/proxy.conf.json` `target` MUST match it), `dotnet ef migrations add <Name>`, `dotnet ef database update`. Set `Telegram:BotToken` (and optionally `BotUsername`) + `Jwt:Key` in `appsettings.Development.json`; the bot/reminders no-op until a real token is set. Hangfire dashboard at `/hangfire` (dev).
+- Frontend (in `/frontend/luy-knhom`): `npm start` (ng serve on `:4200`), `npm run build`. Drop the woff2 fonts into `public/assets/fonts/` (see README there). `apiBase` is same-origin `'/api'` (dev + prod); the ng dev-server proxy forwards `/api` → the backend port above.
 
 ## Status (built)
 Phases 0.1–8 are implemented & committed: EF data layer + migration, Telegram initData→JWT auth, Transactions, Debts/Persons/Payments, Bakong KHQR generation+share, the full Angular PWA UI, the Telegram bot + Hangfire daily debt reminders, manual debt reminders, and real-time in-app notification center. .NET 10 / Angular 22. Deferred (per hard rule 6): Bakong payment polling (KH-hosted).
