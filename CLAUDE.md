@@ -35,7 +35,7 @@ A Khmer-first personal finance app for the Cambodian market: income/expense trac
 `Angular (Mini App + PWA)` → `ASP.NET Core Web API` → `SQL Server`. `Telegram Bot (C#)` shares the same API/DB. Files in R2. Bakong called from backend.
 
 ## Data model (see ERD)
-Core tables: `Users`, `Categories`, `Transactions`, `Persons`, `Debts`, `DebtPayments`, `KhqrInvoices`. Products/prices (`Products`, `ProductPrices`) come in a later phase.
+Core tables: `Users`, `Categories`, `Transactions`, `Persons`, `Debts`, `DebtPayments`, `KhqrInvoices`, `Products` (teach-once product: compressed photo + fixed price + category; one-tap or photo-recognition logging). `ProductPrices` (price history) still later.
 
 ## Conventions
 - Backend folders: `Entities/`, `Data/` (`AppDbContext`), `Auth/`, `Controllers/`, `Services/`, `Dtos/`.
