@@ -11,8 +11,8 @@ import { formatMoney } from '../../core/money';
   imports: [DecimalPipe],
   template: `
     <div class="app-bar">
-      <button class="app-bar__back" (click)="back()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="24" height="24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      <button class="icon-btn" type="button" (click)="back()" aria-label="ត្រលប់ក្រោយ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
       </button>
       <span class="app-bar__title">Cash Flow (ទាយទុកចំណាយ)</span>
     </div>
@@ -66,10 +66,12 @@ import { formatMoney } from '../../core/money';
     }
   `,
   styles: [`
-    :host { display:block; padding-bottom: 80px; width:100%; max-width:600px; margin:0 auto; }
+    /* Standard page frame: 16px all round (80px bottom for the tab bar), centered on wide screens.
+       Content blocks below use vertical-only margins since :host now provides the side inset. */
+    :host { display:block; padding: var(--space-4) var(--space-4) 80px; width:100%; max-width:600px; margin:0 auto; }
     .loading-state { text-align:center; padding:var(--space-6); color:var(--text-muted); font-size:15px; }
     .hero {
-      margin: var(--space-4); padding: var(--space-6) var(--space-4);
+      margin: 0 0 var(--space-4); padding: var(--space-6) var(--space-4);
       background: var(--accent);
       border-radius: var(--radius-lg); text-align: center; color: var(--accent-text);
       box-shadow: var(--shadow-sm);
@@ -80,7 +82,7 @@ import { formatMoney } from '../../core/money';
     .hero__sub { font-size: 13px; opacity: 0.8; margin-top: var(--space-2); }
 
     .stats-row {
-      display: flex; gap: var(--space-3); margin: 0 var(--space-4) var(--space-6);
+      display: flex; gap: var(--space-3); margin: 0 0 var(--space-6);
     }
     .stat-box {
       flex: 1; background: var(--surface); padding: var(--space-3); border-radius: var(--radius-md);
@@ -90,7 +92,7 @@ import { formatMoney } from '../../core/money';
     .stat-box__val { font-size: 16px; font-weight: 600; font-family: var(--font-app); }
 
     .section-title {
-      font-size: 16px; font-weight: 600; margin: 0 var(--space-4) var(--space-3);
+      font-size: 16px; font-weight: 600; margin: 0 0 var(--space-3);
       display: flex; align-items: center; justify-content: space-between;
     }
     .badge {
@@ -99,13 +101,13 @@ import { formatMoney } from '../../core/money';
     }
 
     .empty-state {
-      margin: 0 var(--space-4); padding: var(--space-6) 0;
+      padding: var(--space-6) 0;
       text-align: center; color: var(--text-muted); font-size: 14.5px;
       background: var(--surface); border-radius: var(--radius-md); border: 1px dashed var(--hairline);
     }
 
     .bills-list {
-      display: flex; flex-direction: column; gap: var(--space-2); margin: 0 var(--space-4);
+      display: flex; flex-direction: column; gap: var(--space-2);
     }
     .bill-card {
       display: flex; justify-content: space-between; align-items: center;
