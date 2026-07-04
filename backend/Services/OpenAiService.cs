@@ -364,6 +364,7 @@ public class OpenAiService : IAiService
         images.AddRange(withPhotos.Select(c => new VisionImage(c.Photo, "image/jpeg")));
 
         var raw = await _chat.CompleteVisionMultiAsync("", prompt, images, temperature: 0f, maxOutputTokens: 80, ct);
+        _log.LogInformation("IdentifyProductByPhotos: {N} candidates, model replied: {Raw}", withPhotos.Count, raw ?? "(null)");
         var json = ExtractJson(raw);
         if (json is null) return null;
         try

@@ -284,24 +284,28 @@ public partial class TelegramBotHostedService : BackgroundService
                     ? Task.FromResult<string?>(null)
                     : IdentifyProductSafeAsync(ai, imageBytes, base64Image, products, ct);
 
-                var parsed = await ai.ParseReceiptItemsAsync(base64Image, catNames, ct);
+                // Product match is AUTHORITATIVE. The receipt parse runs in parallel, but if the
+                // photo visually matches a taught product we log THAT and stop — otherwise the
+                // receipt parser can misread a single product's label as a multi-item "receipt"
+                // and hijack the flow (the #1 reason a product photo came back unrecognized).
+                var receiptTask = ai.ParseReceiptItemsAsync(base64Image, catNames, ct);
+                var matchName = await identifyTask;
+                _log.LogInformation("Photo scan for {Uid}: {Count} products ({WithPhoto} w/photo); visual match = {Match}",
+                    fromId, products.Count, products.Count(p => p.Photo is { Length: > 0 }), matchName ?? "(none)");
+                if (matchName is not null && products.FirstOrDefault(p => p.Name == matchName) is { } matched)
+                {
+                    var matchedCatName = matched.CategoryId is { } mcid
+                        ? cats.FirstOrDefault(c => c.Id == mcid)?.NameKh : null;
+                    await HandleParsedQuickAddAsync(msg.Chat.Id, fromId,
+                        new QuickAdd(matched.Name, matched.PriceMinor, matched.Currency,
+                            TransactionType.Expense, Category: matchedCatName),
+                        msg.MessageId, ct, imageBytes);
+                    return;
+                }
+
+                var parsed = await receiptTask;
                 if (parsed == null || parsed.Items == null || parsed.Items.Count == 0)
                 {
-                    // A taught product beats the basic parser — check the parallel match first.
-                    var matchName = await identifyTask;
-                    var product = matchName is null ? null
-                        : products.FirstOrDefault(p => p.Name == matchName);
-                    if (product is not null)
-                    {
-                        var productCatName = product.CategoryId is { } pcid
-                            ? cats.FirstOrDefault(c => c.Id == pcid)?.NameKh : null;
-                        await HandleParsedQuickAddAsync(msg.Chat.Id, fromId,
-                            new QuickAdd(product.Name, product.PriceMinor, product.Currency,
-                                TransactionType.Expense, Category: productCatName),
-                            msg.MessageId, ct, imageBytes);
-                        return;
-                    }
-
                     // Fallback to basic receipt parser
                     var basicParsed = await ai.ParseReceiptAsync(base64Image, catNames, ct);
                     if (basicParsed != null)

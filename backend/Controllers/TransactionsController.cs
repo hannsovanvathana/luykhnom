@@ -40,20 +40,20 @@ public class TransactionsController : ControllerBase
     {
         var cats = await ExpenseCategoriesAsync(db);
         var products = await UserProductsAsync(db);
-        // Product identification runs in PARALLEL with the receipt parse, so a
-        // taught-product photo answers after one AI round-trip instead of two.
+        // Product match is AUTHORITATIVE and runs in parallel with the receipt parse: if the
+        // photo IS a taught product, return that — don't let the receipt parser misread a single
+        // product as a receipt. Falls through to receipt parsing when nothing matches.
         var identifyTask = StartIdentifyAsync(req.Base64Image, products);
+        var receiptTask = _ai.ParseReceiptAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
 
-        var parsed = await _ai.ParseReceiptAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
-        if (parsed is null)
-        {
-            var product = ToProductResult(await identifyTask, products, cats);
-            if (product is not null)
-                return Ok(new CreateTransactionDto(
-                    TransactionType.Expense, product.TotalAmountMinor, product.Currency,
-                    product.SuggestedCategoryId, product.MerchantName, DateTime.UtcNow, null));
-            return BadRequest(new { error = "Could not parse receipt." });
-        }
+        var product = ToProductResult(await identifyTask, products, cats);
+        if (product is not null)
+            return Ok(new CreateTransactionDto(
+                TransactionType.Expense, product.TotalAmountMinor, product.Currency,
+                product.SuggestedCategoryId, product.MerchantName, DateTime.UtcNow, null));
+
+        var parsed = await receiptTask;
+        if (parsed is null) return BadRequest(new { error = "Could not parse receipt." });
 
         var category = CategoryNameMatcher.Match(cats, parsed.Category);
         return Ok(new CreateTransactionDto(
@@ -67,16 +67,15 @@ public class TransactionsController : ControllerBase
     {
         var cats = await ExpenseCategoriesAsync(db);
         var products = await UserProductsAsync(db);
-        // Same parallel identify as Scan — see comment there.
+        // Product match is AUTHORITATIVE — see the Scan endpoint comment.
         var identifyTask = StartIdentifyAsync(req.Base64Image, products);
+        var receiptTask = _ai.ParseReceiptItemsAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
 
-        var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
-        if (parsed is null)
-        {
-            var product = ToProductResult(await identifyTask, products, cats);
-            if (product is not null) return Ok(product);
-            return BadRequest(new { error = "Could not parse receipt items." });
-        }
+        var product = ToProductResult(await identifyTask, products, cats);
+        if (product is not null) return Ok(product);
+
+        var parsed = await receiptTask;
+        if (parsed is null) return BadRequest(new { error = "Could not parse receipt items." });
 
         var category = CategoryNameMatcher.Match(cats, parsed.SuggestedCategory);
         return Ok(parsed with { SuggestedCategory = category?.NameKh ?? parsed.SuggestedCategory, SuggestedCategoryId = category?.Id });
