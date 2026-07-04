@@ -71,10 +71,18 @@ public class GeminiChatProvider : IChatProvider
             if (!string.IsNullOrWhiteSpace(system))
                 body["system_instruction"] = new { parts = new[] { new { text = system } } };
 
-            var genConfig = new Dictionary<string, object>();
+            var genConfig = new Dictionary<string, object>
+            {
+                // Gemini 2.5 models "think" by default, and those hidden thinking tokens are
+                // charged against maxOutputTokens — which silently TRUNCATES short structured
+                // replies (e.g. {"index": 2} came back as just {"index": ). We do structured
+                // extraction, not open-ended reasoning, so disable thinking: it stops the
+                // truncation AND makes every call noticeably faster.
+                ["thinkingConfig"] = new { thinkingBudget = 0 }
+            };
             if (temperature is { } t) genConfig["temperature"] = t;
             if (maxOutputTokens is { } m) genConfig["maxOutputTokens"] = m;
-            if (genConfig.Count > 0) body["generationConfig"] = genConfig;
+            body["generationConfig"] = genConfig;
 
             var json = JsonSerializer.Serialize(body);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");

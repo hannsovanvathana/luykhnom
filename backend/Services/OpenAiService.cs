@@ -363,7 +363,7 @@ public class OpenAiService : IAiService
         var images = new List<VisionImage> { new(queryImage, "image/jpeg") };
         images.AddRange(withPhotos.Select(c => new VisionImage(c.Photo, "image/jpeg")));
 
-        var raw = await _chat.CompleteVisionMultiAsync("", prompt, images, temperature: 0f, maxOutputTokens: 80, ct);
+        var raw = await _chat.CompleteVisionMultiAsync("", prompt, images, temperature: 0f, maxOutputTokens: 300, ct);
         _log.LogInformation("IdentifyProductByPhotos: {N} candidates, model replied: {Raw}", withPhotos.Count, raw ?? "(null)");
         var json = ExtractJson(raw);
         if (json is null) return null;
