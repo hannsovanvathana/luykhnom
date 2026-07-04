@@ -51,6 +51,14 @@ public class GeminiChatProvider : IChatProvider
         return GenerateAsync(_model, system, parts, temperature, maxOutputTokens, ct);
     }
 
+    public Task<string?> CompleteVisionMultiAsync(string system, string promptText, IReadOnlyList<VisionImage> images, float? temperature, int? maxOutputTokens, CancellationToken ct)
+    {
+        var parts = new List<object> { new { text = promptText } };
+        foreach (var img in images)
+            parts.Add(new { inline_data = new { mime_type = img.MimeType, data = Convert.ToBase64String(img.Bytes) } });
+        return GenerateAsync(_model, system, parts, temperature, maxOutputTokens, ct);
+    }
+
     private async Task<string?> GenerateAsync(string model, string system, List<object> userParts, float? temperature, int? maxOutputTokens, CancellationToken ct)
     {
         if (!IsEnabled) return null;

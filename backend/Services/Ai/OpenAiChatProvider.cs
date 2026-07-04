@@ -73,6 +73,30 @@ public class OpenAiChatProvider : IChatProvider
         }
     }
 
+    public async Task<string?> CompleteVisionMultiAsync(string system, string promptText, IReadOnlyList<VisionImage> images, float? temperature, int? maxOutputTokens, CancellationToken ct)
+    {
+        if (_chatClient is null) return null;
+        if (images.Count == 0) return await CompleteTextAsync(system, promptText, temperature, maxOutputTokens, false, ct);
+        try
+        {
+            var parts = new List<ChatMessageContentPart>
+            {
+                ChatMessageContentPart.CreateTextPart(string.IsNullOrEmpty(system) ? promptText : system + "\n" + promptText)
+            };
+            foreach (var img in images)
+                parts.Add(ChatMessageContentPart.CreateImagePart(BinaryData.FromBytes(img.Bytes), img.MimeType));
+
+            var result = await _chatClient.CompleteChatAsync(
+                new List<ChatMessage> { new UserChatMessage(parts) }, BuildOptions(temperature, maxOutputTokens), ct);
+            return result.Value.Content[0].Text;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "OpenAI multi-image vision completion failed");
+            return null;
+        }
+    }
+
     private static ChatCompletionOptions? BuildOptions(float? temperature, int? maxOutputTokens)
     {
         if (temperature is null && maxOutputTokens is null) return null;

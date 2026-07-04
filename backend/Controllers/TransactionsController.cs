@@ -82,26 +82,42 @@ public class TransactionsController : ControllerBase
         return Ok(parsed with { SuggestedCategory = category?.NameKh ?? parsed.SuggestedCategory, SuggestedCategoryId = category?.Id });
     }
 
-    private sealed record ProductBrief(string Name, long PriceMinor, string Currency, long? CategoryId);
+    private sealed record ProductBrief(string Name, long PriceMinor, string Currency, long? CategoryId, byte[]? Photo);
 
     private async Task<List<ProductBrief>> UserProductsAsync(AppDbContext db)
     {
         var userId = User.GetUserId();
         return await db.Products.AsNoTracking()
             .Where(p => p.UserId == userId)
-            .Select(p => new ProductBrief(p.Name, p.PriceMinor, p.Currency, p.CategoryId))
+            .OrderByDescending(p => p.UpdatedAt)   // most-recent products win under the photo cap
+            .Select(p => new ProductBrief(p.Name, p.PriceMinor, p.Currency, p.CategoryId, p.ImageData))
             .ToListAsync(HttpContext.RequestAborted);
     }
 
     /// <summary>Kicks off (does not await) the AI product match. Never throws —
-    /// a failed identify just means "no match", the receipt path still answers.</summary>
+    /// a failed identify just means "no match", the receipt path still answers.
+    /// Prefers VISUAL matching against each product's stored photo (so a new photo of
+    /// the same item still matches); falls back to name-only for photo-less products.</summary>
     private async Task<string?> StartIdentifyAsync(string base64Image, List<ProductBrief> products)
     {
         if (products.Count == 0) return null;
         try
         {
-            return await _ai.IdentifyProductAsync(
-                base64Image, products.Select(p => p.Name).ToList(), HttpContext.RequestAborted);
+            var withPhotos = products
+                .Where(p => p.Photo is { Length: > 0 })
+                .Select(p => (p.Name, p.Photo!))
+                .ToList();
+            if (withPhotos.Count > 0)
+            {
+                var visual = await _ai.IdentifyProductByPhotosAsync(
+                    Convert.FromBase64String(base64Image), withPhotos, HttpContext.RequestAborted);
+                if (visual is not null) return visual;
+            }
+
+            var nameOnly = products.Where(p => p.Photo is not { Length: > 0 }).Select(p => p.Name).ToList();
+            if (nameOnly.Count > 0)
+                return await _ai.IdentifyProductAsync(base64Image, nameOnly, HttpContext.RequestAborted);
+            return null;
         }
         catch { return null; }
     }

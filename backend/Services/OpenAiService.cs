@@ -17,6 +17,10 @@ public interface IAiService
     /// <summary>Which of the user's saved products is in this photo? Returns the matching
     /// name from <paramref name="productNames"/>, or null when none clearly matches.</summary>
     Task<string?> IdentifyProductAsync(string base64Image, IReadOnlyList<string> productNames, CancellationToken ct);
+    /// <summary>Visual match: compares the query photo against each saved product's OWN
+    /// reference photo, so a different photo of the same product still matches. Returns the
+    /// matching product name, or null when none is clearly the same item.</summary>
+    Task<string?> IdentifyProductByPhotosAsync(byte[] queryImage, IReadOnlyList<(string Name, byte[] Photo)> candidates, CancellationToken ct);
     /// <summary><paramref name="spellOutNumbers"/> forces Khmer-word numbers; leave false for on-screen text so money shows as «5,000៛».</summary>
     Task<string?> GenerateInsightAsync(string jsonStats, bool isRoast, bool spellOutNumbers, CancellationToken ct);
     Task<string?> AnswerQuestionAsync(string question, string jsonStats, CancellationToken ct);
@@ -329,6 +333,54 @@ public class OpenAiService : IAiService
         catch (Exception ex)
         {
             _log.LogWarning(ex, "AI IdentifyProduct failed to parse: {Raw}", raw);
+            return null;
+        }
+    }
+
+    /// <summary>Cap on reference photos sent per match — keeps latency/cost bounded while
+    /// covering the vast majority of users. Most-recent products win when over the cap.</summary>
+    private const int MaxProductPhotos = 12;
+
+    public async Task<string?> IdentifyProductByPhotosAsync(byte[] queryImage, IReadOnlyList<(string Name, byte[] Photo)> candidates, CancellationToken ct)
+    {
+        if (!IsEnabled || queryImage.Length == 0) return null;
+        // Only candidates that actually have a stored photo can be visually matched.
+        var withPhotos = candidates.Where(c => c.Photo is { Length: > 0 }).Take(MaxProductPhotos).ToList();
+        if (withPhotos.Count == 0) return null;
+
+        var listing = string.Join("\n", withPhotos.Select((c, i) => $"  Image {i + 2} = \"{c.Name}\""));
+        var prompt =
+            "You match products for a Cambodian finance app.\n" +
+            "Image 1 is a product the user just photographed to log an expense.\n" +
+            $"The next {withPhotos.Count} image(s) are their saved reference products, in this order:\n" +
+            listing + "\n\n" +
+            "Decide which saved product (if any) is the SAME item as Image 1. Judge by what the " +
+            "product IS — the food/drink/object itself — ignoring background, angle, lighting, and " +
+            "minor packaging wear. Two different flavors or brands are NOT the same product. If none " +
+            "is clearly the same item, answer null — never guess.\n" +
+            "Return ONLY this JSON (no markdown): {\"index\": <the image number 2.." + (withPhotos.Count + 1) + ", or null>}";
+
+        var images = new List<VisionImage> { new(queryImage, "image/jpeg") };
+        images.AddRange(withPhotos.Select(c => new VisionImage(c.Photo, "image/jpeg")));
+
+        var raw = await _chat.CompleteVisionMultiAsync("", prompt, images, temperature: 0f, maxOutputTokens: 80, ct);
+        var json = ExtractJson(raw);
+        if (json is null) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("index", out var el)) return null;
+            // The model returns the Image number (2-based); candidate 0 is Image 2.
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var imageNum))
+            {
+                var idx = imageNum - 2;
+                if (idx >= 0 && idx < withPhotos.Count) return withPhotos[idx].Name;
+            }
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "AI IdentifyProductByPhotos failed to parse: {Raw}", raw);
             return null;
         }
     }

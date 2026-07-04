@@ -30,6 +30,9 @@ public class FallbackChatProvider : IChatProvider
     public Task<string?> CompleteVisionAsync(string system, string promptText, byte[] imageBytes, string mimeType, float? temperature, int? maxOutputTokens, CancellationToken ct) =>
         TryEachAsync((p, token) => p.CompleteVisionAsync(system, promptText, imageBytes, mimeType, temperature, maxOutputTokens, token), ct);
 
+    public Task<string?> CompleteVisionMultiAsync(string system, string promptText, IReadOnlyList<VisionImage> images, float? temperature, int? maxOutputTokens, CancellationToken ct) =>
+        TryEachAsync((p, token) => p.CompleteVisionMultiAsync(system, promptText, images, temperature, maxOutputTokens, token), ct);
+
     private async Task<string?> TryEachAsync(Func<IChatProvider, CancellationToken, Task<string?>> call, CancellationToken ct)
     {
         foreach (var p in _providers)

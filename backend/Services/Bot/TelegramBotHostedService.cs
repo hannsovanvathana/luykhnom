@@ -42,13 +42,30 @@ public partial class TelegramBotHostedService : BackgroundService
     private static readonly ConcurrentDictionary<long, PendingTeach> _pendingTeach = new();
 
     /// <summary>Slim projection of a saved product for the photo-match fast path.</summary>
-    private sealed record ProductPick(string Name, long PriceMinor, string Currency, long? CategoryId);
+    private sealed record ProductPick(string Name, long PriceMinor, string Currency, long? CategoryId, byte[]? Photo);
 
-    /// <summary>Runs the AI product match without ever throwing — a failure just
-    /// means "no match" and the receipt fallback chain continues.</summary>
-    private async Task<string?> IdentifyProductSafeAsync(IAiService ai, string base64Image, List<string> names, CancellationToken ct)
+    /// <summary>Runs the AI product match without ever throwing — a failure just means
+    /// "no match" and the receipt fallback chain continues. Prefers VISUAL matching against
+    /// each product's stored photo (a new photo of the same item still matches), falling
+    /// back to name-only for photo-less products.</summary>
+    private async Task<string?> IdentifyProductSafeAsync(IAiService ai, byte[] queryBytes, string base64Image, List<ProductPick> products, CancellationToken ct)
     {
-        try { return await ai.IdentifyProductAsync(base64Image, names, ct); }
+        try
+        {
+            var withPhotos = products
+                .Where(p => p.Photo is { Length: > 0 })
+                .Select(p => (p.Name, p.Photo!))
+                .ToList();
+            if (withPhotos.Count > 0)
+            {
+                var visual = await ai.IdentifyProductByPhotosAsync(queryBytes, withPhotos, ct);
+                if (visual is not null) return visual;
+            }
+
+            var nameOnly = products.Where(p => p.Photo is not { Length: > 0 }).Select(p => p.Name).ToList();
+            if (nameOnly.Count > 0) return await ai.IdentifyProductAsync(base64Image, nameOnly, ct);
+            return null;
+        }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Parallel product identify failed");
@@ -260,11 +277,12 @@ public partial class TelegramBotHostedService : BackgroundService
                     ? new List<ProductPick>()
                     : await db.Products.AsNoTracking()
                         .Where(p => p.UserId == user.Id)
-                        .Select(p => new ProductPick(p.Name, p.PriceMinor, p.Currency, p.CategoryId))
+                        .OrderByDescending(p => p.UpdatedAt)   // most-recent win under the photo cap
+                        .Select(p => new ProductPick(p.Name, p.PriceMinor, p.Currency, p.CategoryId, p.ImageData))
                         .ToListAsync(ct);
                 var identifyTask = products.Count == 0
                     ? Task.FromResult<string?>(null)
-                    : IdentifyProductSafeAsync(ai, base64Image, products.Select(p => p.Name).ToList(), ct);
+                    : IdentifyProductSafeAsync(ai, imageBytes, base64Image, products, ct);
 
                 var parsed = await ai.ParseReceiptItemsAsync(base64Image, catNames, ct);
                 if (parsed == null || parsed.Items == null || parsed.Items.Count == 0)

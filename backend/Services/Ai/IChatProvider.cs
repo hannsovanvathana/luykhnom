@@ -1,5 +1,8 @@
 namespace LuyKnhom.Api.Services.Ai;
 
+/// <summary>One image for a vision request: raw bytes + mime type.</summary>
+public readonly record struct VisionImage(byte[] Bytes, string MimeType);
+
 /// <summary>
 /// Transport-only abstraction over a chat LLM. All prompt text and Khmer rules live in
 /// <see cref="OpenAiService"/>; this interface just swaps the provider (OpenAI / Gemini)
@@ -22,4 +25,8 @@ public interface IChatProvider
 
     /// <summary>Vision completion: a text prompt plus one image. Returns raw text, or null on failure.</summary>
     Task<string?> CompleteVisionAsync(string system, string promptText, byte[] imageBytes, string mimeType, float? temperature, int? maxOutputTokens, CancellationToken ct);
+
+    /// <summary>Vision completion over several images in order (the prompt refers to them by
+    /// position). Used to match a query photo against saved product reference photos.</summary>
+    Task<string?> CompleteVisionMultiAsync(string system, string promptText, IReadOnlyList<VisionImage> images, float? temperature, int? maxOutputTokens, CancellationToken ct);
 }
