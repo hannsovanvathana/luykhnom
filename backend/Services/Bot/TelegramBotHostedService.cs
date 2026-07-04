@@ -41,6 +41,21 @@ public partial class TelegramBotHostedService : BackgroundService
     }
     private static readonly ConcurrentDictionary<long, PendingTeach> _pendingTeach = new();
 
+    /// <summary>Slim projection of a saved product for the photo-match fast path.</summary>
+    private sealed record ProductPick(string Name, long PriceMinor, string Currency, long? CategoryId);
+
+    /// <summary>Runs the AI product match without ever throwing — a failure just
+    /// means "no match" and the receipt fallback chain continues.</summary>
+    private async Task<string?> IdentifyProductSafeAsync(IAiService ai, string base64Image, List<string> names, CancellationToken ct)
+    {
+        try { return await ai.IdentifyProductAsync(base64Image, names, ct); }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Parallel product identify failed");
+            return null;
+        }
+    }
+
     // Lightweight per-chat conversation state (Idle / SplittingReceipt / AwaitingCategory …)
     // Lets us edit the same message instead of spawning new ones during multi-step flows.
     private static readonly ConcurrentDictionary<long, ChatSession> _chatSessions = new();
@@ -238,41 +253,43 @@ public partial class TelegramBotHostedService : BackgroundService
                         .ToListAsync(ct);
                 var catNames = CategoryNameMatcher.ToPromptNames(cats);
 
+                // The user's saved products, loaded up front so the AI product match can
+                // run in PARALLEL with the receipt parse — a taught-product photo then
+                // answers after one AI round-trip instead of three sequential ones.
+                var products = user is null
+                    ? new List<ProductPick>()
+                    : await db.Products.AsNoTracking()
+                        .Where(p => p.UserId == user.Id)
+                        .Select(p => new ProductPick(p.Name, p.PriceMinor, p.Currency, p.CategoryId))
+                        .ToListAsync(ct);
+                var identifyTask = products.Count == 0
+                    ? Task.FromResult<string?>(null)
+                    : IdentifyProductSafeAsync(ai, base64Image, products.Select(p => p.Name).ToList(), ct);
+
                 var parsed = await ai.ParseReceiptItemsAsync(base64Image, catNames, ct);
                 if (parsed == null || parsed.Items == null || parsed.Items.Count == 0)
                 {
+                    // A taught product beats the basic parser — check the parallel match first.
+                    var matchName = await identifyTask;
+                    var product = matchName is null ? null
+                        : products.FirstOrDefault(p => p.Name == matchName);
+                    if (product is not null)
+                    {
+                        var productCatName = product.CategoryId is { } pcid
+                            ? cats.FirstOrDefault(c => c.Id == pcid)?.NameKh : null;
+                        await HandleParsedQuickAddAsync(msg.Chat.Id, fromId,
+                            new QuickAdd(product.Name, product.PriceMinor, product.Currency,
+                                TransactionType.Expense, Category: productCatName),
+                            msg.MessageId, ct, imageBytes);
+                        return;
+                    }
+
                     // Fallback to basic receipt parser
                     var basicParsed = await ai.ParseReceiptAsync(base64Image, catNames, ct);
                     if (basicParsed != null)
                     {
                         await HandleParsedQuickAddAsync(msg.Chat.Id, fromId, basicParsed, msg.MessageId, ct, imageBytes);
                         return;
-                    }
-
-                    // Not a receipt — maybe it's a photo of one of the user's saved
-                    // products (taught once with price + category in the app).
-                    if (user is not null)
-                    {
-                        var products = await db.Products.AsNoTracking()
-                            .Where(p => p.UserId == user.Id)
-                            .Select(p => new { p.Name, p.PriceMinor, p.Currency, p.CategoryId })
-                            .ToListAsync(ct);
-                        if (products.Count > 0)
-                        {
-                            var matchName = await ai.IdentifyProductAsync(base64Image, products.Select(p => p.Name).ToList(), ct);
-                            var product = matchName is null ? null
-                                : products.FirstOrDefault(p => p.Name == matchName);
-                            if (product is not null)
-                            {
-                                var productCatName = product.CategoryId is { } pcid
-                                    ? cats.FirstOrDefault(c => c.Id == pcid)?.NameKh : null;
-                                await HandleParsedQuickAddAsync(msg.Chat.Id, fromId,
-                                    new QuickAdd(product.Name, product.PriceMinor, product.Currency,
-                                        TransactionType.Expense, Category: productCatName),
-                                    msg.MessageId, ct, imageBytes);
-                                return;
-                            }
-                        }
                     }
 
                     // Linked users get offered the teach-once flow: keep the photo and

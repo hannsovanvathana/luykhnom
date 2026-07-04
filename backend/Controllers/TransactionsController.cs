@@ -39,11 +39,15 @@ public class TransactionsController : ControllerBase
         [FromBody] ScanRequest req, [FromServices] AppDbContext db)
     {
         var cats = await ExpenseCategoriesAsync(db);
+        var products = await UserProductsAsync(db);
+        // Product identification runs in PARALLEL with the receipt parse, so a
+        // taught-product photo answers after one AI round-trip instead of two.
+        var identifyTask = StartIdentifyAsync(req.Base64Image, products);
+
         var parsed = await _ai.ParseReceiptAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
         if (parsed is null)
         {
-            // Not a receipt — maybe a photo of a saved (teach-once) product.
-            var product = await IdentifySavedProductAsync(req.Base64Image, db, cats);
+            var product = ToProductResult(await identifyTask, products, cats);
             if (product is not null)
                 return Ok(new CreateTransactionDto(
                     TransactionType.Expense, product.TotalAmountMinor, product.Currency,
@@ -62,11 +66,14 @@ public class TransactionsController : ControllerBase
         [FromBody] ScanRequest req, [FromServices] AppDbContext db)
     {
         var cats = await ExpenseCategoriesAsync(db);
+        var products = await UserProductsAsync(db);
+        // Same parallel identify as Scan — see comment there.
+        var identifyTask = StartIdentifyAsync(req.Base64Image, products);
+
         var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
         if (parsed is null)
         {
-            // Not a receipt — maybe a photo of a saved (teach-once) product.
-            var product = await IdentifySavedProductAsync(req.Base64Image, db, cats);
+            var product = ToProductResult(await identifyTask, products, cats);
             if (product is not null) return Ok(product);
             return BadRequest(new { error = "Could not parse receipt items." });
         }
@@ -75,20 +82,33 @@ public class TransactionsController : ControllerBase
         return Ok(parsed with { SuggestedCategory = category?.NameKh ?? parsed.SuggestedCategory, SuggestedCategoryId = category?.Id });
     }
 
-    /// <summary>Same fallback chain as the bot: match the photo against the user's
-    /// taught products and, on a match, answer with the saved price + category.</summary>
-    private async Task<ReceiptParsedResultDto?> IdentifySavedProductAsync(
-        string base64Image, AppDbContext db, List<Category> cats)
+    private sealed record ProductBrief(string Name, long PriceMinor, string Currency, long? CategoryId);
+
+    private async Task<List<ProductBrief>> UserProductsAsync(AppDbContext db)
     {
         var userId = User.GetUserId();
-        var products = await db.Products.AsNoTracking()
+        return await db.Products.AsNoTracking()
             .Where(p => p.UserId == userId)
-            .Select(p => new { p.Name, p.PriceMinor, p.Currency, p.CategoryId })
+            .Select(p => new ProductBrief(p.Name, p.PriceMinor, p.Currency, p.CategoryId))
             .ToListAsync(HttpContext.RequestAborted);
-        if (products.Count == 0) return null;
+    }
 
-        var matchName = await _ai.IdentifyProductAsync(
-            base64Image, products.Select(p => p.Name).ToList(), HttpContext.RequestAborted);
+    /// <summary>Kicks off (does not await) the AI product match. Never throws —
+    /// a failed identify just means "no match", the receipt path still answers.</summary>
+    private async Task<string?> StartIdentifyAsync(string base64Image, List<ProductBrief> products)
+    {
+        if (products.Count == 0) return null;
+        try
+        {
+            return await _ai.IdentifyProductAsync(
+                base64Image, products.Select(p => p.Name).ToList(), HttpContext.RequestAborted);
+        }
+        catch { return null; }
+    }
+
+    private static ReceiptParsedResultDto? ToProductResult(
+        string? matchName, List<ProductBrief> products, List<Category> cats)
+    {
         var product = matchName is null ? null : products.FirstOrDefault(p => p.Name == matchName);
         if (product is null) return null;
 
