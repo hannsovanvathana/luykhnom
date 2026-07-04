@@ -1,4 +1,12 @@
 import io
+import sys
+
+# Windows consoles default to cp1252, which can't print Khmer text — a debug
+# print() would then 500 the whole request. Force UTF-8 (replace on failure).
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
 import soundfile as sf
 from fastapi import FastAPI, Form, File, UploadFile
 from fastapi.responses import Response
@@ -20,8 +28,26 @@ print("Loading VoxCPM TTS model...")
 tts_model = VoxCPM.from_pretrained("openbmb/VoxCPM2", load_denoiser=False)
 
 print("Loading Whisper STT model...")
-# Use faster-whisper on GPU if possible
-stt_model = WhisperModel("large-v3-turbo", device="auto", compute_type="default")
+# Prefer GPU, but device="auto" picks CUDA whenever a GPU is merely *present* — even
+# when the CUDA runtime DLLs (e.g. cublas64_12.dll) can't be loaded, which then 500s
+# every /stt at inference time. Probe a real CUDA encode first and fall back to CPU
+# (slower, but it works) if the GPU path isn't actually usable on this machine.
+def _load_stt_model():
+    try:
+        import ctranslate2
+        if ctranslate2.get_cuda_device_count() > 0:
+            model = WhisperModel("large-v3-turbo", device="cuda", compute_type="default")
+            # Exercise the exact path that 500s on missing CUDA DLLs (transcribe -> encode)
+            # with 1s of silence, so a broken GPU is caught here, not on the first request.
+            import numpy as np
+            list(model.transcribe(np.zeros(16000, dtype=np.float32))[0])
+            print("STT using CUDA.")
+            return model
+    except Exception as e:
+        print(f"STT CUDA unavailable ({e}); falling back to CPU.")
+    return WhisperModel("large-v3-turbo", device="cpu", compute_type="int8")
+
+stt_model = _load_stt_model()
 
 @app.post("/tts")
 async def text_to_speech(text: str = Form(...)):
@@ -30,11 +56,11 @@ async def text_to_speech(text: str = Form(...)):
     """
     print(f"Generating TTS for: {text}")
     # inference_timesteps controls speed vs quality. 10-20 is a good balance.
+    # NOTE: this voxcpm version has no `seed` kwarg — passing one 500s the request.
     wav = tts_model.generate(
         text=text,
         cfg_value=2.0,
-        inference_timesteps=15,
-        seed=42
+        inference_timesteps=15
     )
     
     # Write to a bytes buffer as Ogg/Vorbis
