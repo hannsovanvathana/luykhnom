@@ -27,90 +27,81 @@ interface Budget {
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="page">
-      <header class="header">
-        <button class="back-btn" (click)="router.navigate(['/home'])">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><polyline points="15 18 9 12 15 6"/></svg>
-        </button>
-        <h1>កំណត់កញ្ចប់លុយ</h1>
-        <div style="width:24px"></div>
-      </header>
+    <header class="app-bar">
+      <button class="icon-btn" type="button" (click)="router.navigate(['/home'])" aria-label="ត្រលប់ក្រោយ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <h1 class="app-bar__title">កំណត់កញ្ចប់លុយ</h1>
+      <div class="app-bar__spacer"></div>
+    </header>
 
-      <div class="content">
-        <!-- New Budget Form -->
-        <div class="card form-card">
-          <h2 class="card-title">បន្ថែម / កែប្រែ</h2>
-          <div class="form-group">
-            <label>ប្រភេទចំណាយ</label>
-            <select [(ngModel)]="newBudgetCateId" class="input">
-              <option value="0">-- ជ្រើសរើស --</option>
-              @for (c of categories(); track c.id) {
-                <option [value]="c.id">{{ c.nameKh }}</option>
-              }
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label>ចំនួនទឹកប្រាក់ (រៀល)</label>
-            <input type="number" [(ngModel)]="newBudgetAmount" class="input" placeholder="ឧ. 50000" />
-          </div>
+    <!-- New Budget Form -->
+    <div class="card card--pad form-card">
+      <h2 class="card-title">បន្ថែម / កែប្រែ</h2>
+      <div class="form-group">
+        <label>ប្រភេទចំណាយ</label>
+        <select [(ngModel)]="newBudgetCateId" class="field">
+          <option value="0">-- ជ្រើសរើស --</option>
+          @for (c of categories(); track c.id) {
+            <option [value]="c.id">{{ c.nameKh }}</option>
+          }
+        </select>
+      </div>
 
-          <button class="btn" (click)="saveBudget()" [disabled]="saving()">រក្សាទុក</button>
-        </div>
+      <div class="form-group">
+        <label>ចំនួនទឹកប្រាក់ (រៀល)</label>
+        <input type="number" [(ngModel)]="newBudgetAmount" class="field" placeholder="ឧ. 50000" />
+      </div>
 
-        <h2 class="section-title">កញ្ចប់ខែនេះ</h2>
-        @if (loading()) {
-          <p class="loading">កំពុងទាញទិន្នន័យ...</p>
-        } @else if (budgets().length === 0) {
-          <p class="empty">មិនទាន់មានកញ្ចប់លុយទេ</p>
-        } @else {
-          <div class="budget-list">
-            @for (b of budgets(); track b.categoryId) {
-              <div class="budget-card">
-                <div class="bc-head">
-                  <span class="bc-name">{{ b.categoryName }}</span>
-                  <span class="bc-amounts">
-                    <span class="bc-spent">{{ fmt(b.spentAmountMinor) }}</span> / <span class="bc-total">{{ fmt(b.amountMinor) }}</span>
-                  </span>
-                </div>
-                <div class="progress-bar">
-                  <div class="progress-fill" 
-                       [style.width.%]="getPercent(b)"
-                       [class.danger]="getPercent(b) > 90"
-                       [class.warning]="getPercent(b) > 70 && getPercent(b) <= 90">
-                  </div>
-                </div>
-                <div class="bc-footer">
-                  @if (b.amountMinor > b.spentAmountMinor) {
-                    <span>សល់ {{ fmt(b.amountMinor - b.spentAmountMinor) }}</span>
-                  } @else {
-                    <span class="overspent">ចាយលើស {{ fmt(b.spentAmountMinor - b.amountMinor) }}!</span>
-                  }
-                </div>
+      <button class="btn btn--primary" (click)="saveBudget()" [disabled]="saving()">រក្សាទុក</button>
+    </div>
+
+    <h2 class="list-title">កញ្ចប់ខែនេះ</h2>
+    @if (loading()) {
+      <p class="loading">កំពុងទាញទិន្នន័យ...</p>
+    } @else if (budgets().length === 0) {
+      <p class="empty">មិនទាន់មានកញ្ចប់លុយទេ</p>
+    } @else {
+      <div class="budget-list">
+        @for (b of budgets(); track b.categoryId) {
+          <div class="budget-card">
+            <div class="bc-head">
+              <span class="bc-name">{{ b.categoryName }}</span>
+              <span class="bc-amounts money">
+                <span class="bc-spent">{{ fmt(b.spentAmountMinor) }}</span> / <span class="bc-total">{{ fmt(b.amountMinor) }}</span>
+              </span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill"
+                   [style.width.%]="getPercent(b)"
+                   [class.danger]="getPercent(b) > 90"
+                   [class.warning]="getPercent(b) > 70 && getPercent(b) <= 90">
               </div>
-            }
+            </div>
+            <div class="bc-footer">
+              @if (b.amountMinor > b.spentAmountMinor) {
+                <span>សល់ {{ fmt(b.amountMinor - b.spentAmountMinor) }}</span>
+              } @else {
+                <span class="overspent">ចាយលើស {{ fmt(b.spentAmountMinor - b.amountMinor) }}!</span>
+              }
+            </div>
           </div>
         }
       </div>
-    </div>
+    }
   `,
   styles: [`
-    .page { display: flex; flex-direction: column; min-height: var(--app-height); background: var(--bg); }
-    .header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4); background: var(--surface); position: sticky; top: 0; z-index: 10; border-bottom: 0.5px solid var(--hairline); }
-    .header h1 { font-size: 17px; font-weight: 600; margin: 0; }
-    .back-btn { background: none; border: none; color: var(--accent); padding: 0; cursor: pointer; display: flex; }
-    .content { padding: var(--space-4); }
-    
-    .card { background: var(--surface); border: 0.5px solid var(--hairline); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-5); }
+    :host { display: block; padding: var(--space-4); max-width: 600px; margin: 0 auto; width: 100%; }
+
+    .form-card { margin-bottom: var(--space-5); }
     .card-title { font-size: 15px; font-weight: 600; margin-bottom: var(--space-4); color: var(--text); }
-    .section-title { font-size: 16px; font-weight: 600; margin-bottom: var(--space-3); color: var(--text); }
-    
+    .list-title { font-size: 16px; font-weight: 600; margin-bottom: var(--space-3); color: var(--text); }
+
     .form-group { margin-bottom: var(--space-4); }
     .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
-    .input { width: 100%; padding: 12px; border-radius: var(--radius-md); border: 0.5px solid var(--hairline); background: var(--bg); font-family: inherit; font-size: 16px; line-height: 1.7; color: var(--text); }
-    .btn { width: 100%; padding: 14px; background: var(--accent); color: var(--accent-text); border: none; border-radius: var(--radius-md); font-size: 15px; font-weight: 600; cursor: pointer; }
-    .btn:active { transform: scale(0.99); }
-    .btn:disabled { opacity: 0.6; }
+    /* select needs an explicit height to match .field inputs */
+    select.field { min-height: 48px; }
+    .form-card .btn { margin-top: var(--space-2); }
 
     .budget-list { display: flex; flex-direction: column; gap: var(--space-3); }
     .budget-card { background: var(--surface); padding: var(--space-4); border-radius: var(--radius-md); border: 0.5px solid var(--hairline); }
