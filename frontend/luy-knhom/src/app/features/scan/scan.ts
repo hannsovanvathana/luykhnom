@@ -19,7 +19,7 @@ import { CommonModule } from '@angular/common';
       <div class="app-bar__spacer"></div>
     </header>
 
-    <div style="padding: var(--space-4);">
+    <div>
       @if (loading()) {
         <div class="card card--pad" style="text-align: center; margin-top: 24px;">
           <div style="padding: 40px 0;">
@@ -92,7 +92,7 @@ import { CommonModule } from '@angular/common';
     </div>
   `,
   styles: [`
-    :host { display:block; max-width:600px; margin:0 auto; width:100%; }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .scan-actions { display: flex; flex-direction: column; gap: var(--space-3); }
     .scan-btn { display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
     .scan-btn input { display: none; }

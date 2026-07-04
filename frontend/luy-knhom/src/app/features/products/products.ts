@@ -26,7 +26,7 @@ import { formatMinor } from '../../core/money';
       </button>
     </header>
 
-    <div style="padding: var(--space-4);">
+    <div>
       @if (editing()) {
         <div class="card card--pad">
           <h2 style="font-size: 17px; font-weight: 600; margin-bottom: 16px;">{{ editId() ? 'កែទំនិញ' : 'បន្ថែមទំនិញ' }}</h2>
@@ -130,7 +130,7 @@ import { formatMinor } from '../../core/money';
     </div>
   `,
   styles: [`
-    :host { display:block; max-width:600px; margin:0 auto; width:100%; }
+    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
     .fld { display:block; margin-bottom: 12px; }
     .fld__lbl { display:block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
     .fld__in { width:100%; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: var(--surface); font-family: var(--font-app); font-size: 15px; }
