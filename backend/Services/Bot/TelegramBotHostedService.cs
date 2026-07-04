@@ -31,6 +31,16 @@ public partial class TelegramBotHostedService : BackgroundService
     // Debtors who tapped "សងមួយផ្នែក" — their next text message is the partial amount.
     private static readonly ConcurrentDictionary<long, long> _pendingPartial = new();
 
+    // Photos the bot couldn't recognize: after the user taps "teach", their next text
+    // ("កាហ្វេ 5000") names + prices the product and the photo is saved as a Product.
+    private sealed class PendingTeach
+    {
+        public long ChatId;
+        public byte[] ImageBytes = [];   // already compressed to the storage policy
+        public bool Awaiting;            // false until the user taps the teach button
+    }
+    private static readonly ConcurrentDictionary<long, PendingTeach> _pendingTeach = new();
+
     // Lightweight per-chat conversation state (Idle / SplittingReceipt / AwaitingCategory …)
     // Lets us edit the same message instead of spawning new ones during multi-step flows.
     private static readonly ConcurrentDictionary<long, ChatSession> _chatSessions = new();
@@ -265,6 +275,26 @@ public partial class TelegramBotHostedService : BackgroundService
                         }
                     }
 
+                    // Linked users get offered the teach-once flow: keep the photo and
+                    // let them save it as a Product (photo + price) right in the chat.
+                    if (user is not null)
+                    {
+                        var compressed = await ImageCompressor.CompressAsync(imageBytes, ct);
+                        _pendingTeach[fromId] = new PendingTeach { ChatId = msg.Chat.Id, ImageBytes = compressed };
+                        var teachKb = new InlineKeyboardMarkup(new[]
+                        {
+                            new[]
+                            {
+                                InlineKeyboardButton.WithCallbackData("➕ រក្សាទុកជាផលិតផល", "teach_yes"),
+                                InlineKeyboardButton.WithCallbackData("✖️ ទេ", "teach_no"),
+                            }
+                        });
+                        await _sender.Client.SendMessage(msg.Chat.Id,
+                            "ខ្ញុំមើលរូបនេះមិនស្គាល់ទេ។ ចង់បង្រៀនខ្ញុំ រក្សាទុកជាផលិតផល (រូប + តម្លៃ) ដើម្បីកត់ត្រាដោយរូបថតលើកក្រោយទេ?",
+                            replyMarkup: teachKb, cancellationToken: ct);
+                        return;
+                    }
+
                     var errReply = await _sender.Client.SendMessage(msg.Chat.Id, "សុំទោស ខ្ញុំមើលវិក្កយបត្រនេះមិនយល់ទេ។", cancellationToken: ct);
                     ScheduleMessagesDeletion(msg.Chat.Id, new List<int> { msg.MessageId, errReply.MessageId }, 15);
                     return;
@@ -426,6 +456,14 @@ public partial class TelegramBotHostedService : BackgroundService
             return;
         }
 
+        // The user tapped "teach me" on an unrecognized photo — this text is "name price".
+        if (!text.StartsWith('/') && _pendingTeach.TryGetValue(fromId, out var pendingTeach) && pendingTeach.Awaiting)
+        {
+            try { await HandleTeachProductReplyAsync(msg.Chat.Id, fromId, pendingTeach, text, ct); }
+            catch (Exception ex) { _log.LogError(ex, "Teach-product reply handling failed"); }
+            return;
+        }
+
         try
         {
             // A command may look like "/help" or "/help@luyknhombot" — strip the suffix.
@@ -483,6 +521,7 @@ public partial class TelegramBotHostedService : BackgroundService
                     case "/cancel":
                         _chatSessions.TryRemove(msg.Chat.Id, out _);
                         _pendingPartial.TryRemove(fromId, out _);
+                        _pendingTeach.TryRemove(fromId, out _);
                         response = await _sender.Client!.SendMessage(msg.Chat.Id, "✅ បោះបង់រួចរាល់។", cancellationToken: ct);
                         break;
                     case "/roast":
@@ -627,6 +666,56 @@ public partial class TelegramBotHostedService : BackgroundService
             return;
         }
         await HandleParsedQuickAddAsync(chatId, telegramUserId, parsed, userMessageId, ct);
+    }
+
+    /// <summary>The "name price" reply after tapping teach on an unrecognized photo:
+    /// saves the pending photo as a Product so future photos of it log instantly.</summary>
+    private async Task HandleTeachProductReplyAsync(long chatId, long telegramUserId, PendingTeach teach, string text, CancellationToken ct)
+    {
+        if (_sender.Client is null) return;
+
+        var parsed = QuickAddParser.Parse(text);
+        if (parsed is null || parsed.AmountMinor <= 0 || string.IsNullOrWhiteSpace(parsed.Keyword))
+        {
+            await _sender.Client.SendMessage(chatId,
+                "សូមវាយ ឈ្មោះ និង តម្លៃ ឧ. \"កាហ្វេ 5000\" — ឬ /cancel ដើម្បីបោះបង់។", cancellationToken: ct);
+            return;
+        }
+
+        using var scope = _scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var productService = scope.ServiceProvider.GetRequiredService<IProductService>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+        if (user is null)
+        {
+            _pendingTeach.TryRemove(telegramUserId, out _);
+            await _sender.Client.SendMessage(chatId, "សូមចុច /start ជាមុនសិន។", cancellationToken: ct);
+            return;
+        }
+
+        try
+        {
+            var created = await productService.CreateAsync(user.Id, new SaveProductDto(
+                parsed.Keyword, parsed.AmountMinor, parsed.Currency, null,
+                Convert.ToBase64String(teach.ImageBytes)), ct);
+            _pendingTeach.TryRemove(telegramUserId, out _);
+
+            var kb = new InlineKeyboardMarkup(new[]
+            {
+                new[] { InlineKeyboardButton.WithCallbackData("💸 កត់ត្រាចំណាយឥឡូវនេះ", $"prodlog_{created.Id}") }
+            });
+            await _sender.Client.SendMessage(chatId,
+                $"✅ បានរក្សាទុក <b>{created.Name}</b> — {FormatMinor(created.PriceMinor, created.Currency)}\n" +
+                "លើកក្រោយ គ្រាន់តែផ្ញើរូបវាមក ខ្ញុំកត់ត្រាឲ្យភ្លាម។ (កែប្រែបានក្នុងកម្មវិធី → ផលិតផល)",
+                Telegram.Bot.Types.Enums.ParseMode.Html, replyMarkup: kb, cancellationToken: ct);
+        }
+        catch (ArgumentException ex)
+        {
+            _log.LogWarning(ex, "Teach-product create rejected");
+            await _sender.Client.SendMessage(chatId,
+                "រក្សាទុកមិនបានទេ — សូមព្យាយាមឈ្មោះ/តម្លៃផ្សេង ឬ /cancel។", cancellationToken: ct);
+        }
     }
 
     private async Task HandleParsedQuickAddAsync(long chatId, long telegramUserId, QuickAdd parsed, int userMessageId, CancellationToken ct, byte[]? receiptImage = null)

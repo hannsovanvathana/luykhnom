@@ -5,7 +5,7 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
-import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto, FinancialReportDto, TodaySummary } from '../../core/models';
+import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto, FinancialReportDto, TodaySummary, ProductDto } from '../../core/models';
 import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 
@@ -133,6 +133,36 @@ import { categoryIconSvg } from '../../core/category-icon';
       </button>
     </section>
 
+    <!-- One-tap saved products: tap a tile to log the expense at its taught price -->
+    @if (products().length > 0) {
+      <section class="prods">
+        <div class="prods__head">
+          <h2 class="prods__title">កត់ត្រារហ័ស</h2>
+          <button class="prods__all" type="button" (click)="go('/products')">មើលទាំងអស់</button>
+        </div>
+        <div class="prods__row">
+          @for (p of products(); track p.id) {
+            <button class="prod" type="button" (click)="logProduct(p)" [disabled]="loggingId() !== null">
+              @if (thumbs()[p.id]) {
+                <img class="prod__img" [src]="thumbs()[p.id]" alt="">
+              } @else {
+                <span class="prod__img prod__img--ph">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                </span>
+              }
+              <span class="prod__name">{{ p.name }}</span>
+              <span class="prod__price money">{{ fmtCur(p.priceMinor, p.currency === 'USD' ? 'USD' : 'KHR') }}</span>
+              @if (loggedId() === p.id) {
+                <span class="prod__done">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="26" height="26"><polyline points="20 6 9 17 4 12"/></svg>
+                </span>
+              }
+            </button>
+          }
+        </div>
+      </section>
+    }
+
     <!-- Today's Spending Widget -->
     <section class="card" style="margin: 12px 16px 0; padding: 16px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
@@ -254,7 +284,7 @@ import { categoryIconSvg } from '../../core/category-icon';
         max-width: 900px;
         margin: 0 auto;
       }
-      .head, .bal, .networth, .quick {
+      .head, .bal, .networth, .quick, .prods {
         grid-column: 1;
       }
       .recent {
@@ -366,6 +396,32 @@ import { categoryIconSvg } from '../../core/category-icon';
       color: var(--accent);
     }
     .qa__label { font-size:12px; font-weight:500; line-height:1.4; color: var(--text); }
+
+    /* One-tap product tiles — horizontal scroll strip */
+    .prods { margin-bottom: var(--space-5); }
+    .prods__head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:var(--space-3); }
+    .prods__title { font-size:15px; font-weight:600; }
+    .prods__all { border:none; background:none; color:var(--accent); font-size:12.5px; font-weight:500; cursor:pointer; font-family:var(--font-app); padding:0; }
+    .prods__row { display:flex; gap:var(--space-3); overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+    .prods__row::-webkit-scrollbar { display:none; }
+    .prod {
+      position:relative; flex:0 0 auto; width:96px;
+      display:flex; flex-direction:column; align-items:center; gap:5px;
+      background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg);
+      padding:var(--space-3) var(--space-2); cursor:pointer; font-family:var(--font-app);
+      color:var(--text); box-shadow:var(--shadow-sm);
+      transition:transform .12s var(--ease-out), background .15s var(--ease-out);
+    }
+    .prod:active { transform:scale(0.96); background:var(--bg); }
+    .prod__img { width:52px; height:52px; border-radius:12px; object-fit:cover; background:var(--bg); }
+    .prod__img--ph { display:flex; align-items:center; justify-content:center; color:var(--text-muted); }
+    .prod__name { font-size:12px; font-weight:500; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.4; }
+    .prod__price { font-size:12px; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    .prod__done {
+      position:absolute; inset:0; border-radius:var(--radius-lg);
+      background:var(--success-soft); color:var(--success);
+      display:flex; align-items:center; justify-content:center;
+    }
 
     /* Daily-limit progress inside the Today widget */
     .limit { margin-bottom: var(--space-3); }
@@ -520,6 +576,12 @@ export class HomeComponent implements OnInit {
   protected showNotifications = signal(false);
   protected notifications = signal<NotificationDto[]>([]);
   protected unreadCount = computed(() => this.notifications().filter(n => !n.isRead).length);
+
+  /** Saved (teach-once) products shown as one-tap tiles. */
+  protected products = signal<ProductDto[]>([]);
+  protected thumbs = signal<Record<number, string>>({});
+  protected loggingId = signal<number | null>(null);
+  protected loggedId = signal<number | null>(null);
 
   protected formatMoney = formatMoney;
   protected fmt = (minor: number) => formatMinor(minor, this.currency());
@@ -680,6 +742,39 @@ export class HomeComponent implements OnInit {
     this.api.getPreferences().subscribe({
       next: (p) => this.dailyLimitMinor.set(p.dailyLimitMinor),
       error: () => { /* non-fatal — just no limit bar */ },
+    });
+
+    // Saved products for the one-tap strip (hidden when the user has none)
+    this.api.listProducts().subscribe({
+      next: (ps) => {
+        this.products.set(ps);
+        for (const p of ps.filter((x) => x.hasImage)) {
+          this.api.getProductImage(p.id).subscribe({
+            next: (blob) => this.thumbs.update((t) => ({ ...t, [p.id]: URL.createObjectURL(blob) })),
+            error: () => { /* tile falls back to the placeholder icon */ },
+          });
+        }
+      },
+      error: () => { /* non-fatal — strip stays hidden */ },
+    });
+  }
+
+  /** One tap = expense logged at the product's taught price/category. */
+  logProduct(p: ProductDto): void {
+    if (this.loggingId() !== null) return;
+    this.loggingId.set(p.id);
+    this.api.logProduct(p.id).subscribe({
+      next: () => {
+        this.loggingId.set(null);
+        this.loggedId.set(p.id);
+        setTimeout(() => this.loggedId.set(null), 1500);
+        (window as any).Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
+        // Refresh everything the new expense changes.
+        this.api.getTodaySummary().subscribe({ next: (s) => this.todaySummary.set(s), error: () => {} });
+        this.api.listTransactions(this.month).subscribe({ next: (t) => this.txs.set(t), error: () => {} });
+        this.api.summary(this.month).subscribe({ next: (s) => this.sum.set(s), error: () => {} });
+      },
+      error: () => { this.loggingId.set(null); },
     });
   }
 

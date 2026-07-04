@@ -59,6 +59,65 @@ public partial class TelegramBotHostedService
             return;
         }
         
+        // Teach-once product flow: user decides whether to save the unrecognized photo.
+        if (data is "teach_yes" or "teach_no")
+        {
+            if (data == "teach_no" || !_pendingTeach.TryGetValue(cq.From.Id, out var teach))
+            {
+                _pendingTeach.TryRemove(cq.From.Id, out _);
+                await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+                if (cq.Message is { } mNo)
+                {
+                    var txt = data == "teach_no" ? "✅ មិនរក្សាទុកទេ។" : "ប៊ូតុងនេះផុតកំណត់ហើយ — សូមផ្ញើរូបម្ដងទៀត។";
+                    try { await bot.EditMessageText(mNo.Chat.Id, mNo.MessageId, txt, cancellationToken: ct); } catch { }
+                }
+                return;
+            }
+
+            teach.Awaiting = true;
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            if (cq.Message is { } mYes)
+            {
+                try
+                {
+                    await bot.EditMessageText(mYes.Chat.Id, mYes.MessageId,
+                        "សូមវាយ ឈ្មោះ និង តម្លៃ របស់ផលិតផលនេះ ឧ. \"កាហ្វេ 5000\" ឬ \"Coffee $1.5\"។",
+                        cancellationToken: ct);
+                }
+                catch { }
+            }
+            return;
+        }
+
+        // One-tap log of a just-taught product at its saved price/category.
+        if (data.StartsWith("prodlog_") && long.TryParse(data["prodlog_".Length..], out var prodId))
+        {
+            using var prodScope = _scopes.CreateScope();
+            var prodDb = prodScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var productService = prodScope.ServiceProvider.GetRequiredService<IProductService>();
+
+            var prodUser = await prodDb.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            if (prodUser is null)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញគណនី", cancellationToken: ct);
+                return;
+            }
+
+            var tx = await productService.LogAsync(prodUser.Id, prodId, ct);
+            await bot.AnswerCallbackQuery(cq.Id, tx is null ? "រកមិនឃើញផលិតផលនេះទេ" : "✅ បានកត់ត្រា", cancellationToken: ct);
+            if (tx is not null && cq.Message is { } mLog)
+            {
+                try
+                {
+                    await bot.EditMessageText(mLog.Chat.Id, mLog.MessageId,
+                        $"✅ បានកត់ត្រា {FormatMinor(tx.Amount.AmountMinor, tx.Amount.Currency)}។ ផ្ញើរូបវាមកម្ដងទៀត ពេលទិញលើកក្រោយ!",
+                        cancellationToken: ct);
+                }
+                catch { }
+            }
+            return;
+        }
+
         if (data == "sub_ignore")
         {
             await bot.AnswerCallbackQuery(cq.Id, "មិនបានកត់ត្រាទេ", cancellationToken: ct);

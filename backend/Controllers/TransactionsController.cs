@@ -40,7 +40,16 @@ public class TransactionsController : ControllerBase
     {
         var cats = await ExpenseCategoriesAsync(db);
         var parsed = await _ai.ParseReceiptAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
-        if (parsed is null) return BadRequest(new { error = "Could not parse receipt." });
+        if (parsed is null)
+        {
+            // Not a receipt — maybe a photo of a saved (teach-once) product.
+            var product = await IdentifySavedProductAsync(req.Base64Image, db, cats);
+            if (product is not null)
+                return Ok(new CreateTransactionDto(
+                    TransactionType.Expense, product.TotalAmountMinor, product.Currency,
+                    product.SuggestedCategoryId, product.MerchantName, DateTime.UtcNow, null));
+            return BadRequest(new { error = "Could not parse receipt." });
+        }
 
         var category = CategoryNameMatcher.Match(cats, parsed.Category);
         return Ok(new CreateTransactionDto(
@@ -54,10 +63,40 @@ public class TransactionsController : ControllerBase
     {
         var cats = await ExpenseCategoriesAsync(db);
         var parsed = await _ai.ParseReceiptItemsAsync(req.Base64Image, CategoryNameMatcher.ToPromptNames(cats), HttpContext.RequestAborted);
-        if (parsed is null) return BadRequest(new { error = "Could not parse receipt items." });
+        if (parsed is null)
+        {
+            // Not a receipt — maybe a photo of a saved (teach-once) product.
+            var product = await IdentifySavedProductAsync(req.Base64Image, db, cats);
+            if (product is not null) return Ok(product);
+            return BadRequest(new { error = "Could not parse receipt items." });
+        }
 
         var category = CategoryNameMatcher.Match(cats, parsed.SuggestedCategory);
         return Ok(parsed with { SuggestedCategory = category?.NameKh ?? parsed.SuggestedCategory, SuggestedCategoryId = category?.Id });
+    }
+
+    /// <summary>Same fallback chain as the bot: match the photo against the user's
+    /// taught products and, on a match, answer with the saved price + category.</summary>
+    private async Task<ReceiptParsedResultDto?> IdentifySavedProductAsync(
+        string base64Image, AppDbContext db, List<Category> cats)
+    {
+        var userId = User.GetUserId();
+        var products = await db.Products.AsNoTracking()
+            .Where(p => p.UserId == userId)
+            .Select(p => new { p.Name, p.PriceMinor, p.Currency, p.CategoryId })
+            .ToListAsync(HttpContext.RequestAborted);
+        if (products.Count == 0) return null;
+
+        var matchName = await _ai.IdentifyProductAsync(
+            base64Image, products.Select(p => p.Name).ToList(), HttpContext.RequestAborted);
+        var product = matchName is null ? null : products.FirstOrDefault(p => p.Name == matchName);
+        if (product is null) return null;
+
+        var category = product.CategoryId is { } cid ? cats.FirstOrDefault(c => c.Id == cid) : null;
+        return new ReceiptParsedResultDto(
+            product.Name, product.PriceMinor, product.Currency,
+            new List<ReceiptItemDto> { new(product.Name, product.PriceMinor) },
+            category?.NameKh, category?.Id);
     }
 
     /// <summary>Attach (or replace) the receipt photo on a transaction. The server
