@@ -35,7 +35,7 @@ import { formatMinor } from '../../core/money';
           <div class="photos">
             @for (img of images(); track $index) {
               <div class="photo-slot photo-slot--has">
-                <img [src]="img.preview" alt="">
+                <img [src]="img.preview" alt="" (click)="openViewer(img.preview)">
                 @if (img.enhancing) {
                   <div class="photo-slot__busy"><span class="mini-spin"></span></div>
                 }
@@ -117,7 +117,8 @@ import { formatMinor } from '../../core/money';
           <div class="plist">
             @for (p of products(); track p.id) {
               <div class="prow">
-                <div class="prow__thumb" (click)="startEdit(p)">
+                <!-- Tap the photo to view it full-screen; tap the text to edit. -->
+                <div class="prow__thumb" (click)="thumbs()[p.id] ? openViewer(thumbs()[p.id]) : startEdit(p)">
                   @if (thumbs()[p.id]) {
                     <img [src]="thumbs()[p.id]" alt="">
                   } @else {
@@ -144,6 +145,16 @@ import { formatMinor } from '../../core/money';
       @if (error()) {
         <div style="margin-top: 12px; padding: 12px; background: var(--danger-soft); color: var(--danger); border-radius: var(--radius-md); text-align:center; font-size: 14px;">{{ error() }}</div>
       }
+
+      <!-- Full-screen image viewer: tap anywhere to close. -->
+      @if (viewer(); as v) {
+        <div class="viewer" (click)="viewer.set(null)">
+          <img [src]="v" alt="">
+          <button class="viewer__x" type="button" aria-label="close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" width="20" height="20"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -166,6 +177,12 @@ import { formatMinor } from '../../core/money';
     .mini-spin { width:24px; height:24px; border-radius:50%; border:3px solid var(--hairline); border-top-color:var(--accent); animation:pspin .7s linear infinite; }
     @keyframes pspin { to { transform:rotate(360deg); } }
     .img-err { color:var(--danger); font-size:12.5px; margin:-8px 0 12px; }
+    .photo-slot--has img { cursor:zoom-in; }
+
+    /* Full-screen image viewer (100% not vh — Telegram webview). */
+    .viewer { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,0.88); display:flex; align-items:center; justify-content:center; padding:28px; }
+    .viewer img { max-width:100%; max-height:100%; object-fit:contain; border-radius:12px; }
+    .viewer__x { position:absolute; top:calc(var(--safe-top, 0px) + 14px); right:14px; width:38px; height:38px; border:none; border-radius:50%; background:rgba(255,255,255,0.16); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
     .del-link { display:block; width:100%; margin-top: 14px; background:none; border:none; color: var(--danger); font-size: 14px; font-family: var(--font-app); cursor:pointer; }
     .plist { display:flex; flex-direction:column; gap: 8px; }
     .prow { display:flex; align-items:center; gap: 12px; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: var(--radius-md); padding: 10px 12px; }
@@ -201,6 +218,12 @@ export class ProductsComponent implements OnInit {
   /** Up to 3 photos. base64 = raw (no data-URL prefix), what we send on save. */
   images = signal<{ preview: string; base64: string; enhancing: boolean }[]>([]);
   imgErr = signal('');
+  /** Full-screen image viewer source (null = closed). */
+  viewer = signal<string | null>(null);
+
+  openViewer(src: string | null | undefined) {
+    if (src) this.viewer.set(src);
+  }
 
   ngOnInit() {
     this.api.listCategories('Expense').subscribe({ next: cs => this.categories.set(cs), error: () => {} });

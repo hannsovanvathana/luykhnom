@@ -16,9 +16,13 @@ public class ProductImageEnhancer : IProductImageEnhancer
 {
     private const string Prompt =
         "Turn this into a clean, professional e-commerce product photo on a plain solid white " +
-        "background. Keep the product itself EXACTLY the same — identical shape, label, text, " +
+        "background. Keep the product itself EXACTLY the same — identical shape, label, " +
         "colours and proportions. Remove any background clutter, centre the product, and add " +
-        "soft even studio lighting with a subtle natural shadow beneath it.";
+        "soft even studio lighting with a subtle natural shadow beneath it. " +
+        "CRITICAL — LABEL TEXT: the label text is KHMER (Cambodian, ភាសាខ្មែរ) and/or English. " +
+        "Copy every character pixel-faithfully from the original photo. NEVER redraw it as Thai, " +
+        "Lao, or any other script, never translate it, and never invent characters. If any text " +
+        "cannot be reproduced perfectly, keep that area of the label identical to the original.";
 
     private readonly ImageClient? _client;
     private readonly ILogger<ProductImageEnhancer> _log;
