@@ -1,13 +1,16 @@
+using System.Text;
+using System.Text.Json;
+
 namespace LuyKnhom.Api.Services;
 
 /// <summary>
-/// Turns a raw product snapshot into a clean white-background product photo by
-/// calling the local Python AI service's /remove-bg (rembg / u2net segmentation).
+/// Turns a raw product snapshot into a clean white-background product photo.
 ///
-/// WHY not OpenAI image edit: gpt-image-1 REGENERATES the whole image, which kept
-/// altering the product — most visibly redrawing Khmer label text as Thai-looking
-/// glyphs. rembg only cuts the product out of the background: the product pixels
-/// (and every character on the label) stay bit-for-bit original.
+/// Primary: Gemini image editing (gemini-2.5-flash-image, "Nano Banana") — an
+/// instructed edit that keeps the product and its label text intact far better
+/// than gpt-image-1 did (which redrew Khmer as Thai-looking glyphs), while adding
+/// a professional studio look. Fallback: the local Python AI service's /remove-bg
+/// (rembg u2net) — pixel-perfect background removal, works fully offline.
 /// </summary>
 public interface IProductImageEnhancer
 {
@@ -17,22 +20,108 @@ public interface IProductImageEnhancer
 
 public class ProductImageEnhancer : IProductImageEnhancer
 {
+    private const string Prompt =
+        "Edit this photo: replace the background with a clean, pure white studio background " +
+        "and add soft, even product-photography lighting with a subtle natural shadow under the product. " +
+        "Keep the product itself COMPLETELY UNCHANGED — same shape, colours, proportions, and " +
+        "especially the label: every character of the label text (Khmer ភាសាខ្មែរ and/or English) " +
+        "must remain exactly as in the original photo. Do not redraw, translate, or alter any text.";
+
+    private const string GeminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/models";
+
     private readonly IHttpClientFactory _httpClientFactory;
-    private readonly string? _baseUrl;
+    private readonly string _geminiKey;
+    private readonly string _geminiModel;
+    private readonly string? _aiServiceUrl;
     private readonly ILogger<ProductImageEnhancer> _log;
 
     public ProductImageEnhancer(IConfiguration config, IHttpClientFactory httpClientFactory, ILogger<ProductImageEnhancer> log)
     {
         _httpClientFactory = httpClientFactory;
         _log = log;
-        _baseUrl = config["AiServiceUrl"];   // same service that does /stt and /tts
+        _geminiKey = config["AI:Gemini:ApiKey"] ?? "";
+        _geminiModel = string.IsNullOrWhiteSpace(config["AI:Gemini:ImageModel"])
+            ? "gemini-2.5-flash-image" : config["AI:Gemini:ImageModel"]!;
+        _aiServiceUrl = config["AiServiceUrl"];
     }
 
-    public bool IsEnabled => !string.IsNullOrWhiteSpace(_baseUrl);
+    public bool IsEnabled => !string.IsNullOrWhiteSpace(_geminiKey) || !string.IsNullOrWhiteSpace(_aiServiceUrl);
 
     public async Task<byte[]?> EnhanceAsync(byte[] imageBytes, CancellationToken ct = default)
     {
-        if (!IsEnabled) return null;
+        if (!string.IsNullOrWhiteSpace(_geminiKey))
+        {
+            var viaGemini = await EnhanceWithGeminiAsync(imageBytes, ct);
+            if (viaGemini is not null) return viaGemini;
+        }
+        // Gemini unavailable/failed → pixel-perfect local background removal.
+        return await RemoveBgWithLocalServiceAsync(imageBytes, ct);
+    }
+
+    private async Task<byte[]?> EnhanceWithGeminiAsync(byte[] imageBytes, CancellationToken ct)
+    {
+        try
+        {
+            var body = new
+            {
+                contents = new[]
+                {
+                    new
+                    {
+                        role = "user",
+                        parts = new object[]
+                        {
+                            new { text = Prompt },
+                            new { inline_data = new { mime_type = "image/jpeg", data = Convert.ToBase64String(imageBytes) } },
+                        },
+                    },
+                },
+                generationConfig = new { responseModalities = new[] { "TEXT", "IMAGE" } },
+            };
+
+            using var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromMinutes(2);
+            using var content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+            var url = $"{GeminiBaseUrl}/{_geminiModel}:generateContent?key={_geminiKey}";
+
+            using var resp = await client.PostAsync(url, content, ct);
+            var respText = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _log.LogWarning("Gemini image edit error {Status}: {Body}",
+                    resp.StatusCode, respText.Length > 400 ? respText[..400] : respText);
+                return null;
+            }
+
+            // The edited image comes back as candidates[0].content.parts[*].inlineData.data.
+            using var doc = JsonDocument.Parse(respText);
+            if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
+                return null;
+            if (!candidates[0].TryGetProperty("content", out var contentEl) ||
+                !contentEl.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array)
+                return null;
+
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("inlineData", out var inline) &&
+                    inline.TryGetProperty("data", out var dataEl) &&
+                    dataEl.ValueKind == JsonValueKind.String)
+                {
+                    return Convert.FromBase64String(dataEl.GetString()!);
+                }
+            }
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Gemini image enhance failed");
+            return null;
+        }
+    }
+
+    private async Task<byte[]?> RemoveBgWithLocalServiceAsync(byte[] imageBytes, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_aiServiceUrl)) return null;
         try
         {
             using var client = _httpClientFactory.CreateClient();
@@ -43,13 +132,13 @@ public class ProductImageEnhancer : IProductImageEnhancer
             fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
             content.Add(fileContent, "image", "product.jpg");
 
-            var res = await client.PostAsync($"{_baseUrl!.TrimEnd('/')}/remove-bg", content, ct);
+            var res = await client.PostAsync($"{_aiServiceUrl!.TrimEnd('/')}/remove-bg", content, ct);
             res.EnsureSuccessStatusCode();
             return await res.Content.ReadAsByteArrayAsync(ct);
         }
         catch (Exception ex)
         {
-            _log.LogWarning(ex, "Product image enhance (/remove-bg) failed — is the AI service running?");
+            _log.LogWarning(ex, "Product image enhance (/remove-bg fallback) failed — is the AI service running?");
             return null;
         }
     }
