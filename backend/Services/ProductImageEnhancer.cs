@@ -1,10 +1,13 @@
-using OpenAI.Images;
-
 namespace LuyKnhom.Api.Services;
 
 /// <summary>
-/// Turns a raw product snapshot into a clean white-background "studio" product photo
-/// using OpenAI's image-edit model (gpt-image-1) with the app's existing OpenAI key.
+/// Turns a raw product snapshot into a clean white-background product photo by
+/// calling the local Python AI service's /remove-bg (rembg / u2net segmentation).
+///
+/// WHY not OpenAI image edit: gpt-image-1 REGENERATES the whole image, which kept
+/// altering the product — most visibly redrawing Khmer label text as Thai-looking
+/// glyphs. rembg only cuts the product out of the background: the product pixels
+/// (and every character on the label) stay bit-for-bit original.
 /// </summary>
 public interface IProductImageEnhancer
 {
@@ -14,55 +17,39 @@ public interface IProductImageEnhancer
 
 public class ProductImageEnhancer : IProductImageEnhancer
 {
-    private const string Prompt =
-        "Turn this into a clean, professional e-commerce product photo on a plain solid white " +
-        "background. Keep the product itself EXACTLY the same — identical shape, label, " +
-        "colours and proportions. Remove any background clutter, centre the product, and add " +
-        "soft even studio lighting with a subtle natural shadow beneath it. " +
-        "CRITICAL — LABEL TEXT: the label text is KHMER (Cambodian, ភាសាខ្មែរ) and/or English. " +
-        "Copy every character pixel-faithfully from the original photo. NEVER redraw it as Thai, " +
-        "Lao, or any other script, never translate it, and never invent characters. If any text " +
-        "cannot be reproduced perfectly, keep that area of the label identical to the original.";
-
-    private readonly ImageClient? _client;
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly string? _baseUrl;
     private readonly ILogger<ProductImageEnhancer> _log;
-    private readonly GeneratedImageQuality _quality;
 
-    public ProductImageEnhancer(IConfiguration config, ILogger<ProductImageEnhancer> log)
+    public ProductImageEnhancer(IConfiguration config, IHttpClientFactory httpClientFactory, ILogger<ProductImageEnhancer> log)
     {
+        _httpClientFactory = httpClientFactory;
         _log = log;
-        var apiKey = config["OpenAI:ApiKey"] ?? "";
-        var model = string.IsNullOrWhiteSpace(config["OpenAI:ImageModel"]) ? "gpt-image-1" : config["OpenAI:ImageModel"]!;
-        // gpt-image-1 render quality drives latency: "low" is ~4-8x faster than the
-        // default (auto → high). Low is plenty for a small product thumbnail; bump via
-        // OpenAI:ImageQuality (low|medium|high) if label text needs more detail.
-        var quality = string.IsNullOrWhiteSpace(config["OpenAI:ImageQuality"]) ? "low" : config["OpenAI:ImageQuality"]!;
-        _quality = new GeneratedImageQuality(quality);
-        if (!string.IsNullOrWhiteSpace(apiKey))
-            _client = new ImageClient(model, apiKey);
+        _baseUrl = config["AiServiceUrl"];   // same service that does /stt and /tts
     }
 
-    public bool IsEnabled => _client is not null;
+    public bool IsEnabled => !string.IsNullOrWhiteSpace(_baseUrl);
 
     public async Task<byte[]?> EnhanceAsync(byte[] imageBytes, CancellationToken ct = default)
     {
-        if (_client is null) return null;
+        if (!IsEnabled) return null;
         try
         {
-            using var input = new MemoryStream(imageBytes);
-#pragma warning disable OPENAI001 // ImageEditOptions.Quality is marked experimental in SDK 2.11
-            var options = new ImageEditOptions
-            {
-                Size = GeneratedImageSize.W1024xH1024,
-                Quality = _quality,
-            };
-#pragma warning restore OPENAI001
-            var result = await _client.GenerateImageEditAsync(input, "product.png", Prompt, options, ct);
-            return result.Value.ImageBytes?.ToArray();
+            using var client = _httpClientFactory.CreateClient();
+            // First call after an AI-service restart downloads the u2net model (~170MB).
+            client.Timeout = TimeSpan.FromMinutes(3);
+            using var content = new MultipartFormDataContent();
+            using var fileContent = new ByteArrayContent(imageBytes);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+            content.Add(fileContent, "image", "product.jpg");
+
+            var res = await client.PostAsync($"{_baseUrl!.TrimEnd('/')}/remove-bg", content, ct);
+            res.EnsureSuccessStatusCode();
+            return await res.Content.ReadAsByteArrayAsync(ct);
         }
         catch (Exception ex)
         {
-            _log.LogWarning(ex, "Product image enhance failed");
+            _log.LogWarning(ex, "Product image enhance (/remove-bg) failed — is the AI service running?");
             return null;
         }
     }

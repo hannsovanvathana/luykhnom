@@ -71,6 +71,33 @@ async def text_to_speech(text: str = Form(...)):
     return Response(content=buffer.read(), media_type="audio/ogg")
 
 
+@app.post("/remove-bg")
+async def remove_background(image: UploadFile = File(...)):
+    """
+    Cut the product out of the photo (rembg / u2net) and composite it onto a pure
+    white background. Pixel-preserving: the product and its label text are the
+    ORIGINAL pixels — nothing is regenerated (unlike diffusion-based "enhance").
+    """
+    from PIL import Image as PILImage
+    from rembg import remove, new_session
+
+    global _rembg_session
+    if "_rembg_session" not in globals() or _rembg_session is None:
+        print("Loading rembg (u2net) model...")
+        _rembg_session = new_session("u2net")  # first call downloads ~170MB once
+
+    data = await image.read()
+    cut = remove(PILImage.open(io.BytesIO(data)).convert("RGBA"), session=_rembg_session)
+
+    white = PILImage.new("RGBA", cut.size, (255, 255, 255, 255))
+    out = PILImage.alpha_composite(white, cut).convert("RGB")
+
+    buffer = io.BytesIO()
+    out.save(buffer, format="PNG")
+    buffer.seek(0)
+    return Response(content=buffer.read(), media_type="image/png")
+
+
 @app.post("/stt")
 async def speech_to_text(audio: UploadFile = File(...)):
     """
