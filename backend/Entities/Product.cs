@@ -21,8 +21,14 @@ public class Product
     public long? CategoryId { get; set; }
     public Category? Category { get; set; }
 
+    // Up to 3 photos per product. Slot 1 (ImageData) stays the primary — it's what the
+    // bot's photo recognition and the list thumbnail use; slots 2–3 are extra angles.
     public byte[]? ImageData { get; set; }
     public string? ImageContentType { get; set; }
+    public byte[]? ImageData2 { get; set; }
+    public string? ImageContentType2 { get; set; }
+    public byte[]? ImageData3 { get; set; }
+    public string? ImageContentType3 { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

@@ -110,6 +110,14 @@ export class ApiService {
   getProductImage(id: number): Observable<Blob> {
     return this.http.get(`${this.base}/products/${id}/image`, { responseType: 'blob' });
   }
+  /** Fetch a product photo by slot index (0 = primary, 1, 2). */
+  getProductImageAt(id: number, index: number): Observable<Blob> {
+    return this.http.get(`${this.base}/products/${id}/image/${index}`, { responseType: 'blob' });
+  }
+  /** Enhance a raw product photo to a clean white-background studio image. */
+  enhanceProductImage(base64Image: string): Observable<{ base64Image: string }> {
+    return this.http.post<{ base64Image: string }>(`${this.base}/products/enhance-image`, { base64Image });
+  }
   /** One-tap: log an expense at the product's saved price/category. */
   logProduct(id: number): Observable<TransactionDto> {
     return this.http.post<TransactionDto>(`${this.base}/products/${id}/log`, {});

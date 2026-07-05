@@ -31,15 +31,32 @@ import { formatMinor } from '../../core/money';
         <div class="card card--pad">
           <h2 style="font-size: 17px; font-weight: 600; margin-bottom: 16px;">{{ editId() ? 'កែទំនិញ' : 'បន្ថែមទំនិញ' }}</h2>
 
-          <label class="photo-pick" [class.photo-pick--has]="photoPreview()">
-            @if (photoPreview()) {
-              <img [src]="photoPreview()" alt="">
-            } @else {
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="32" height="32"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-              <span>ថតរូបទំនិញ</span>
+          <label class="fld__lbl" style="margin-bottom:8px;">រូបភាព (រហូតដល់ ៣)</label>
+          <div class="photos">
+            @for (img of images(); track $index) {
+              <div class="photo-slot photo-slot--has">
+                <img [src]="img.preview" alt="">
+                @if (img.enhancing) {
+                  <div class="photo-slot__busy"><span class="mini-spin"></span></div>
+                }
+                <button class="photo-slot__x" type="button" (click)="removeImage($index)" aria-label="delete" [disabled]="img.enhancing">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" width="14" height="14"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+                <button class="photo-slot__enh" type="button" (click)="enhanceImage($index)" [disabled]="img.enhancing" title="បង្កើនគុណភាព (ផ្ទៃស)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M12 3l1.9 4.8L18.7 9l-4.8 1.9L12 15.7l-1.9-4.8L5.3 9l4.8-1.2L12 3z"/><path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8L19 14z"/></svg>
+                  <span>ស</span>
+                </button>
+              </div>
             }
-            <input type="file" accept="image/*" (change)="onPhoto($event)">
-          </label>
+            @if (images().length < 3) {
+              <label class="photo-slot photo-slot--add">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="26" height="26"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                <span>បន្ថែម</span>
+                <input type="file" accept="image/*" (change)="onPhoto($event)">
+              </label>
+            }
+          </div>
+          @if (imgErr()) { <p class="img-err">{{ imgErr() }}</p> }
 
           <label class="fld">
             <span class="fld__lbl">ឈ្មោះទំនិញ</span>
@@ -134,10 +151,21 @@ import { formatMinor } from '../../core/money';
     .fld { display:block; margin-bottom: 12px; }
     .fld__lbl { display:block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
     .fld__in { width:100%; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: var(--surface); font-family: var(--font-app); font-size: 15px; }
-    .photo-pick { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; max-width:260px; aspect-ratio:1/1; margin:0 auto 16px; border: 1px dashed var(--hairline); border-radius: var(--radius-md); color: var(--text-muted); cursor:pointer; overflow:hidden; background: var(--bg); }
-    .photo-pick--has { border-style: solid; padding: 0; }
-    .photo-pick img { width:100%; height:100%; object-fit: cover; }
-    .photo-pick input { display:none; }
+    /* Multi-image gallery: up to 3 square (1:1) slots + an add tile. */
+    .photos { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+    .photo-slot { position:relative; width:96px; height:96px; border-radius:var(--radius-md); overflow:hidden; flex-shrink:0; }
+    .photo-slot--has { border:0.5px solid var(--hairline); background:var(--bg); }
+    .photo-slot--has img { width:100%; height:100%; object-fit:cover; display:block; }
+    .photo-slot--add { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border:1px dashed var(--hairline); color:var(--text-muted); cursor:pointer; font-size:11px; background:var(--bg); }
+    .photo-slot--add input { display:none; }
+    .photo-slot__x { position:absolute; top:5px; right:5px; width:22px; height:22px; border:none; border-radius:50%; background:rgba(0,0,0,0.55); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+    .photo-slot__x:disabled { opacity:0.4; }
+    .photo-slot__enh { position:absolute; left:5px; bottom:5px; display:inline-flex; align-items:center; gap:3px; border:none; border-radius:99px; background:rgba(0,0,0,0.62); color:#fff; font-size:11px; font-weight:600; padding:3px 8px; cursor:pointer; font-family:var(--font-app); }
+    .photo-slot__enh:disabled { opacity:0.55; }
+    .photo-slot__busy { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.62); }
+    .mini-spin { width:24px; height:24px; border-radius:50%; border:3px solid var(--hairline); border-top-color:var(--accent); animation:pspin .7s linear infinite; }
+    @keyframes pspin { to { transform:rotate(360deg); } }
+    .img-err { color:var(--danger); font-size:12.5px; margin:-8px 0 12px; }
     .del-link { display:block; width:100%; margin-top: 14px; background:none; border:none; color: var(--danger); font-size: 14px; font-family: var(--font-app); cursor:pointer; }
     .plist { display:flex; flex-direction:column; gap: 8px; }
     .prow { display:flex; align-items:center; gap: 12px; background: var(--surface); border: 0.5px solid var(--hairline); border-radius: var(--radius-md); padding: 10px 12px; }
@@ -170,8 +198,9 @@ export class ProductsComponent implements OnInit {
   fPrice: number | null = null;
   fCurrency: Currency = 'KHR';
   fCategoryId: number | null = null;
-  photoPreview = signal<string | null>(null);
-  private photoBase64: string | null = null;
+  /** Up to 3 photos. base64 = raw (no data-URL prefix), what we send on save. */
+  images = signal<{ preview: string; base64: string; enhancing: boolean }[]>([]);
+  imgErr = signal('');
 
   ngOnInit() {
     this.api.listCategories('Expense').subscribe({ next: cs => this.categories.set(cs), error: () => {} });
@@ -201,7 +230,7 @@ export class ProductsComponent implements OnInit {
   startAdd() {
     this.editId.set(null);
     this.fName = ''; this.fPrice = null; this.fCurrency = 'KHR'; this.fCategoryId = null;
-    this.photoBase64 = null; this.photoPreview.set(null);
+    this.images.set([]); this.imgErr.set('');
     this.error.set('');
     this.editing.set(true);
   }
@@ -212,10 +241,19 @@ export class ProductsComponent implements OnInit {
     this.fPrice = p.currency === 'USD' ? p.priceMinor / 100 : p.priceMinor;
     this.fCurrency = p.currency as Currency;
     this.fCategoryId = p.categoryId ?? null;
-    this.photoBase64 = null;
-    this.photoPreview.set(this.thumbs()[p.id] ?? null);
+    this.images.set([]); this.imgErr.set('');
     this.error.set('');
     this.editing.set(true);
+    // Load each existing photo → base64 so save() (replace-all) can re-send them.
+    for (let i = 0; i < (p.imageCount || 0); i++) {
+      this.api.getProductImageAt(p.id, i).subscribe({
+        next: async (blob) => {
+          const dataUrl = await this.blobToDataUrl(blob);
+          this.images.update(list => [...list, { preview: dataUrl, base64: dataUrl.split(',')[1], enhancing: false }]);
+        },
+        error: () => {},
+      });
+    }
   }
 
   cancelEdit() { this.editing.set(false); }
@@ -224,25 +262,50 @@ export class ProductsComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) return;
+    if (!file || this.images().length >= 3) return;
+    this.imgErr.set('');
     try {
       const dataUrl = await this.compressImage(file);
-      this.photoBase64 = dataUrl.split(',')[1];
-      this.photoPreview.set(dataUrl);
+      this.images.update(list => [...list, { preview: dataUrl, base64: dataUrl.split(',')[1], enhancing: false }]);
     } catch {
-      this.error.set('មានបញ្ហាក្នុងការដំណើរការរូបភាព។');
+      this.imgErr.set('មានបញ្ហាក្នុងការដំណើរការរូបភាព។');
     }
+  }
+
+  removeImage(index: number) {
+    this.images.update(list => list.filter((_, i) => i !== index));
+  }
+
+  /** Send the photo to the AI enhancer; swap the slot with the white-bg result. */
+  enhanceImage(index: number) {
+    const img = this.images()[index];
+    if (!img || img.enhancing) return;
+    this.imgErr.set('');
+    this.images.update(list => list.map((x, i) => i === index ? { ...x, enhancing: true } : x));
+    this.api.enhanceProductImage(img.base64).subscribe({
+      next: (res) => {
+        const preview = `data:image/png;base64,${res.base64Image}`;
+        this.images.update(list => list.map((x, i) => i === index ? { preview, base64: res.base64Image, enhancing: false } : x));
+        this.flash('បង្កើនគុណភាពរួចរាល់ ✓');
+      },
+      error: (e) => {
+        this.images.update(list => list.map((x, i) => i === index ? { ...x, enhancing: false } : x));
+        this.imgErr.set(e?.status === 503 ? 'មុខងារ AI មិនទាន់បើក។' : 'បង្កើនគុណភាពមិនបាន សូមព្យាយាមម្ដងទៀត។');
+      },
+    });
   }
 
   save() {
     const name = this.fName.trim();
     const price = this.fPrice ?? 0;
     if (!name || price <= 0) { this.error.set('សូមបំពេញឈ្មោះ និងតម្លៃ។'); return; }
+    if (this.images().some(i => i.enhancing)) { this.error.set('សូមរង់ចាំការបង្កើនគុណភាពរូបភាព។'); return; }
     const priceMinor = this.fCurrency === 'USD' ? Math.round(price * 100) : Math.round(price);
 
     const dto = {
       name, priceMinor, currency: this.fCurrency,
-      categoryId: this.fCategoryId, base64Image: this.photoBase64,
+      categoryId: this.fCategoryId, base64Image: null,
+      base64Images: this.images().map(i => i.base64),
     };
     this.saving.set(true);
     this.error.set('');
@@ -250,6 +313,15 @@ export class ProductsComponent implements OnInit {
     req.subscribe({
       next: () => { this.saving.set(false); this.editing.set(false); this.reload(); this.flash('រក្សាទុករួចរាល់ ✓'); },
       error: () => { this.saving.set(false); this.error.set('មានបញ្ហាក្នុងការរក្សាទុក។'); }
+    });
+  }
+
+  private blobToDataUrl(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
     });
   }
 

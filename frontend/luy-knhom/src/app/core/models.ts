@@ -84,6 +84,8 @@ export interface ProductDto {
   categoryNameKh?: string | null;
   hasImage: boolean;
   createdAt: string;
+  /** How many photos this product has (0–3). */
+  imageCount: number;
 }
 
 export interface SaveProduct {
@@ -91,8 +93,10 @@ export interface SaveProduct {
   priceMinor: number;
   currency: Currency;
   categoryId: number | null;
-  /** Raw base64 (no data-URL prefix); null on update keeps the existing photo. */
+  /** Legacy single image — raw base64; null on update keeps existing. */
   base64Image: string | null;
+  /** Full desired photo set (up to 3 raw base64). Replaces all product images. */
+  base64Images?: string[];
 }
 
 export interface ReceiptParsedResult {

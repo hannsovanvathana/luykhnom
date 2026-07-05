@@ -245,6 +245,8 @@ public class AppDbContext : DbContext
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();
             e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
             e.Property(x => x.ImageContentType).HasMaxLength(50);
+            e.Property(x => x.ImageContentType2).HasMaxLength(50);
+            e.Property(x => x.ImageContentType3).HasMaxLength(50);
             e.HasIndex(x => x.UserId);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             // NoAction (not SetNull) to avoid multiple cascade paths to Users.

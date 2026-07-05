@@ -12,8 +12,13 @@ namespace LuyKnhom.Api.Controllers;
 public class ProductsController : ControllerBase
 {
     private readonly IProductService _service;
+    private readonly IProductImageEnhancer _enhancer;
 
-    public ProductsController(IProductService service) => _service = service;
+    public ProductsController(IProductService service, IProductImageEnhancer enhancer)
+    {
+        _service = service;
+        _enhancer = enhancer;
+    }
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ProductDto>>> List()
@@ -42,10 +47,33 @@ public class ProductsController : ControllerBase
         => await _service.DeleteAsync(User.GetUserId(), id, HttpContext.RequestAborted) ? NoContent() : NotFound();
 
     [HttpGet("{id:long}/image")]
-    public async Task<IActionResult> GetImage(long id)
+    public Task<IActionResult> GetImage(long id) => GetImageAt(id, 0);
+
+    /// <summary>Fetch a product photo by slot index (0 = primary, 1, 2).</summary>
+    [HttpGet("{id:long}/image/{index:int}")]
+    public async Task<IActionResult> GetImageAt(long id, int index)
     {
-        var img = await _service.GetImageAsync(User.GetUserId(), id, HttpContext.RequestAborted);
+        var img = await _service.GetImageAsync(User.GetUserId(), id, index, HttpContext.RequestAborted);
         return img is null ? NotFound() : File(img.Value.Data, img.Value.ContentType);
+    }
+
+    /// <summary>Enhance an uploaded product photo to a clean white-background studio image.</summary>
+    [HttpPost("enhance-image")]
+    public async Task<ActionResult<EnhanceImageResultDto>> EnhanceImage([FromBody] EnhanceImageDto dto)
+    {
+        if (!_enhancer.IsEnabled)
+            return StatusCode(503, new { error = "AI image enhancement is not configured." });
+        if (string.IsNullOrWhiteSpace(dto.Base64Image))
+            return BadRequest(new { error = "No image provided." });
+
+        byte[] raw;
+        try { raw = Convert.FromBase64String(dto.Base64Image); }
+        catch (FormatException) { return BadRequest(new { error = "Invalid image." }); }
+
+        var enhanced = await _enhancer.EnhanceAsync(raw, HttpContext.RequestAborted);
+        return enhanced is null
+            ? StatusCode(502, new { error = "Enhancement failed. Please try again." })
+            : Ok(new EnhanceImageResultDto(Convert.ToBase64String(enhanced)));
     }
 
     /// <summary>One-tap: log an expense at the product's saved price/category.</summary>

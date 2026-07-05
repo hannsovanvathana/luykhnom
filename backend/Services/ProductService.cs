@@ -11,7 +11,8 @@ public interface IProductService
     Task<ProductDto> CreateAsync(long userId, SaveProductDto dto, CancellationToken ct = default);
     Task<ProductDto?> UpdateAsync(long userId, long id, SaveProductDto dto, CancellationToken ct = default);
     Task<bool> DeleteAsync(long userId, long id, CancellationToken ct = default);
-    Task<(byte[] Data, string ContentType)?> GetImageAsync(long userId, long id, CancellationToken ct = default);
+    /// <summary>Fetch one of a product's photos by slot index (0 = primary, 1, 2).</summary>
+    Task<(byte[] Data, string ContentType)?> GetImageAsync(long userId, long id, int index = 0, CancellationToken ct = default);
 
     /// <summary>One-tap expense from a saved product (its price/currency/category),
     /// or null when the product isn't the user's.</summary>
@@ -36,7 +37,8 @@ public class ProductService : IProductService
             .Where(p => p.UserId == userId)
             .OrderBy(p => p.Name)
             .Select(p => new ProductDto(p.Id, p.Name, p.PriceMinor, p.Currency, p.CategoryId,
-                p.Category != null ? p.Category.NameKh : null, p.ImageData != null, p.CreatedAt))
+                p.Category != null ? p.Category.NameKh : null, p.ImageData != null, p.CreatedAt,
+                (p.ImageData != null ? 1 : 0) + (p.ImageData2 != null ? 1 : 0) + (p.ImageData3 != null ? 1 : 0)))
             .ToListAsync(ct);
 
     public async Task<ProductDto> CreateAsync(long userId, SaveProductDto dto, CancellationToken ct = default)
@@ -67,13 +69,27 @@ public class ProductService : IProductService
         return true;
     }
 
-    public async Task<(byte[] Data, string ContentType)?> GetImageAsync(long userId, long id, CancellationToken ct = default)
+    public async Task<(byte[] Data, string ContentType)?> GetImageAsync(long userId, long id, int index = 0, CancellationToken ct = default)
     {
-        var img = await _db.Products.AsNoTracking()
-            .Where(p => p.Id == id && p.UserId == userId && p.ImageData != null)
-            .Select(p => new { p.ImageData, p.ImageContentType })
+        var p = await _db.Products.AsNoTracking()
+            .Where(p => p.Id == id && p.UserId == userId)
+            .Select(p => new
+            {
+                p.ImageData, p.ImageContentType,
+                p.ImageData2, p.ImageContentType2,
+                p.ImageData3, p.ImageContentType3,
+            })
             .FirstOrDefaultAsync(ct);
-        return img is null ? null : (img.ImageData!, img.ImageContentType ?? "image/jpeg");
+        if (p is null) return null;
+
+        var (data, type) = index switch
+        {
+            0 => (p.ImageData, p.ImageContentType),
+            1 => (p.ImageData2, p.ImageContentType2),
+            2 => (p.ImageData3, p.ImageContentType3),
+            _ => (null, null),
+        };
+        return data is null ? null : (data, type ?? "image/jpeg");
     }
 
     public async Task<TransactionDto?> LogAsync(long userId, long id, CancellationToken ct = default)
@@ -110,23 +126,44 @@ public class ProductService : IProductService
         entity.Currency = currency;
         entity.CategoryId = dto.CategoryId;
 
-        if (!string.IsNullOrWhiteSpace(dto.Base64Image))
+        if (dto.Base64Images is not null)
         {
-            byte[] raw;
-            try { raw = Convert.FromBase64String(dto.Base64Image); }
-            catch (FormatException) { throw new ArgumentException("Invalid base64 image"); }
-            if (raw.Length == 0 || raw.Length > ImageCompressor.MaxInputBytes)
-                throw new ArgumentException("Image too large");
-            try
+            // Replace-all: the client sends the full desired set (0–3 photos). Compress
+            // each, pack contiguously into slots 1–3, and clear any remaining slots.
+            var packed = new List<byte[]>();
+            foreach (var b64 in dto.Base64Images.Take(3))
             {
-                entity.ImageData = await ImageCompressor.CompressAsync(raw, ct);
-                entity.ImageContentType = "image/jpeg";
+                if (string.IsNullOrWhiteSpace(b64)) continue;
+                packed.Add(await CompressBase64Async(b64, ct));
             }
-            catch (Exception ex)
-            {
-                _log.LogWarning(ex, "Product image compression failed");
-                throw new ArgumentException("Unusable image");
-            }
+            entity.ImageData = packed.Count > 0 ? packed[0] : null;
+            entity.ImageContentType = packed.Count > 0 ? "image/jpeg" : null;
+            entity.ImageData2 = packed.Count > 1 ? packed[1] : null;
+            entity.ImageContentType2 = packed.Count > 1 ? "image/jpeg" : null;
+            entity.ImageData3 = packed.Count > 2 ? packed[2] : null;
+            entity.ImageContentType3 = packed.Count > 2 ? "image/jpeg" : null;
+        }
+        else if (!string.IsNullOrWhiteSpace(dto.Base64Image))
+        {
+            // Legacy single-image path (bot / older clients): set the primary slot only.
+            entity.ImageData = await CompressBase64Async(dto.Base64Image, ct);
+            entity.ImageContentType = "image/jpeg";
+        }
+    }
+
+    /// <summary>Decode + validate + compress a base64 image to the stored JPEG policy.</summary>
+    private async Task<byte[]> CompressBase64Async(string base64, CancellationToken ct)
+    {
+        byte[] raw;
+        try { raw = Convert.FromBase64String(base64); }
+        catch (FormatException) { throw new ArgumentException("Invalid base64 image"); }
+        if (raw.Length == 0 || raw.Length > ImageCompressor.MaxInputBytes)
+            throw new ArgumentException("Image too large");
+        try { return await ImageCompressor.CompressAsync(raw, ct); }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Product image compression failed");
+            throw new ArgumentException("Unusable image");
         }
     }
 
@@ -135,5 +172,6 @@ public class ProductService : IProductService
            : await _db.Categories.Where(c => c.Id == categoryId).Select(c => c.NameKh).FirstOrDefaultAsync(ct);
 
     private static ProductDto ToDto(Product p, string? categoryNameKh)
-        => new(p.Id, p.Name, p.PriceMinor, p.Currency, p.CategoryId, categoryNameKh, p.ImageData != null, p.CreatedAt);
+        => new(p.Id, p.Name, p.PriceMinor, p.Currency, p.CategoryId, categoryNameKh, p.ImageData != null, p.CreatedAt,
+            (p.ImageData != null ? 1 : 0) + (p.ImageData2 != null ? 1 : 0) + (p.ImageData3 != null ? 1 : 0));
 }

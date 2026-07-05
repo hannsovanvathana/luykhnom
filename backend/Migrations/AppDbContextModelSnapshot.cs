@@ -463,7 +463,21 @@ namespace LuyKnhom.Api.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("ImageContentType2")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ImageContentType3")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<byte[]>("ImageData")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte[]>("ImageData2")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte[]>("ImageData3")
                         .HasColumnType("varbinary(max)");
 
                     b.Property<string>("Name")
