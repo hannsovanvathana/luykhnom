@@ -401,12 +401,15 @@ import { categoryIconSvg } from '../../core/category-icon';
        padding, bottom-margin rhythm). Amount left-aligned under the label so the
        card reads top-to-bottom instead of the number floating off to the right. */
     .today { margin-bottom: var(--space-5); padding: var(--space-4); }
-    .today__head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-1); }
+    /* Matches the balance card's label→figure gap (space-2) so the 30px amount
+       has room to breathe under the label instead of crowding it. */
+    .today__head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-2); }
     .today__lbl { font-weight:600; font-size:14px; }
     .today__count { color:var(--text-muted); font-size:13px; flex-shrink:0; }
-    .today__amt { font-size:30px; font-weight:700; text-align:left; letter-spacing:-0.02em; }
+    .today__amt { font-size:30px; font-weight:700; text-align:left; letter-spacing:-0.02em; line-height:1.1; }
     /* Only add a gap under the amount when a limit bar / category chips follow it. */
     .today__amt:not(:last-child) { margin-bottom:var(--space-3); }
+    .limit:last-child { margin-bottom:0; }
     .today__cats { display:flex; flex-wrap:wrap; gap:6px; }
     .today__chip { background:var(--bg); border-radius:999px; padding:4px 10px; font-size:12px; color:var(--text-muted); }
     .prods__head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:var(--space-3); }
