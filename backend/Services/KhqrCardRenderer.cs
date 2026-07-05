@@ -1,0 +1,145 @@
+using SixLabors.Fonts;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Drawing;
+using SixLabors.ImageSharp.Drawing.Processing;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
+
+namespace LuyKnhom.Api.Services;
+
+/// <summary>
+/// Draws the branded Bakong-style KHQR "card" (red KHQR header, merchant name,
+/// amount, dashed divider, QR, black currency badge) server-side, so the Telegram
+/// bot can send the same styled image the mini app produces — the app renders its
+/// card in-browser with html2canvas, which the bot obviously can't do.
+///
+/// Registered as a singleton: the fonts + logo are loaded once and reused.
+/// </summary>
+public interface IKhqrCardRenderer
+{
+    /// <param name="qrPng">The bare QR PNG (as produced by QRCoder).</param>
+    byte[] Render(string merchantName, string amountText, string currencySymbol, byte[] qrPng);
+}
+
+public class KhqrCardRenderer : IKhqrCardRenderer
+{
+    // Same 20:29 proportions as the mini-app card, at print-ish resolution.
+    private const int W = 1000;
+    private const int H = 1450;
+
+    private static readonly Color Red = Color.ParseHex("e1232e");
+    private static readonly Color NameColor = Color.ParseHex("1d1d1d");
+    private static readonly Color AmountColor = Color.ParseHex("111111");
+    private static readonly Color DashColor = Color.ParseHex("b8b8b8");
+
+    private readonly FontFamily _latinMedium;
+    private readonly FontFamily _latinSemibold;
+    private readonly FontFamily _khmer;
+    private readonly Image<Rgba32> _logo;
+
+    public KhqrCardRenderer()
+    {
+        var assets = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets");
+        var fonts = System.IO.Path.Combine(assets, "fonts");
+        var collection = new FontCollection();
+        _latinMedium = collection.Add(System.IO.Path.Combine(fonts, "Poppins-Medium.ttf"));
+        _latinSemibold = collection.Add(System.IO.Path.Combine(fonts, "Poppins-SemiBold.ttf"));
+        _khmer = collection.Add(System.IO.Path.Combine(fonts, "NotoSansKhmer.ttf"));
+        _logo = Image.Load<Rgba32>(System.IO.Path.Combine(assets, "KHQR_Logo_White.png"));
+    }
+
+    public byte[] Render(string merchantName, string amountText, string currencySymbol, byte[] qrPng)
+    {
+        var headerH = (int)(H * 0.125);
+        var padX = (int)(W * 0.085);
+        var contentW = W - padX * 2;
+        // Khmer glyphs (the ៛ riel sign, Khmer names) fall back to Noto when the
+        // Latin font lacks them — no manual per-character run splitting needed.
+        var khmerFallback = new[] { _khmer };
+
+        using var img = new Image<Rgba32>(W, H, Color.White);
+        using var qr = Image.Load<Rgba32>(qrPng);
+
+        img.Mutate(ctx =>
+        {
+            // Red header band.
+            ctx.Fill(Red, new RectangularPolygon(0, 0, W, headerH));
+
+            // KHQR wordmark centered in the header.
+            var logoW = (int)(W * 0.27);
+            var logoH = (int)((double)_logo.Height / _logo.Width * logoW);
+            using var logo = _logo.Clone(x => x.Resize(logoW, logoH));
+            ctx.DrawImage(logo, new Point((W - logoW) / 2, (headerH - logoH) / 2), 1f);
+
+            // Merchant name. Pick the primary font by script (Khmer names shape better
+            // with the Khmer font primary), and guard the draw: SixLabors' shaper NREs on
+            // a few rare Khmer double-coeng clusters — if that happens, skip the name
+            // rather than crash the whole card (the amount, QR and bot caption carry it).
+            var y = headerH + H * 0.055f;
+            var nameHasKhmer = merchantName.Any(c => c is >= 'ក' and <= '៿');
+            var namePrimary = nameHasKhmer ? _khmer : _latinMedium;
+            var nameFallback = nameHasKhmer ? new[] { _latinMedium } : khmerFallback;
+            try
+            {
+                ctx.DrawText(
+                    new RichTextOptions(namePrimary.CreateFont(46, FontStyle.Regular))
+                    {
+                        Origin = new PointF(padX, y),
+                        FallbackFontFamilies = nameFallback,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        WrappingLength = contentW,
+                    },
+                    merchantName, NameColor);
+            }
+            catch (NullReferenceException) { /* unshapeable name — omit it */ }
+            y += 70;
+
+            // Amount.
+            ctx.DrawText(
+                new RichTextOptions(_latinSemibold.CreateFont(82, FontStyle.Regular))
+                {
+                    Origin = new PointF(padX, y),
+                    FallbackFontFamilies = khmerFallback,
+                    VerticalAlignment = VerticalAlignment.Top,
+                },
+                amountText, AmountColor);
+            y += 120;
+
+            // Dashed divider (drawn as short segments — reliable across pen APIs).
+            const float dashLen = 12f, gap = 9f;
+            for (float dx = padX; dx < W - padX; dx += dashLen + gap)
+                ctx.DrawLine(DashColor, 3f, new PointF(dx, y), new PointF(Math.Min(dx + dashLen, W - padX), y));
+            y += H * 0.05f;
+
+            // QR — nearest-neighbour resize keeps the modules crisp at any size.
+            var qrSize = contentW;
+            using var qrScaled = qr.Clone(x => x.Resize(new ResizeOptions
+            {
+                Size = new Size(qrSize, qrSize),
+                Sampler = KnownResamplers.NearestNeighbor,
+            }));
+            var qrY = (int)y;
+            ctx.DrawImage(qrScaled, new Point(padX, qrY), 1f);
+
+            // Centre currency badge.
+            var cx = padX + qrSize / 2f;
+            var cy = qrY + qrSize / 2f;
+            var badgeR = qrSize * 0.085f;
+            ctx.Fill(Color.White, new EllipsePolygon(cx, cy, badgeR + 7));
+            ctx.Fill(Color.Black, new EllipsePolygon(cx, cy, badgeR));
+            ctx.DrawText(
+                new RichTextOptions(_khmer.CreateFont(badgeR * 1.15f, FontStyle.Regular))
+                {
+                    Origin = new PointF(cx, cy),
+                    FallbackFontFamilies = new[] { _latinSemibold },
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+                currencySymbol, Color.White);
+        });
+
+        using var outMs = new MemoryStream();
+        img.SaveAsPng(outMs);
+        return outMs.ToArray();
+    }
+}

@@ -25,6 +25,7 @@ public class DebtReminderService : IDebtReminderService
 {
     private readonly AppDbContext _db;
     private readonly IKhqrService _khqr;
+    private readonly IKhqrCardRenderer _cardRenderer;
     private readonly ITelegramSender _sender;
     private readonly IConfiguration _config;
     private readonly ILogger<DebtReminderService> _log;
@@ -34,12 +35,14 @@ public class DebtReminderService : IDebtReminderService
     public DebtReminderService(
         AppDbContext db,
         IKhqrService khqr,
+        IKhqrCardRenderer cardRenderer,
         ITelegramSender sender,
         IConfiguration config,
         ILogger<DebtReminderService> log)
     {
         _db = db;
         _khqr = khqr;
+        _cardRenderer = cardRenderer;
         _sender = sender;
         _config = config;
         _log = log;
@@ -88,7 +91,9 @@ public class DebtReminderService : IDebtReminderService
                 try
                 {
                     var khqrResult = await _khqr.GenerateForDebtAsync(ownerUserId, debtId);
-                    png = Convert.FromBase64String(khqrResult.PngBase64);
+                    var owner = await _db.Users.FindAsync(ownerUserId);
+                    var merchant = string.IsNullOrWhiteSpace(owner?.DisplayName) ? "លុយខ្ញុំ" : owner!.DisplayName;
+                    png = RenderCardOrQr(merchant, khqrResult);
                     caption = BuildReminderCaption(debt.DueDate, amountText, hasKhqr: true, DateTime.UtcNow);
                 }
                 catch (Exception ex)
@@ -218,5 +223,21 @@ public class DebtReminderService : IDebtReminderService
         if (string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase))
             return $"${(minor / 100m).ToString("N2", CultureInfo.InvariantCulture)}";
         return $"{minor.ToString("N0", CultureInfo.InvariantCulture)}៛";
+    }
+
+    /// <summary>Render the branded KHQR card, falling back to the bare QR if it fails.</summary>
+    private byte[] RenderCardOrQr(string merchantName, Dtos.KhqrResultDto result)
+    {
+        var qr = Convert.FromBase64String(result.PngBase64);
+        try
+        {
+            var symbol = result.Amount.Currency == "USD" ? "$" : "៛";
+            return _cardRenderer.Render(merchantName, FormatMinor(result.Amount.AmountMinor, result.Amount.Currency), symbol, qr);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "KHQR card render failed in reminder — sending bare QR");
+            return qr;
+        }
     }
 }

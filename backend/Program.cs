@@ -30,6 +30,8 @@ builder.Services.AddScoped<TelegramInitDataValidator>();
 builder.Services.AddScoped<IJwtIssuer, JwtIssuer>();
 
 // ---- Application services ----
+// Loads fonts + logo once, then draws the branded KHQR card for bot sends.
+builder.Services.AddSingleton<LuyKnhom.Api.Services.IKhqrCardRenderer, LuyKnhom.Api.Services.KhqrCardRenderer>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ITransactionService, LuyKnhom.Api.Services.TransactionService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IUserPreferenceService, LuyKnhom.Api.Services.UserPreferenceService>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.ICategoryMemoryService, LuyKnhom.Api.Services.CategoryMemoryService>();

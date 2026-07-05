@@ -631,6 +631,7 @@ public partial class TelegramBotHostedService
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var khqr = scope.ServiceProvider.GetRequiredService<IKhqrService>();
+        var cardRenderer = scope.ServiceProvider.GetRequiredService<IKhqrCardRenderer>();
 
         var debt = await db.Debts.Include(d => d.Person)
             .FirstOrDefaultAsync(d => d.Id == debtId, ct);
@@ -642,8 +643,9 @@ public partial class TelegramBotHostedService
         try
         {
             var result = await khqr.GenerateForDebtAsync(debt.UserId, debt.Id);
-            var png = Convert.FromBase64String(result.PngBase64);
-            using var ms = new MemoryStream(png);
+            var owner = await db.Users.FindAsync(new object[] { debt.UserId }, ct);
+            var card = RenderKhqrCardOrQr(cardRenderer, OwnerName(owner), result);
+            using var ms = new MemoryStream(card);
             return await _sender.Client.SendPhoto(chatId, Telegram.Bot.Types.InputFile.FromStream(ms, "khqr.png"),
                 $"សូមជួយសង {FormatMinor(result.Amount.AmountMinor, result.Amount.Currency)} តាម KHQR។", cancellationToken: ct);
         }
@@ -652,6 +654,30 @@ public partial class TelegramBotHostedService
             _log.LogWarning(ex, "KHQR for /start debt failed");
             return await _sender.Client.SendMessage(chatId,
                 "មិនអាចបង្កើត KHQR បានទេ (ម្ចាស់បំណុលមិនទាន់កំណត់គណនី Bakong)។", cancellationToken: ct);
+        }
+    }
+
+    /// <summary>Merchant/payee name shown on the KHQR card — the debt owner (collector).</summary>
+    private static string OwnerName(LuyKnhom.Api.Entities.User? owner)
+        => string.IsNullOrWhiteSpace(owner?.DisplayName) ? "លុយខ្ញុំ" : owner!.DisplayName;
+
+    /// <summary>
+    /// Render the branded KHQR card for a generated invoice, falling back to the bare
+    /// QR PNG if card rendering fails for any reason — the bot must always send something.
+    /// </summary>
+    private byte[] RenderKhqrCardOrQr(IKhqrCardRenderer renderer, string merchantName, KhqrResultDto result)
+    {
+        var qr = Convert.FromBase64String(result.PngBase64);
+        try
+        {
+            var symbol = result.Amount.Currency == "USD" ? "$" : "៛";
+            var amountText = FormatMinor(result.Amount.AmountMinor, result.Amount.Currency);
+            return renderer.Render(merchantName, amountText, symbol, qr);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "KHQR card render failed — sending bare QR");
+            return qr;
         }
     }
 

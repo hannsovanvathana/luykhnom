@@ -459,6 +459,7 @@ public partial class TelegramBotHostedService
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var debtReq = scope.ServiceProvider.GetRequiredService<IDebtRequestService>();
+            var cardRenderer = scope.ServiceProvider.GetRequiredService<IKhqrCardRenderer>();
 
             var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
             var result = user is not null
@@ -475,8 +476,8 @@ public partial class TelegramBotHostedService
             var requestChatId = cq.Message?.Chat.Id ?? cq.From.Id;
             try
             {
-                var png = Convert.FromBase64String(result.PngBase64);
-                using var ms = new MemoryStream(png);
+                var card = RenderKhqrCardOrQr(cardRenderer, OwnerName(user), result);
+                using var ms = new MemoryStream(card);
                 await bot.SendPhoto(requestChatId, InputFile.FromStream(ms, "khqr.png"),
                     caption: $"💳 សូមជួយសង {FormatMinor(result.Amount.AmountMinor, result.Amount.Currency)} តាម KHQR។",
                     cancellationToken: ct);
