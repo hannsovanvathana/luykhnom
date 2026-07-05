@@ -26,12 +26,18 @@ public class ProductImageEnhancer : IProductImageEnhancer
 
     private readonly ImageClient? _client;
     private readonly ILogger<ProductImageEnhancer> _log;
+    private readonly GeneratedImageQuality _quality;
 
     public ProductImageEnhancer(IConfiguration config, ILogger<ProductImageEnhancer> log)
     {
         _log = log;
         var apiKey = config["OpenAI:ApiKey"] ?? "";
         var model = string.IsNullOrWhiteSpace(config["OpenAI:ImageModel"]) ? "gpt-image-1" : config["OpenAI:ImageModel"]!;
+        // gpt-image-1 render quality drives latency: "low" is ~4-8x faster than the
+        // default (auto → high). Low is plenty for a small product thumbnail; bump via
+        // OpenAI:ImageQuality (low|medium|high) if label text needs more detail.
+        var quality = string.IsNullOrWhiteSpace(config["OpenAI:ImageQuality"]) ? "low" : config["OpenAI:ImageQuality"]!;
+        _quality = new GeneratedImageQuality(quality);
         if (!string.IsNullOrWhiteSpace(apiKey))
             _client = new ImageClient(model, apiKey);
     }
@@ -44,7 +50,13 @@ public class ProductImageEnhancer : IProductImageEnhancer
         try
         {
             using var input = new MemoryStream(imageBytes);
-            var options = new ImageEditOptions { Size = GeneratedImageSize.W1024xH1024 };
+#pragma warning disable OPENAI001 // ImageEditOptions.Quality is marked experimental in SDK 2.11
+            var options = new ImageEditOptions
+            {
+                Size = GeneratedImageSize.W1024xH1024,
+                Quality = _quality,
+            };
+#pragma warning restore OPENAI001
             var result = await _client.GenerateImageEditAsync(input, "product.png", Prompt, options, ct);
             return result.Value.ImageBytes?.ToArray();
         }
