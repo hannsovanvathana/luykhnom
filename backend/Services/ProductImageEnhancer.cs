@@ -21,11 +21,21 @@ public interface IProductImageEnhancer
 public class ProductImageEnhancer : IProductImageEnhancer
 {
     private const string Prompt =
-        "Edit this photo: replace the background with a clean, pure white studio background " +
-        "and add soft, even product-photography lighting with a subtle natural shadow under the product. " +
-        "Keep the product itself COMPLETELY UNCHANGED — same shape, colours, proportions, and " +
-        "especially the label: every character of the label text (Khmer ភាសាខ្មែរ and/or English) " +
-        "must remain exactly as in the original photo. Do not redraw, translate, or alter any text.";
+        "Transform this into a professional e-commerce studio product photograph, like a hero shot " +
+        "for a premium online store:\n" +
+        "- Background: seamless pure white studio sweep (infinity cove), completely clean — no clutter, " +
+        "no hands, no table edges.\n" +
+        "- Lighting: professional softbox setup — bright, even, diffused light with gentle highlights " +
+        "that give the product dimension; no harsh glare or blown-out spots.\n" +
+        "- Grounding: a soft, realistic contact shadow and a very subtle floor reflection beneath the " +
+        "product so it sits naturally, not floating.\n" +
+        "- Composition: product perfectly centered and upright, filling most of the frame, shot " +
+        "straight-on at eye level, tack-sharp focus.\n" +
+        "- Finish: clean colour correction with accurate, vivid (not oversaturated) colours.\n" +
+        "STRICT RULE — the product itself must remain COMPLETELY UNCHANGED: identical shape, colours, " +
+        "materials and proportions, and especially the label — every character of the label text " +
+        "(Khmer ភាសាខ្មែរ and/or English) must stay exactly as in the original photo. Never redraw, " +
+        "translate, or alter any text or logo.";
 
     private const string GeminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/models";
 
