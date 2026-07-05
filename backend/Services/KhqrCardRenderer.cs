@@ -57,13 +57,16 @@ public class KhqrCardRenderer : IKhqrCardRenderer
         // Latin font lacks them — no manual per-character run splitting needed.
         var khmerFallback = new[] { _khmer };
 
-        using var img = new Image<Rgba32>(W, H, Color.White);
+        using var img = new Image<Rgba32>(W, H);   // transparent outside the rounded card
         using var qr = Image.Load<Rgba32>(qrPng);
+        var card = RoundedRect(0, 0, W, H, 40f);
 
         img.Mutate(ctx =>
         {
-            // Red header band.
-            ctx.Fill(Red, new RectangularPolygon(0, 0, W, headerH));
+            // White rounded card body, then the red header clipped to the same rounded
+            // path so its top corners follow the card's rounding (matches the mini app).
+            ctx.Fill(Color.White, card);
+            ctx.Clip(card, c => c.Fill(Red, new RectangularPolygon(0, 0, W, headerH)));
 
             // KHQR wordmark centered in the header.
             var logoW = (int)(W * 0.27);
@@ -82,7 +85,7 @@ public class KhqrCardRenderer : IKhqrCardRenderer
             try
             {
                 ctx.DrawText(
-                    new RichTextOptions(namePrimary.CreateFont(46, FontStyle.Regular))
+                    new RichTextOptions(namePrimary.CreateFont(50, FontStyle.Regular))
                     {
                         Origin = new PointF(padX, y),
                         FallbackFontFamilies = nameFallback,
@@ -92,18 +95,18 @@ public class KhqrCardRenderer : IKhqrCardRenderer
                     merchantName, NameColor);
             }
             catch (NullReferenceException) { /* unshapeable name — omit it */ }
-            y += 70;
+            y += 74;
 
             // Amount.
             ctx.DrawText(
-                new RichTextOptions(_latinSemibold.CreateFont(82, FontStyle.Regular))
+                new RichTextOptions(_latinSemibold.CreateFont(84, FontStyle.Regular))
                 {
                     Origin = new PointF(padX, y),
                     FallbackFontFamilies = khmerFallback,
                     VerticalAlignment = VerticalAlignment.Top,
                 },
                 amountText, AmountColor);
-            y += 120;
+            y += 124;
 
             // Dashed divider (drawn as short segments — reliable across pen APIs).
             const float dashLen = 12f, gap = 9f;
@@ -141,5 +144,17 @@ public class KhqrCardRenderer : IKhqrCardRenderer
         using var outMs = new MemoryStream();
         img.SaveAsPng(outMs);
         return outMs.ToArray();
+    }
+
+    /// <summary>Rounded-rectangle path (4 corner arcs auto-joined by straight edges).</summary>
+    private static IPath RoundedRect(float x, float y, float w, float h, float r)
+    {
+        var pb = new PathBuilder();
+        pb.AddArc(new PointF(x + r, y + r), r, r, 0, 180, 90);          // top-left
+        pb.AddArc(new PointF(x + w - r, y + r), r, r, 0, 270, 90);      // top-right
+        pb.AddArc(new PointF(x + w - r, y + h - r), r, r, 0, 0, 90);    // bottom-right
+        pb.AddArc(new PointF(x + r, y + h - r), r, r, 0, 90, 90);       // bottom-left
+        pb.CloseAllFigures();
+        return pb.Build();
     }
 }
