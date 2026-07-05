@@ -165,11 +165,11 @@ import { categoryIconSvg } from '../../core/category-icon';
 
     <!-- Today's Spending Widget -->
     <section class="card today">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-        <span style="font-weight: 600; font-size: 15px;">ថ្ងៃនេះ</span>
-        <span style="color: var(--text-muted); font-size: 13px;">{{ todaySummary()?.transactionCount || 0 }} ប្រតិបត្តិការ</span>
+      <div class="today__head">
+        <span class="today__lbl">ចំណាយថ្ងៃនេះ</span>
+        <span class="today__count">{{ todaySummary()?.transactionCount || 0 }} ប្រតិបត្តិការ</span>
       </div>
-      <div class="money" style="font-size: 28px; font-weight: 700; margin-bottom: 12px;">
+      <div class="money today__amt">
         {{ todaySummary() ? formatTodayAmount(todaySummary()!.totalSpentMinor, todaySummary()!.currency) : '០៛' }}
       </div>
       @if (dailyLimitMinor() !== null && todaySummary()) {
@@ -187,11 +187,9 @@ import { categoryIconSvg } from '../../core/category-icon';
         </div>
       }
       @if (todaySummary()?.topCategories?.length) {
-        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+        <div class="today__cats">
           @for (cat of todaySummary()!.topCategories; track cat.name) {
-            <span style="background: var(--bg); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--text-muted);">
-              {{ cat.name }} {{ formatTodayAmount(cat.amountMinor, todaySummary()!.currency) }}
-            </span>
+            <span class="today__chip">{{ cat.name }} {{ formatTodayAmount(cat.amountMinor, todaySummary()!.currency) }}</span>
           }
         </div>
       }
@@ -399,8 +397,18 @@ import { categoryIconSvg } from '../../core/category-icon';
 
     /* One-tap product tiles — horizontal scroll strip */
     .prods { margin-bottom: var(--space-5); }
-    /* Aligns with the other sections (edge inset from :host padding, bottom-margin rhythm). */
+    /* Today's spending — aligns with the other sections (edge inset from :host
+       padding, bottom-margin rhythm). Amount left-aligned under the label so the
+       card reads top-to-bottom instead of the number floating off to the right. */
     .today { margin-bottom: var(--space-5); padding: var(--space-4); }
+    .today__head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-1); }
+    .today__lbl { font-weight:600; font-size:14px; }
+    .today__count { color:var(--text-muted); font-size:13px; flex-shrink:0; }
+    .today__amt { font-size:30px; font-weight:700; text-align:left; letter-spacing:-0.02em; }
+    /* Only add a gap under the amount when a limit bar / category chips follow it. */
+    .today__amt:not(:last-child) { margin-bottom:var(--space-3); }
+    .today__cats { display:flex; flex-wrap:wrap; gap:6px; }
+    .today__chip { background:var(--bg); border-radius:999px; padding:4px 10px; font-size:12px; color:var(--text-muted); }
     .prods__head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:var(--space-3); }
     .prods__title { font-size:15px; font-weight:600; }
     .prods__all { border:none; background:none; color:var(--accent); font-size:12.5px; font-weight:500; cursor:pointer; font-family:var(--font-app); padding:0; }
