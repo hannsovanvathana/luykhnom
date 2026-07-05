@@ -25,6 +25,9 @@ const WALLET_ICONS: Record<string, string> = {
   selector: 'app-wallets',
   template: `
     <div class="app-bar">
+      <button class="icon-btn" (click)="back()" aria-label="back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
       <span class="app-bar__title">កាបូប</span>
       <button class="icon-btn" (click)="openNew()" aria-label="new">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -179,6 +182,10 @@ export class WalletsComponent implements OnInit {
 
   icon(key: string): SafeHtml {
     return this.sanitizer.bypassSecurityTrustHtml(WALLET_ICONS[key] ?? WALLET_ICONS['wallet']);
+  }
+
+  back(): void {
+    this.router.navigateByUrl('/home');
   }
 
   openNew(): void {

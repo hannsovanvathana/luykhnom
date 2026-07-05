@@ -12,6 +12,9 @@ import { formatMinor } from '../../core/money';
   imports: [DatePipe],
   template: `
     <div class="app-bar">
+      <button class="icon-btn" (click)="back()" aria-label="back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
       <span class="app-bar__title">ឆេតៀម</span>
       <button class="icon-btn" (click)="openNew()" aria-label="new">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -132,6 +135,10 @@ export class TontineComponent implements OnInit {
   protected progress(t: TontineDto): number {
     if (t.memberCount <= 0) return 0;
     return Math.min(100, Math.round(((t.currentRound - 1) / t.memberCount) * 100));
+  }
+
+  back(): void {
+    this.router.navigateByUrl('/home');
   }
 
   openNew(): void {

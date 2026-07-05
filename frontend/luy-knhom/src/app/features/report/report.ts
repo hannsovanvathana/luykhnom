@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, Location } from '@angular/common';
+import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { BalanceSheetDto, ProfitAndLossDto, TrendsDto, FinancialReportDto, TxType } from '../../core/models';
@@ -14,8 +15,8 @@ import { PrefsService } from '../../core/prefs.service';
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
 
     /* Header */
-    .dh { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
-    .dh__t { font-size:24px; font-weight:700; letter-spacing:-0.02em; }
+    .dh { display:flex; align-items:center; gap:var(--space-3); margin-bottom:var(--space-4); }
+    .dh__t { font-size:22px; font-weight:700; letter-spacing:-0.02em; flex:1; min-width:0; }
 
     /* Segment control */
     .seg { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:12px; padding:4px; margin-bottom:var(--space-5); gap:4px; }
@@ -110,7 +111,10 @@ import { PrefsService } from '../../core/prefs.service';
   `],
   template: `
     <header class="dh">
-      <h1 class="dh__t">របាយការណ៍ (Reports)</h1>
+      <button class="icon-btn" type="button" (click)="back()" aria-label="back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <h1 class="dh__t">របាយការណ៍</h1>
     </header>
 
     <div class="seg">
@@ -288,6 +292,15 @@ export class ReportComponent implements OnInit {
   api = inject(ApiService);
   prefs = inject(PrefsService);
   private sanitizer = inject(DomSanitizer);
+  private location = inject(Location);
+  private router = inject(Router);
+
+  /** Report is reached from both Home (net-worth card) and Insights — go back to
+   * wherever the user came from rather than forcing a fixed destination. */
+  back(): void {
+    if (history.length > 1) this.location.back();
+    else this.router.navigateByUrl('/home');
+  }
 
   // Clean inline-SVG category icon (replaces the old broken Bootstrap <i bi-…>).
   catIcon(nameKh: string | null | undefined, type: TxType): SafeHtml {

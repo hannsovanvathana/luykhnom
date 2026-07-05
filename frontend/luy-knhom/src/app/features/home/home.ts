@@ -164,7 +164,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
 
     <!-- Today's Spending Widget -->
-    <section class="card" style="margin: 12px 16px 0; padding: 16px;">
+    <section class="card today">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <span style="font-weight: 600; font-size: 15px;">ថ្ងៃនេះ</span>
         <span style="color: var(--text-muted); font-size: 13px;">{{ todaySummary()?.transactionCount || 0 }} ប្រតិបត្តិការ</span>
@@ -284,7 +284,7 @@ import { categoryIconSvg } from '../../core/category-icon';
         max-width: 900px;
         margin: 0 auto;
       }
-      .head, .bal, .networth, .quick, .prods {
+      .head, .bal, .networth, .quick, .prods, .today {
         grid-column: 1;
       }
       .recent {
@@ -399,6 +399,8 @@ import { categoryIconSvg } from '../../core/category-icon';
 
     /* One-tap product tiles — horizontal scroll strip */
     .prods { margin-bottom: var(--space-5); }
+    /* Aligns with the other sections (edge inset from :host padding, bottom-margin rhythm). */
+    .today { margin-bottom: var(--space-5); padding: var(--space-4); }
     .prods__head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:var(--space-3); }
     .prods__title { font-size:15px; font-weight:600; }
     .prods__all { border:none; background:none; color:var(--accent); font-size:12.5px; font-weight:500; cursor:pointer; font-family:var(--font-app); padding:0; }

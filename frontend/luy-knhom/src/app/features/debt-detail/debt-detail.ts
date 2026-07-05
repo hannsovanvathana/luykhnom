@@ -198,16 +198,20 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     
 
     
-    .actions { display:flex; gap:var(--space-2); margin:var(--space-4) 0; }
-    .act { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px;
-      padding:13px; border-radius:var(--radius-md); border:0.5px solid var(--hairline);
-      background:var(--surface); color:var(--text); font-weight:500; font-size:14px; cursor:pointer; font-family:var(--font-app); }
+    /* 2-per-row grid so the (up to 4) debt actions get room instead of cramming
+       into one flex row where the long Khmer labels wrap awkwardly. */
+    .actions { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-2); margin:var(--space-4) 0; }
+    .act { display:inline-flex; align-items:center; justify-content:center; gap:6px; text-align:center;
+      min-height:46px; padding:12px 10px; border-radius:var(--radius-md); border:0.5px solid var(--hairline);
+      background:var(--surface); color:var(--text); font-weight:500; font-size:14px; line-height:1.3; cursor:pointer; font-family:var(--font-app); }
     .act svg { flex-shrink:0; }
     .act--accent { background:var(--accent); color:var(--accent-text); border-color:transparent; }
     .act--ok { background:var(--success); color:#fff; border-color:transparent; }
-    .act--icon { flex:0 0 auto; width:48px; padding:13px 0; }
+    .act--icon { width:48px; padding:12px 0; }
     .act:disabled { opacity:.55; cursor:default; }
-    .qr__actions { display:flex; gap:var(--space-2); }
+    /* Share + download on the top row, "received" full-width beneath. */
+    .qr__actions { display:grid; grid-template-columns:1fr auto; gap:var(--space-2); }
+    .qr__actions .act--ok { grid-column:1 / -1; }
     .qr__hint { color:var(--text-muted); font-size:12px; line-height:1.7; margin-top:var(--space-2); }
 
     /* Payment-success celebration overlay — was previously unstyled (broken). */
