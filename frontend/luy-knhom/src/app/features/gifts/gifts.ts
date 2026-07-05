@@ -15,8 +15,8 @@ interface EventOption { value: SocialEventType; label: string; }
   template: `
     <div class="app-bar">
       <span class="app-bar__title">គ្រឿងជំនួន</span>
-      <button class="app-bar__action" (click)="openNew()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <button class="icon-btn" type="button" (click)="openNew()" aria-label="new">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
     </div>
 
@@ -46,7 +46,7 @@ interface EventOption { value: SocialEventType; label: string; }
       @if (gifts().length === 0) {
         <div class="empty">
           <p>មិនទាន់មានកំណត់ត្រាជំនួនទេ</p>
-          <button class="btn btn--primary" (click)="openNew()">បន្ថែមជំនួន</button>
+          <button class="btn btn--primary empty__cta" (click)="openNew()">បន្ថែមជំនួន</button>
         </div>
       } @else {
         <div class="list">
@@ -96,6 +96,8 @@ interface EventOption { value: SocialEventType; label: string; }
     .gift__del { background:none; border:none; color:var(--text-muted); padding:4px; cursor:pointer; }
 
     .empty { text-align:center; padding:var(--space-6) 0; color:var(--text-muted); }
+    .empty p { margin-bottom:var(--space-3); }
+    .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
   `]
 })
 export class GiftsComponent implements OnInit {

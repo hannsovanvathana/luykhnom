@@ -12,8 +12,8 @@ import { DatePipe } from '@angular/common';
   template: `
     <div class="app-bar">
       <span class="app-bar__title">គោលដៅសន្សំ</span>
-      <button class="app-bar__action" (click)="openNew()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <button class="icon-btn" type="button" (click)="openNew()" aria-label="new">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
     </div>
 
@@ -25,7 +25,7 @@ import { DatePipe } from '@angular/common';
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="40" height="40"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
         </div>
         <p>មិនទាន់មានគោលដៅសន្សំទេ</p>
-        <button class="btn btn--primary" (click)="openNew()">បង្កើតគោលដៅ</button>
+        <button class="btn btn--primary empty__cta" (click)="openNew()">បង្កើតគោលដៅ</button>
       </div>
     } @else {
       <div class="list">
@@ -68,6 +68,8 @@ import { DatePipe } from '@angular/common';
 
     .empty { text-align:center; padding:var(--space-6) 0; color:var(--text-muted); }
     .empty__icon { display:flex; justify-content:center; color:var(--text-muted); margin-bottom:var(--space-3); }
+    .empty p { margin-bottom:var(--space-3); }
+    .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
   `]
 })
 export class GoalsComponent implements OnInit {
