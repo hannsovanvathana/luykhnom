@@ -134,7 +134,7 @@ import { formatMinor } from '../../core/money';
     .fld { display:block; margin-bottom: 12px; }
     .fld__lbl { display:block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
     .fld__in { width:100%; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--radius-sm); background: var(--surface); font-family: var(--font-app); font-size: 15px; }
-    .photo-pick { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; height: 140px; border: 1px dashed var(--hairline); border-radius: var(--radius-md); color: var(--text-muted); cursor:pointer; margin-bottom: 16px; overflow:hidden; background: var(--bg); }
+    .photo-pick { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; width:100%; max-width:260px; aspect-ratio:1/1; margin:0 auto 16px; border: 1px dashed var(--hairline); border-radius: var(--radius-md); color: var(--text-muted); cursor:pointer; overflow:hidden; background: var(--bg); }
     .photo-pick--has { border-style: solid; padding: 0; }
     .photo-pick img { width:100%; height:100%; object-fit: cover; }
     .photo-pick input { display:none; }
