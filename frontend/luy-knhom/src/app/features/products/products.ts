@@ -147,7 +147,7 @@ import { formatMinor } from '../../core/money';
     .prow__name { font-weight: 500; font-size: 15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .prow__meta { display:flex; align-items:center; gap: 8px; font-size: 13px; color: var(--text-muted); }
     .prow__cat { padding: 1px 8px; border-radius: 999px; border: 0.5px solid var(--hairline); font-size: 12px; }
-    .prow__log { padding: 8px 14px; font-size: 14px; flex-shrink:0; }
+    .prow__log { width: auto; padding: 9px 16px; font-size: 14px; flex-shrink:0; }
     .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--surface); padding: 10px 18px; border-radius: 999px; font-size: 14px; z-index: 50; }
   `]
 })
