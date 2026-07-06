@@ -55,11 +55,15 @@ public partial class TelegramBotHostedService : BackgroundService
         try
         {
             // One candidate per stored photo (a product with 3 angles contributes 3),
-            // so any angle of the same item can match the incoming picture.
-            var withPhotos = products
-                .SelectMany(p => new[] { p.Photo, p.Photo2, p.Photo3 }
-                    .Where(ph => ph is { Length: > 0 })
-                    .Select(ph => (p.Name, ph!)))
+            // so any angle of the same item can match the incoming picture. Slot-major
+            // order (all primaries first, then 2nd/3rd angles): the identifier caps the
+            // photo count, and primaries must win that budget so extra angles never
+            // crowd out a DIFFERENT product's only photo.
+            var withPhotos = new[] { 0, 1, 2 }
+                .SelectMany(slot => products.Select(p =>
+                    (p.Name, Photo: slot switch { 0 => p.Photo, 1 => p.Photo2, _ => p.Photo3 })))
+                .Where(t => t.Photo is { Length: > 0 })
+                .Select(t => (t.Name, t.Photo!))
                 .ToList();
             if (withPhotos.Count > 0)
             {
