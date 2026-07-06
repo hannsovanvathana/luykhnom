@@ -47,9 +47,9 @@ public class KhqrCardRenderer : IKhqrCardRenderer
         // so the card's glyphs (incl. the ៛ riel sign, which MiSans draws very
         // differently from Noto) are identical to what the app template shows.
         _latinMedium = collection.Add(System.IO.Path.Combine(fonts, "PoppinsApp-500.ttf"));
-        // The app card's amount is font-weight 700; real Poppins Bold is the closest
-        // match to the browser's faux-bolded 600 face.
-        _latinBold = collection.Add(System.IO.Path.Combine(fonts, "Poppins-Bold.ttf"));
+        // The app self-hosts Poppins only up to 600, so its "700" amount actually
+        // renders with the SemiBold face — real Bold(700) looked visibly too heavy.
+        _latinBold = collection.Add(System.IO.Path.Combine(fonts, "PoppinsApp-600.ttf"));
         _khmerMedium = collection.Add(System.IO.Path.Combine(fonts, "MiSansKhmer-500.ttf"));
         _khmerBold = collection.Add(System.IO.Path.Combine(fonts, "MiSansKhmer-600.ttf"));
         _logo = Image.Load<Rgba32>(System.IO.Path.Combine(assets, "KHQR_Logo_White.png"));
