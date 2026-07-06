@@ -1,6 +1,6 @@
 # start-dev.ps1 — launches the whole លុយខ្ញុំ dev stack and prints the public URL.
 # Run from the project root:   .\start-dev.ps1
-# It opens up to 3 windows (backend, frontend, tunnel) and prints the URL to paste into BotFather.
+# It opens up to 4 windows (backend, frontend, AI service, tunnel) and prints the URL to paste into BotFather.
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -20,11 +20,20 @@ Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$root\backend';
 
 
 # 2) Frontend (Angular dev server) on http://localhost:4200
-Write-Host "2/3  Frontend -> http://localhost:4200"
+Write-Host "2/4  Frontend -> http://localhost:4200"
 Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$root\frontend\luy-knhom'; npm start" | Out-Null
 
-# 3) Cloudflare quick tunnel -> :4200, capture the public URL
-Write-Host "3/3  Tunnel   -> cloudflared (capturing public URL...)"
+# 3) Python AI service (voice STT/TTS + product image enhance) on http://localhost:8000.
+#    Without it, bot voice messages and the rembg enhance fallback silently no-op.
+if (Test-Path "$root\ai-service\venv\Scripts\python.exe") {
+  Write-Host "3/4  AI svc   -> http://localhost:8000"
+  Start-Process powershell -ArgumentList "-NoExit","-Command","cd '$root\ai-service'; .\venv\Scripts\python.exe main.py" | Out-Null
+} else {
+  Write-Host "3/4  AI svc   SKIPPED - ai-service\venv not found (voice + image enhance disabled)" -ForegroundColor Yellow
+}
+
+# 4) Cloudflare quick tunnel -> :4200, capture the public URL
+Write-Host "4/4  Tunnel   -> cloudflared (capturing public URL...)"
 $log = Join-Path $env:TEMP "luyknhom-tunnel.log"
 if (Test-Path $log) { Remove-Item $log -Force }
 Start-Process $cloudflared -ArgumentList "tunnel","--url","http://localhost:4200" -RedirectStandardError $log -RedirectStandardOutput "$log.out" -WindowStyle Hidden | Out-Null

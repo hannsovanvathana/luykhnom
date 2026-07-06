@@ -41,8 +41,10 @@ public partial class TelegramBotHostedService : BackgroundService
     }
     private static readonly ConcurrentDictionary<long, PendingTeach> _pendingTeach = new();
 
-    /// <summary>Slim projection of a saved product for the photo-match fast path.</summary>
-    private sealed record ProductPick(string Name, long PriceMinor, string Currency, long? CategoryId, byte[]? Photo);
+    /// <summary>Slim projection of a saved product for the photo-match fast path.
+    /// Carries all (up to 3) photos — extra angles make the visual match stronger.</summary>
+    private sealed record ProductPick(string Name, long PriceMinor, string Currency, long? CategoryId,
+        byte[]? Photo, byte[]? Photo2 = null, byte[]? Photo3 = null);
 
     /// <summary>Runs the AI product match without ever throwing — a failure just means
     /// "no match" and the receipt fallback chain continues. Prefers VISUAL matching against
@@ -52,9 +54,12 @@ public partial class TelegramBotHostedService : BackgroundService
     {
         try
         {
+            // One candidate per stored photo (a product with 3 angles contributes 3),
+            // so any angle of the same item can match the incoming picture.
             var withPhotos = products
-                .Where(p => p.Photo is { Length: > 0 })
-                .Select(p => (p.Name, p.Photo!))
+                .SelectMany(p => new[] { p.Photo, p.Photo2, p.Photo3 }
+                    .Where(ph => ph is { Length: > 0 })
+                    .Select(ph => (p.Name, ph!)))
                 .ToList();
             if (withPhotos.Count > 0)
             {
@@ -62,7 +67,9 @@ public partial class TelegramBotHostedService : BackgroundService
                 if (visual is not null) return visual;
             }
 
-            var nameOnly = products.Where(p => p.Photo is not { Length: > 0 }).Select(p => p.Name).ToList();
+            var nameOnly = products
+                .Where(p => p.Photo is not { Length: > 0 } && p.Photo2 is not { Length: > 0 } && p.Photo3 is not { Length: > 0 })
+                .Select(p => p.Name).ToList();
             if (nameOnly.Count > 0) return await ai.IdentifyProductAsync(base64Image, nameOnly, ct);
             return null;
         }
@@ -278,7 +285,7 @@ public partial class TelegramBotHostedService : BackgroundService
                     : await db.Products.AsNoTracking()
                         .Where(p => p.UserId == user.Id)
                         .OrderByDescending(p => p.UpdatedAt)   // most-recent win under the photo cap
-                        .Select(p => new ProductPick(p.Name, p.PriceMinor, p.Currency, p.CategoryId, p.ImageData))
+                        .Select(p => new ProductPick(p.Name, p.PriceMinor, p.Currency, p.CategoryId, p.ImageData, p.ImageData2, p.ImageData3))
                         .ToListAsync(ct);
                 var identifyTask = products.Count == 0
                     ? Task.FromResult<string?>(null)

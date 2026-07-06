@@ -79,10 +79,12 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
 
     @if (projectedExpense() > 0) {
-      <div class="forecast">
+      <!-- Tappable: opens the cash-flow projection page this line summarizes. -->
+      <button class="forecast" type="button" (click)="go('/cashflow')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>
         <span>តាមនិន្នាការ ខែនេះអ្នកនឹងចាយ ~<strong class="money money--expense">{{ fmt(projectedExpense()) }}</strong></span>
-      </div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" class="forecast__chev"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
     }
       @if (netWorth() !== null) {
         <button class="networth card" type="button" (click)="go('/report')">
@@ -163,11 +165,14 @@ import { categoryIconSvg } from '../../core/category-icon';
       </section>
     }
 
-    <!-- Today's Spending Widget -->
-    <section class="card today">
+    <!-- Today's Spending Widget — tap to open the full transaction history. -->
+    <section class="card today" (click)="go('/history')">
       <div class="today__head">
         <span class="today__lbl">ចំណាយថ្ងៃនេះ</span>
-        <span class="today__count">{{ todaySummary()?.transactionCount || 0 }} ប្រតិបត្តិការ</span>
+        <span class="today__count">
+          {{ todaySummary()?.transactionCount || 0 }} ប្រតិបត្តិការ
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><polyline points="9 18 15 12 9 6"/></svg>
+        </span>
       </div>
       <div class="money today__amt">
         {{ todaySummary() ? formatTodayAmount(todaySummary()!.totalSpentMinor, todaySummary()!.currency) : '០៛' }}
@@ -369,8 +374,13 @@ import { categoryIconSvg } from '../../core/category-icon';
       margin-top: var(--space-3);
       display: flex; align-items: center; gap: var(--space-2);
       font-size: 12.5px; color: var(--text-muted); line-height: 1.6;
+      width: 100%; background: none; border: none; padding: 0; text-align: left;
+      cursor: pointer; font-family: var(--font-app);
     }
+    .forecast:active { opacity: 0.7; }
     .forecast svg { color: var(--danger); flex-shrink: 0; }
+    .forecast span { flex: 1; min-width: 0; }
+    .forecast__chev { color: var(--text-muted) !important; }
     .forecast .money--expense { font-size: 13px; }
 
     /* Quick-action tiles — 3 columns so the 6 tiles form 2 even rows
@@ -400,7 +410,9 @@ import { categoryIconSvg } from '../../core/category-icon';
     /* Today's spending — aligns with the other sections (edge inset from :host
        padding, bottom-margin rhythm). Amount left-aligned under the label so the
        card reads top-to-bottom instead of the number floating off to the right. */
-    .today { margin-bottom: var(--space-5); padding: var(--space-4); }
+    .today { margin-bottom: var(--space-5); padding: var(--space-4); cursor: pointer; }
+    .today:active { opacity: 0.75; }
+    .today__count svg { vertical-align: -2px; margin-left: 1px; }
     /* Matches the balance card's label→figure gap (space-2) so the 30px amount
        has room to breathe under the label instead of crowding it. */
     .today__head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-2); }

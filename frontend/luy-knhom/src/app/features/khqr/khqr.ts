@@ -64,6 +64,15 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
         </div>
       </div>
 
+      <!-- Common amounts — one tap instead of typing. -->
+      <div class="amt-chips">
+        @for (a of quickAmounts(); track a) {
+          <button class="amt-chip" type="button" [class.amt-chip--on]="khqrAmount === a" (click)="setQuickAmount(a)">
+            {{ chipLabel(a) }}
+          </button>
+        }
+      </div>
+
       @if (khqrErr()) { <p class="kq__err">{{ khqrErr() }}</p> }
 
       <div class="kq-acts">
@@ -129,6 +138,18 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       padding: 8px 12px;
       border-radius: 8px;
     }
+
+    /* Quick-amount chips under the input. */
+    .amt-chips { display:flex; gap:var(--space-2); margin-top:var(--space-2); flex-wrap:wrap; }
+    .amt-chip {
+      flex:1; min-width:0; padding:9px 4px; border-radius:99px;
+      border:0.5px solid var(--hairline); background:var(--surface); color:var(--text);
+      font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;
+      cursor:pointer; font-family:var(--font-app); white-space:nowrap;
+      transition:background .15s ease, color .15s ease, border-color .15s ease;
+    }
+    .amt-chip:active { transform:scale(0.97); }
+    .amt-chip--on { border-color:var(--accent); color:var(--accent); font-weight:600; }
 
     /* Amount field — premium styling with big bold input and segmented currency picker */
     .amt { 
@@ -442,6 +463,20 @@ export class KhqrComponent implements OnInit {
     this.khqrErr.set(null);
     this.khqr.set(null); // Clear the old QR code so it doesn't show mismatching currency symbols
     this.genKhqr();      // Fetch the new QR code for the selected currency immediately
+  }
+
+  /** Common collect amounts per currency — one tap instead of typing. */
+  quickAmounts(): number[] {
+    return this.khqrCurrency() === 'KHR' ? [1000, 5000, 10000, 20000] : [1, 5, 10, 20];
+  }
+
+  chipLabel(a: number): string {
+    return this.khqrCurrency() === 'KHR' ? `${a.toLocaleString('en-US')}៛` : `$${a}`;
+  }
+
+  setQuickAmount(a: number): void {
+    this.khqrAmount = a;
+    this.khqrErr.set(null);
   }
 
   /** KHR QRs only make sense in 100-riel steps — round on blur so the input reflects
