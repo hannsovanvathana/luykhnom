@@ -68,7 +68,7 @@ public class DailyDigestService
 
                 if (budgets.Any())
                 {
-                    msg.AppendLine("\n📊 ថវិកាខែនេះដែលនៅសល់៖");
+                    msg.AppendLine("\nថវិកាខែនេះដែលនៅសល់៖");
                     foreach (var b in budgets)
                     {
                         var spent = await db.Transactions
@@ -131,12 +131,12 @@ public class DailyDigestService
                 Telegram.Bot.Types.ReplyMarkups.InlineKeyboardMarkup? markup = null;
                 if (expenses.Count == 0)
                 {
-                    msg.AppendLine("🌙 ល្ងាចហើយ! ថ្ងៃនេះអ្នកមិនទាន់កត់ត្រាការចំណាយទេ។");
+                    msg.AppendLine("ល្ងាចហើយ! ថ្ងៃនេះអ្នកមិនទាន់កត់ត្រាការចំណាយទេ។");
                     msg.AppendLine("ភ្លេចបញ្ចូលអ្វីទេ? ឧ. «កាហ្វេ 5000»");
                 }
                 else
                 {
-                    msg.AppendLine("🌙 សង្ខេបល្ងាច — ថ្ងៃនេះអ្នកបានចំណាយ៖");
+                    msg.AppendLine("សង្ខេបល្ងាច — ថ្ងៃនេះអ្នកបានចំណាយ៖");
                     foreach (var e in expenses) msg.AppendLine($"• {FormatMinor(e.Total, e.Currency)}");
                     msg.AppendLine("\nភ្លេចបញ្ចូលអ្វីទៀតទេ?");
 
@@ -167,7 +167,7 @@ public class DailyDigestService
 
                     if (topDebts.Any())
                     {
-                        msg.AppendLine("\n💳 បំណុលសំខាន់៖");
+                        msg.AppendLine("\nបំណុលសំខាន់៖");
                         foreach (var d in topDebts)
                         {
                             var dir = d.Direction == DebtDirection.Receivable ? "ជំពាក់ខ្ញុំ" : "ខ្ញុំជំពាក់";
@@ -181,7 +181,7 @@ public class DailyDigestService
                             .Select(d => new[]
                             {
                                 Telegram.Bot.Types.ReplyMarkups.InlineKeyboardButton
-                                    .WithCallbackData($"💳 ស្នើសុំសង {d.Person.Name}", $"debt_request_{d.Id}"),
+                                    .WithCallbackData($"ស្នើសុំសង {d.Person.Name}", $"debt_request_{d.Id}"),
                                 Telegram.Bot.Types.ReplyMarkups.InlineKeyboardButton
                                     .WithCallbackData("រំលឹក", $"debt_remind_{d.Id}"),
                             })

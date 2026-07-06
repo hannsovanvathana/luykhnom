@@ -75,36 +75,36 @@ public partial class TelegramBotHostedService
             var bustedUrl = miniAppUrl.Contains('?')
                 ? $"{miniAppUrl}&tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"
                 : $"{miniAppUrl}?tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-            rows.Add(new[] { InlineKeyboardButton.WithWebApp("📱 បើកកម្មវិធី លុយខ្ញុំ", new WebAppInfo { Url = bustedUrl }) });
+            rows.Add(new[] { InlineKeyboardButton.WithWebApp("បើកកម្មវិធី លុយខ្ញុំ", new WebAppInfo { Url = bustedUrl }) });
         }
         else if (!string.IsNullOrWhiteSpace(_options.BotUsername))
         {
-            rows.Add(new[] { InlineKeyboardButton.WithUrl("📱 បើកកម្មវិធី លុយខ្ញុំ", $"https://t.me/{_options.BotUsername}?startapp") });
+            rows.Add(new[] { InlineKeyboardButton.WithUrl("បើកកម្មវិធី លុយខ្ញុំ", $"https://t.me/{_options.BotUsername}?startapp") });
         }
 
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("💰 សមតុល្យ", "menu_balance"),
-            InlineKeyboardButton.WithCallbackData("📊 របាយការណ៍", "menu_report"),
+            InlineKeyboardButton.WithCallbackData("សមតុល្យ", "menu_balance"),
+            InlineKeyboardButton.WithCallbackData("របាយការណ៍", "menu_report"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("📅 ថ្ងៃនេះ", "menu_today"),
-            InlineKeyboardButton.WithCallbackData("🎯 គោលដៅ", "menu_goals"),
+            InlineKeyboardButton.WithCallbackData("ថ្ងៃនេះ", "menu_today"),
+            InlineKeyboardButton.WithCallbackData("គោលដៅ", "menu_goals"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("🧾 ថវិកា", "menu_budget"),
-            InlineKeyboardButton.WithCallbackData("💳 បំណុល", "menu_debts"),
+            InlineKeyboardButton.WithCallbackData("ថវិកា", "menu_budget"),
+            InlineKeyboardButton.WithCallbackData("បំណុល", "menu_debts"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("⚡ កត់ត្រារហ័ស", "menu_quick"),
+            InlineKeyboardButton.WithCallbackData("កត់ត្រារហ័ស", "menu_quick"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("🤖 សួរ AI", "menu_ask"),
-            InlineKeyboardButton.WithCallbackData("❓ ជំនួយ", "menu_help"),
+            InlineKeyboardButton.WithCallbackData("សួរ AI", "menu_ask"),
+            InlineKeyboardButton.WithCallbackData("ជំនួយ", "menu_help"),
         });
         return new InlineKeyboardMarkup(rows);
     }
@@ -129,7 +129,7 @@ public partial class TelegramBotHostedService
             case "ask":
                 if (_sender.Client is not null)
                     await _sender.Client.SendMessage(chatId,
-                        "🤖 សួរ AI៖ វាយ «/ask» បន្តដោយសំណួររបស់អ្នក ឧ. «/ask ខែនេះខ្ញុំចាយប៉ុន្មាន?»",
+                        "សួរ AI៖ វាយ «/ask» បន្តដោយសំណួររបស់អ្នក ឧ. «/ask ខែនេះខ្ញុំចាយប៉ុន្មាន?»",
                         cancellationToken: ct);
                 break;
         }
@@ -194,7 +194,7 @@ public partial class TelegramBotHostedService
         }
 
         return await _sender.Client.SendMessage(chatId,
-            "⚡ កត់ត្រារហ័ស — ចុចមួយដង កត់ត្រាភ្លាម៖\n(កែប្រែប៊ូតុងទាំងនេះក្នុងកម្មវិធី ➜ ការកំណត់)",
+            "កត់ត្រារហ័ស — ចុចមួយដង កត់ត្រាភ្លាម៖\n(កែប្រែប៊ូតុងទាំងនេះក្នុងកម្មវិធី ➜ ការកំណត់)",
             replyMarkup: new InlineKeyboardMarkup(rows), cancellationToken: ct);
     }
 
@@ -214,7 +214,7 @@ public partial class TelegramBotHostedService
         if (goals.Count == 0)
             return await SendTextWithAppButtonAsync(chatId, "អ្នកមិនទាន់មានគោលដៅសន្សំទេ។ បង្កើតក្នុងកម្មវិធី ឬនិយាយ ឧ. «ចង់សន្សំទិញឡាន ៥០០ដុល្លារ»។", ct);
 
-        var lines = new List<string> { "🎯 គោលដៅសន្សំរបស់អ្នក៖" };
+        var lines = new List<string> { "គោលដៅសន្សំរបស់អ្នក៖" };
         foreach (var g in goals)
         {
             var pct = g.TargetAmountMinor > 0
@@ -250,7 +250,7 @@ public partial class TelegramBotHostedService
         if (budgets.Count == 0)
             return await SendTextWithAppButtonAsync(chatId, "អ្នកមិនទាន់កំណត់ថវិកាខែនេះទេ។ កំណត់ក្នុងកម្មវិធី ដើម្បីឲ្យ AI ជួយតាមដាន។", ct);
 
-        var lines = new List<string> { $"📊 ថវិកាខែ {now:yyyy-MM}៖" };
+        var lines = new List<string> { $"ថវិកាខែ {now:yyyy-MM}៖" };
         foreach (var b in budgets)
         {
             var spent = await db.Transactions
@@ -328,8 +328,8 @@ public partial class TelegramBotHostedService
             "• \"+50000 ប្រាក់ខែ\" — ចំណូល (+ ពីមុខ)\n" +
             "• \"$3.50 lunch\" — ដុល្លារ ($)\n" +
             "• និយាយធម្មតា (ខ្មែរ/English) AI យល់ ឧ. \"spent 20 bucks on lunch\"\n" +
-            "• ផ្ញើ 📷 រូបវិក្កយបត្រ ➜ AI អានតម្លៃ + ជ្រើសប្រភេទឲ្យស្វ័យប្រវត្តិ\n" +
-            "• ផ្ញើ 📷 រូបទំនិញដែលបានរក្សាទុក ➜ កត់ត្រាតាមតម្លៃកំណត់ភ្លាម\n" +
+            "• ផ្ញើរូបវិក្កយបត្រ ➜ AI អានតម្លៃ + ជ្រើសប្រភេទឲ្យស្វ័យប្រវត្តិ\n" +
+            "• ផ្ញើរូបទំនិញដែលបានរក្សាទុក ➜ កត់ត្រាតាមតម្លៃកំណត់ភ្លាម\n" +
             "បន្ទាប់មកអាចចុច មិនយក ដើម្បីលុបវិញ។";
         if (_sender.Client is null) return null;
         return await _sender.Client.SendMessage(chatId, help,
@@ -346,10 +346,10 @@ public partial class TelegramBotHostedService
     private async Task<Message?> SendScanHintAsync(long chatId, CancellationToken ct)
     {
         return await SendTextWithAppButtonAsync(chatId,
-            "📷 ស្កែនវិក្កយបត្រ៖ គ្រាន់តែផ្ញើរូបថតវិក្កយបត្រមកខ្ញុំក្នុងជជែកនេះ។\n" +
+            "ស្កែនវិក្កយបត្រ៖ គ្រាន់តែផ្ញើរូបថតវិក្កយបត្រមកខ្ញុំក្នុងជជែកនេះ។\n" +
             "AI នឹងអានតម្លៃ រូបិយប័ណ្ណ និងជ្រើសប្រភេទចំណាយឲ្យស្វ័យប្រវត្តិ " +
             "ហើយរូបភាពត្រូវបានបង្រួម និងរក្សាទុកជាមួយប្រតិបត្តិការ។\n" +
-            "💡 បានរក្សាទុកទំនិញក្នុងកម្មវិធីហើយ? ផ្ញើរូបទំនិញនោះមក — ខ្ញុំកត់ត្រាតាមតម្លៃកំណត់ភ្លាម។\n" +
+            "បានរក្សាទុកទំនិញក្នុងកម្មវិធីហើយ? ផ្ញើរូបទំនិញនោះមក — ខ្ញុំកត់ត្រាតាមតម្លៃកំណត់ភ្លាម។\n" +
             "ឬបើកកម្មវិធី រួចចូល «ស្កែនវិក្កយបត្រ»៖", ct);
     }
 
@@ -503,7 +503,7 @@ public partial class TelegramBotHostedService
 
         if (open.Count == 0)
         {
-            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលត្រូវទារទេ។ 🎉", cancellationToken: ct);
+            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលត្រូវទារទេ។", cancellationToken: ct);
             return;
         }
 
@@ -549,7 +549,7 @@ public partial class TelegramBotHostedService
         var unpaid = debts.Where(d => d.Status != DebtStatus.Paid && d.Remaining.AmountMinor > 0).ToList();
         if (unpaid.Count == 0)
         {
-            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលដែលត្រូវទារទេ។ 🎉", cancellationToken: ct);
+            await _sender.Client.SendMessage(chatId, "គ្មានបំណុលដែលត្រូវទារទេ។", cancellationToken: ct);
             return;
         }
 
@@ -620,7 +620,7 @@ public partial class TelegramBotHostedService
         return await _sender.Client.SendDocument(
             chatId: chatId,
             document: Telegram.Bot.Types.InputFile.FromStream(ms, $"LuyKnhom_{now:yyyy-MM}.csv"),
-            caption: $"📊 ទិន្នន័យខែ {now:yyyy-MM} របស់អ្នករួចរាល់ហើយ។",
+            caption: $"ទិន្នន័យខែ {now:yyyy-MM} របស់អ្នករួចរាល់ហើយ។",
             cancellationToken: ct
         );
     }

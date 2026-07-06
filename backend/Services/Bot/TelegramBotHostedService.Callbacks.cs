@@ -68,7 +68,7 @@ public partial class TelegramBotHostedService
                 await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
                 if (cq.Message is { } mNo)
                 {
-                    var txt = data == "teach_no" ? "✅ មិនរក្សាទុកទេ។" : "ប៊ូតុងនេះផុតកំណត់ហើយ — សូមផ្ញើរូបម្ដងទៀត។";
+                    var txt = data == "teach_no" ? "មិនរក្សាទុកទេ។" : "ប៊ូតុងនេះផុតកំណត់ហើយ — សូមផ្ញើរូបម្ដងទៀត។";
                     try { await bot.EditMessageText(mNo.Chat.Id, mNo.MessageId, txt, cancellationToken: ct); } catch { }
                 }
                 return;
@@ -104,13 +104,13 @@ public partial class TelegramBotHostedService
             }
 
             var tx = await productService.LogAsync(prodUser.Id, prodId, ct);
-            await bot.AnswerCallbackQuery(cq.Id, tx is null ? "រកមិនឃើញផលិតផលនេះទេ" : "✅ បានកត់ត្រា", cancellationToken: ct);
+            await bot.AnswerCallbackQuery(cq.Id, tx is null ? "រកមិនឃើញផលិតផលនេះទេ" : "បានកត់ត្រា", cancellationToken: ct);
             if (tx is not null && cq.Message is { } mLog)
             {
                 try
                 {
                     await bot.EditMessageText(mLog.Chat.Id, mLog.MessageId,
-                        $"✅ បានកត់ត្រា {FormatMinor(tx.Amount.AmountMinor, tx.Amount.Currency)}។ ផ្ញើរូបវាមកម្ដងទៀត ពេលទិញលើកក្រោយ!",
+                        $"បានកត់ត្រា {FormatMinor(tx.Amount.AmountMinor, tx.Amount.Currency)}។ ផ្ញើរូបវាមកម្ដងទៀត ពេលទិញលើកក្រោយ!",
                         cancellationToken: ct);
                 }
                 catch { }
@@ -123,7 +123,7 @@ public partial class TelegramBotHostedService
             await bot.AnswerCallbackQuery(cq.Id, "មិនបានកត់ត្រាទេ", cancellationToken: ct);
             if (cq.Message is { } msgIgnore)
             {
-                try { await bot.EditMessageText(msgIgnore.Chat.Id, msgIgnore.MessageId, "✅ បានបដិសេធមិនកត់ត្រាការចំណាយនេះ។", cancellationToken: ct); } catch { }
+                try { await bot.EditMessageText(msgIgnore.Chat.Id, msgIgnore.MessageId, "បានបដិសេធមិនកត់ត្រាការចំណាយនេះ។", cancellationToken: ct); } catch { }
             }
             return;
         }
@@ -152,7 +152,7 @@ public partial class TelegramBotHostedService
                     if (cq.Message is { } msgLog)
                     {
                         var amtStr = currency == "USD" ? $"${amountMinor/100m:N2}" : $"{amountMinor}៛";
-                        try { await bot.EditMessageText(msgLog.Chat.Id, msgLog.MessageId, $"✅ បានកត់ត្រាការចំណាយ {amtStr} សម្រាប់ {name} រួចរាល់។", cancellationToken: ct); } catch { }
+                        try { await bot.EditMessageText(msgLog.Chat.Id, msgLog.MessageId, $"បានកត់ត្រាការចំណាយ {amtStr} សម្រាប់ {name} រួចរាល់។", cancellationToken: ct); } catch { }
                     }
                 }
                 else
@@ -230,6 +230,92 @@ public partial class TelegramBotHostedService
                 else
                 {
                     await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញប្រតិបត្តិការទេ", cancellationToken: ct);
+                }
+            }
+            return;
+        }
+
+        // Quick-add "កាបូប": swap the confirm keyboard for the user's wallet list.
+        if (data.StartsWith("qa_wallet_") && long.TryParse(data["qa_wallet_".Length..], out var txIdW))
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+            var wallets = user is null
+                ? new List<Wallet>()
+                : await db.Wallets.Where(w => w.UserId == user.Id).OrderBy(w => w.Id).Take(6).ToListAsync(ct);
+
+            if (wallets.Count == 0)
+            {
+                await bot.AnswerCallbackQuery(cq.Id, "មិនទាន់មានកាបូបទេ — បង្កើតក្នុងកម្មវិធីសិន", cancellationToken: ct);
+                return;
+            }
+
+            // Two wallets per row, then a "no wallet" row. Choosing anything restores
+            // the normal keyboard, so this stays a quick two-tap detour.
+            var rows = wallets.Chunk(2)
+                .Select(pair => (IEnumerable<InlineKeyboardButton>)pair
+                    .Select(w => InlineKeyboardButton.WithCallbackData(w.Name, $"qa_setw_{txIdW}_{w.Id}"))
+                    .ToList())
+                .ToList();
+            rows.Add(new[] { InlineKeyboardButton.WithCallbackData("គ្មានកាបូប", $"qa_setw_{txIdW}_0") });
+
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            if (cq.Message is { } mW)
+            {
+                try
+                {
+                    await bot.EditMessageReplyMarkup(mW.Chat.Id, mW.MessageId,
+                        new InlineKeyboardMarkup(rows), cancellationToken: ct);
+                }
+                catch { /* markup unchanged / message gone — nothing to do */ }
+            }
+            return;
+        }
+
+        // Quick-add wallet chosen: assign it and restore the standard keyboard.
+        if (data.StartsWith("qa_setw_"))
+        {
+            var parts = data.Split('_');
+            if (parts.Length == 4 && long.TryParse(parts[2], out var txIdSet) && long.TryParse(parts[3], out var walletIdSet))
+            {
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == cq.From.Id, ct);
+                var tx = user is not null
+                    ? await db.Transactions.FirstOrDefaultAsync(t => t.Id == txIdSet && t.UserId == user.Id, ct)
+                    : null;
+                if (tx is null)
+                {
+                    await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញប្រតិបត្តិការទេ", cancellationToken: ct);
+                    return;
+                }
+
+                Wallet? wallet = null;
+                if (walletIdSet != 0)
+                {
+                    wallet = await db.Wallets.FirstOrDefaultAsync(w => w.Id == walletIdSet && w.UserId == user!.Id, ct);
+                    if (wallet is null)
+                    {
+                        await bot.AnswerCallbackQuery(cq.Id, "រកមិនឃើញកាបូបទេ", cancellationToken: ct);
+                        return;
+                    }
+                }
+
+                tx.WalletId = wallet?.Id;
+                await db.SaveChangesAsync(ct);
+                await bot.AnswerCallbackQuery(cq.Id,
+                    wallet is null ? "បានដកចេញពីកាបូប" : $"បានដាក់ក្នុង {wallet.Name}", cancellationToken: ct);
+
+                if (cq.Message is { } mSet)
+                {
+                    // Replace (or append) the "កាបូប៖ …" line and bring the normal buttons back.
+                    var text = mSet.Text ?? "";
+                    text = System.Text.RegularExpressions.Regex.Replace(text, @"\n?កាបូប៖ [^\n]*", "");
+                    if (wallet is not null) text += $"\nកាបូប៖ {wallet.Name}";
+                    var keyboard = new InlineKeyboardMarkup(BuildQuickAddKeyboard(tx.Id, tx.Type));
+                    try { await bot.EditMessageText(mSet.Chat.Id, mSet.MessageId, text, replyMarkup: keyboard, cancellationToken: ct); }
+                    catch { /* message gone — nothing to do */ }
                 }
             }
             return;
@@ -446,7 +532,7 @@ public partial class TelegramBotHostedService
                 try
                 {
                     await bot.EditMessageText(msgSettle.Chat.Id, msgSettle.MessageId,
-                        $"✅ {debt.Person.Name} បានសង {FormatMinor(debt.PrincipalMinor, debt.Currency)} ពេញលេញ", cancellationToken: ct);
+                        $"{debt.Person.Name} បានសង {FormatMinor(debt.PrincipalMinor, debt.Currency)} ពេញលេញ", cancellationToken: ct);
                 }
                 catch { }
             }
@@ -479,7 +565,7 @@ public partial class TelegramBotHostedService
                 var card = RenderKhqrCardOrQr(cardRenderer, OwnerName(user), result);
                 using var ms = new MemoryStream(card);
                 await bot.SendPhoto(requestChatId, InputFile.FromStream(ms, "khqr.png"),
-                    caption: $"💳 សូមជួយសង {FormatMinor(result.Amount.AmountMinor, result.Amount.Currency)} តាម KHQR។",
+                    caption: $"សូមជួយសង {FormatMinor(result.Amount.AmountMinor, result.Amount.Currency)} តាម KHQR។",
                     cancellationToken: ct);
             }
             catch (Exception ex)
@@ -595,11 +681,11 @@ public partial class TelegramBotHostedService
             rows.Add(new[] { InlineKeyboardButton.WithCallbackData(text, $"sp_item:{session.Id}:{i}") });
         }
 
-        rows.Add(new[] { InlineKeyboardButton.WithCallbackData("✅ បញ្ជាក់ & បែងចែក", $"sp_done:{session.Id}") });
+        rows.Add(new[] { InlineKeyboardButton.WithCallbackData("បញ្ជាក់ & បែងចែក", $"sp_done:{session.Id}") });
 
         var totalMoney = BotText.FormatMinor(session.Receipt.TotalAmountMinor, session.Receipt.Currency);
 
-        var textMsg = $"🧾 <b>{BotText.Esc(session.Receipt.MerchantName)}</b>\nសរុប៖ {totalMoney}\n\nចុចលើទំនិញនីមួយៗ ដើម្បីកំណត់អ្នកចេញ៖";
+        var textMsg = $"<b>{BotText.Esc(session.Receipt.MerchantName)}</b>\nសរុប៖ {totalMoney}\n\nចុចលើទំនិញនីមួយៗ ដើម្បីកំណត់អ្នកចេញ៖";
 
         if (_sender.Client != null)
         {
@@ -756,7 +842,7 @@ public partial class TelegramBotHostedService
             _splitSessions.TryRemove(sessionId, out _);
 
             var userExpStr = BotText.FormatMinor(userShareMinor, session.Receipt.Currency);
-            var msgText = $"✅ បានកត់ត្រាការបែងចែក <b>{BotText.Esc(session.Receipt.MerchantName)}</b>!\n";
+            var msgText = $"បានកត់ត្រាការបែងចែក <b>{BotText.Esc(session.Receipt.MerchantName)}</b>!\n";
             msgText += $"ចំណាយរបស់អ្នក៖ {userExpStr}";
             if (friendNames.Any())
             {

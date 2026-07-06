@@ -237,7 +237,7 @@ public partial class TelegramBotHostedService : BackgroundService
 
                 // 2. We treat the transcribed text just like a normal text message
                 msg.Text = transcribedText;
-                await _sender.Client.SendMessage(msg.Chat.Id, $"🗣️ <i>{transcribedText}</i>", parseMode: Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: ct);
+                await _sender.Client.SendMessage(msg.Chat.Id, $"<i>{transcribedText}</i>", parseMode: Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: ct);
                 
                 // We let it fall through to normal text processing, but wait, normal text processing is below. 
                 // Actually, if we want a direct voice reply, we should intercept the response!
@@ -454,7 +454,7 @@ public partial class TelegramBotHostedService : BackgroundService
                     totalMinor += tx.AmountMinor;
                 }
 
-                var summary = $"✅ បានបញ្ចូលប្រតិបត្តិការចំនួន {savedCount} ពីរបាយការណ៍ធនាគារដោយស្វ័យប្រវត្តិ។\n\nសូមពិនិត្យមើលក្នុងកម្មវិធី។";
+                var summary = $"បានបញ្ចូលប្រតិបត្តិការចំនួន {savedCount} ពីរបាយការណ៍ធនាគារដោយស្វ័យប្រវត្តិ។\n\nសូមពិនិត្យមើលក្នុងកម្មវិធី។";
                 
                 await _sender.Client.EditMessageText(msg.Chat.Id, processingMsg.MessageId, summary, cancellationToken: ct);
             }
@@ -572,7 +572,7 @@ public partial class TelegramBotHostedService : BackgroundService
                         _chatSessions.TryRemove(msg.Chat.Id, out _);
                         _pendingPartial.TryRemove(fromId, out _);
                         _pendingTeach.TryRemove(fromId, out _);
-                        response = await _sender.Client!.SendMessage(msg.Chat.Id, "✅ បោះបង់រួចរាល់។", cancellationToken: ct);
+                        response = await _sender.Client!.SendMessage(msg.Chat.Id, "បោះបង់រួចរាល់។", cancellationToken: ct);
                         break;
                     case "/roast":
                         response = await HandleRoastToggleAsync(msg.Chat.Id, fromId, ct);
@@ -658,7 +658,7 @@ public partial class TelegramBotHostedService : BackgroundService
         await db.SaveChangesAsync(ct);
 
         var text = user.RoastMode 
-            ? "🔥 <b>AI Roast Mode បានបើក!</b>\nAI នឹងតាមដានការចាយវាយរបស់អ្នក ហើយវានឹង Roast អ្នកនៅពេលអ្នកចាយលុយខ្ជះខ្ជាយពេក!" 
+            ? "<b>AI Roast Mode បានបើក!</b>\nAI នឹងតាមដានការចាយវាយរបស់អ្នក ហើយវានឹង Roast អ្នកនៅពេលអ្នកចាយលុយខ្ជះខ្ជាយពេក!" 
             : "🛡️ <b>AI Coach Mode បានបើក!</b>\nAI នឹងជួយណែនាំអ្នកដោយសុភាពរាបសារវិញ។";
             
         return await _sender.Client.SendMessage(chatId, text, Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: ct);
@@ -753,10 +753,10 @@ public partial class TelegramBotHostedService : BackgroundService
 
             var kb = new InlineKeyboardMarkup(new[]
             {
-                new[] { InlineKeyboardButton.WithCallbackData("💸 កត់ត្រាចំណាយឥឡូវនេះ", $"prodlog_{created.Id}") }
+                new[] { InlineKeyboardButton.WithCallbackData("កត់ត្រាចំណាយឥឡូវនេះ", $"prodlog_{created.Id}") }
             });
             await _sender.Client.SendMessage(chatId,
-                $"✅ បានរក្សាទុក <b>{created.Name}</b> — {FormatMinor(created.PriceMinor, created.Currency)}\n" +
+                $"បានរក្សាទុក <b>{created.Name}</b> — {FormatMinor(created.PriceMinor, created.Currency)}\n" +
                 "លើកក្រោយ គ្រាន់តែផ្ញើរូបវាមក ខ្ញុំកត់ត្រាឲ្យភ្លាម។ (កែប្រែបានក្នុងកម្មវិធី → ផលិតផល)",
                 Telegram.Bot.Types.Enums.ParseMode.Html, replyMarkup: kb, cancellationToken: ct);
         }
@@ -830,8 +830,8 @@ public partial class TelegramBotHostedService : BackgroundService
                 DateTime.UtcNow.AddMonths(1) // default 1 month
             ));
 
-            string goalReply = $"🎯 បានកំណត់គោលដៅ: {parsed.Keyword}\n" +
-                               $"💰 ទំហំប្រាក់: {parsed.AmountMinor} {parsed.Currency}\n" +
+            string goalReply = $"បានកំណត់គោលដៅ: {parsed.Keyword}\n" +
+                               $"ទំហំប្រាក់: {parsed.AmountMinor} {parsed.Currency}\n" +
                                $"ឆែកមើលក្នុងកម្មវិធីដើម្បីតាមដាន!";
                                
             if (_sender.Client != null)
@@ -941,14 +941,47 @@ public partial class TelegramBotHostedService : BackgroundService
                 if (audioBytes != null && audioBytes.Length > 0)
                 {
                     using var ms = new MemoryStream(audioBytes);
-                    await _sender.Client.SendVoice(chatId, Telegram.Bot.Types.InputFile.FromStream(ms, "voice.ogg"), caption: "🗣️ " + coachComment, cancellationToken: ct);
+                    await _sender.Client.SendVoice(chatId, Telegram.Bot.Types.InputFile.FromStream(ms, "voice.ogg"), caption: "" + coachComment, cancellationToken: ct);
                 }
                 else
                 {
-                    await _sender.Client.SendMessage(chatId, "🗣️ " + coachComment, cancellationToken: ct);
+                    await _sender.Client.SendMessage(chatId, "" + coachComment, cancellationToken: ct);
                 }
             }
         }
+    }
+
+    /// <summary>Standard quick-add confirm keyboard: category quick-fixes (expense only),
+    /// then Undo / Wallet / Edit-in-app. Shared with the wallet-picker callback so the
+    /// keyboard can be restored after choosing a wallet.</summary>
+    internal List<IEnumerable<InlineKeyboardButton>> BuildQuickAddKeyboard(long txId, TransactionType type)
+    {
+        var row1 = new List<InlineKeyboardButton>();
+        if (type == TransactionType.Expense)
+        {
+            row1.Add(InlineKeyboardButton.WithCallbackData("អាហារ", $"qa_cat_{txId}_food"));
+            row1.Add(InlineKeyboardButton.WithCallbackData("កាហ្វេ", $"qa_cat_{txId}_coffee"));
+            row1.Add(InlineKeyboardButton.WithCallbackData("ធ្វើដំណើរ", $"qa_cat_{txId}_transport"));
+            row1.Add(InlineKeyboardButton.WithCallbackData("ទិញឥវ៉ាន់", $"qa_cat_{txId}_shop"));
+        }
+
+        var row2 = new List<InlineKeyboardButton>
+        {
+            InlineKeyboardButton.WithCallbackData("មិនយក", $"qa_undo_{txId}"),
+            InlineKeyboardButton.WithCallbackData("កាបូប", $"qa_wallet_{txId}"),
+        };
+        // URL button (not web_app) — opens the Mini App via the bot's start link and
+        // never triggers BUTTON_TYPE_INVALID. Requires the bot username to be set.
+        if (!string.IsNullOrWhiteSpace(_options.BotUsername))
+        {
+            row2.Add(InlineKeyboardButton.WithUrl("កែប្រែ",
+                $"https://t.me/{_options.BotUsername}?startapp=edit{txId}"));
+        }
+
+        var keyboardRows = new List<IEnumerable<InlineKeyboardButton>>();
+        if (row1.Count > 0) keyboardRows.Add(row1);
+        keyboardRows.Add(row2);
+        return keyboardRows;
     }
 
     /// <summary>Confirmation message with one-tap Undo + "edit in app" buttons.</summary>
@@ -980,30 +1013,7 @@ public partial class TelegramBotHostedService : BackgroundService
             return null;
         }
 
-        var row1 = new List<InlineKeyboardButton>();
-        if (dto.Type == TransactionType.Expense)
-        {
-            row1.Add(InlineKeyboardButton.WithCallbackData("អាហារ", $"qa_cat_{dto.Id}_food"));
-            row1.Add(InlineKeyboardButton.WithCallbackData("កាហ្វេ", $"qa_cat_{dto.Id}_coffee"));
-            row1.Add(InlineKeyboardButton.WithCallbackData("ធ្វើដំណើរ", $"qa_cat_{dto.Id}_transport"));
-            row1.Add(InlineKeyboardButton.WithCallbackData("ទិញឥវ៉ាន់", $"qa_cat_{dto.Id}_shop"));
-        }
-        
-        var row2 = new List<InlineKeyboardButton>
-        {
-            InlineKeyboardButton.WithCallbackData("មិនយក", $"qa_undo_{dto.Id}")
-        };
-        // URL button (not web_app) — opens the Mini App via the bot's start link and
-        // never triggers BUTTON_TYPE_INVALID. Requires the bot username to be set.
-        if (!string.IsNullOrWhiteSpace(_options.BotUsername))
-        {
-            row2.Add(InlineKeyboardButton.WithUrl("កែប្រែ",
-                $"https://t.me/{_options.BotUsername}?startapp=edit{dto.Id}"));
-        }
-
-        var keyboardRows = new List<IEnumerable<InlineKeyboardButton>>();
-        if (row1.Count > 0) keyboardRows.Add(row1);
-        keyboardRows.Add(row2);
+        var keyboardRows = BuildQuickAddKeyboard(dto.Id, dto.Type);
 
         try
         {
@@ -1041,7 +1051,7 @@ public partial class TelegramBotHostedService : BackgroundService
         var formattedTotal = FormatMinor(totalAmount, "KHR");
         var formattedSplit = FormatMinor(splitAmount, "KHR");
 
-        var contentText = $"💸 <b>បំបែកវិក្កយបត្រ (Bill Split)</b>\n\nសរុប៖ {formattedTotal}\nបំបែកជា៖ {splitCount} នាក់\n\n👉 <b>ម្នាក់ត្រូវចេញ៖ {formattedSplit}</b>";
+        var contentText = $"<b>បំបែកវិក្កយបត្រ (Bill Split)</b>\n\nសរុប៖ {formattedTotal}\nបំបែកជា៖ {splitCount} នាក់\n\n<b>ម្នាក់ត្រូវចេញ៖ {formattedSplit}</b>";
 
         var result = new Telegram.Bot.Types.InlineQueryResults.InlineQueryResultArticle(
             id: Guid.NewGuid().ToString(),

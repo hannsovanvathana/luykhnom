@@ -77,13 +77,13 @@ public class WeeklyInsightJob
                 """;
 
                 var aiMsg = await _ai.GenerateInsightAsync(jsonStats, user.RoastMode, spellOutNumbers: false, default);
-                var msg = $"📊 <b>របាយការណ៍សប្ដាហ៍នេះ ({mainCurrency})</b>\n\n";
+                var msg = $"<b>របាយការណ៍សប្ដាហ៍នេះ ({mainCurrency})</b>\n\n";
                 msg += $"អ្នកបានចាយអស់ <b>{FormatMinor(thisWeekTotal, mainCurrency)}</b>\n";
                 if (topCategory != null)
                 {
                     msg += $"ចំណាយច្រើនជាងគេគឺ <b>{topCategory.Key}</b>: {FormatMinor(topCategory.Sum(t => t.AmountMinor), mainCurrency)}\n\n";
                 }
-                msg += $"🤖 <b>AI {(user.RoastMode ? "Roast" : "Coach")}:</b>\n{aiMsg ?? (user.RoastMode ? "ចាយលុយខ្ជះខ្ជាយពេកហើយ គួរតែសន្សំខ្លះ!" : "ល្អណាស់ សូមបន្តសន្សំប្រាក់បន្តទៀត!")}";
+                msg += $"<b>AI {(user.RoastMode ? "Roast" : "Coach")}:</b>\n{aiMsg ?? (user.RoastMode ? "ចាយលុយខ្ជះខ្ជាយពេកហើយ គួរតែសន្សំខ្លះ!" : "ល្អណាស់ សូមបន្តសន្សំប្រាក់បន្តទៀត!")}";
 
                 await _sender.Client.SendMessage(user.TelegramUserId!.Value, msg, Telegram.Bot.Types.Enums.ParseMode.Html);
             }
