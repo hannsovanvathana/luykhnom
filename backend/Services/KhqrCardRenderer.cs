@@ -34,7 +34,8 @@ public class KhqrCardRenderer : IKhqrCardRenderer
 
     private readonly FontFamily _latinMedium;
     private readonly FontFamily _latinBold;
-    private readonly FontFamily _khmer;
+    private readonly FontFamily _khmerMedium;
+    private readonly FontFamily _khmerBold;
     private readonly Image<Rgba32> _logo;
 
     public KhqrCardRenderer()
@@ -42,10 +43,15 @@ public class KhqrCardRenderer : IKhqrCardRenderer
         var assets = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets");
         var fonts = System.IO.Path.Combine(assets, "fonts");
         var collection = new FontCollection();
-        _latinMedium = collection.Add(System.IO.Path.Combine(fonts, "Poppins-Medium.ttf"));
-        // The app card's amount is font-weight 700 — Bold, not SemiBold.
+        // PoppinsApp-*/MiSansKhmer-* are converted from the mini app's own woff2 files,
+        // so the card's glyphs (incl. the ៛ riel sign, which MiSans draws very
+        // differently from Noto) are identical to what the app template shows.
+        _latinMedium = collection.Add(System.IO.Path.Combine(fonts, "PoppinsApp-500.ttf"));
+        // The app card's amount is font-weight 700; real Poppins Bold is the closest
+        // match to the browser's faux-bolded 600 face.
         _latinBold = collection.Add(System.IO.Path.Combine(fonts, "Poppins-Bold.ttf"));
-        _khmer = collection.Add(System.IO.Path.Combine(fonts, "NotoSansKhmer.ttf"));
+        _khmerMedium = collection.Add(System.IO.Path.Combine(fonts, "MiSansKhmer-500.ttf"));
+        _khmerBold = collection.Add(System.IO.Path.Combine(fonts, "MiSansKhmer-600.ttf"));
         _logo = Image.Load<Rgba32>(System.IO.Path.Combine(assets, "KHQR_Logo_White.png"));
     }
 
@@ -54,9 +60,9 @@ public class KhqrCardRenderer : IKhqrCardRenderer
         var headerH = (int)(H * 0.125);
         var padX = (int)(W * 0.085);
         var contentW = W - padX * 2;
-        // Khmer glyphs (the ៛ riel sign, Khmer names) fall back to Noto when the
-        // Latin font lacks them — no manual per-character run splitting needed.
-        var khmerFallback = new[] { _khmer };
+        // Khmer glyphs (the ៛ riel sign, Khmer names) fall back to MiSans Khmer when
+        // the Latin font lacks them — same cascade as the app's CSS font stack.
+        var khmerFallback = new[] { _khmerBold };
 
         using var img = new Image<Rgba32>(W, H);   // transparent outside the rounded card
         using var qr = Image.Load<Rgba32>(qrPng);
@@ -82,8 +88,8 @@ public class KhqrCardRenderer : IKhqrCardRenderer
             // App card: body top padding is 6.5% of the card WIDTH (CSS % padding).
             var y = headerH + W * 0.065f;
             var nameHasKhmer = merchantName.Any(c => c is >= 'ក' and <= '៿');
-            var namePrimary = nameHasKhmer ? _khmer : _latinMedium;
-            var nameFallback = nameHasKhmer ? new[] { _latinMedium } : khmerFallback;
+            var namePrimary = nameHasKhmer ? _khmerMedium : _latinMedium;
+            var nameFallback = nameHasKhmer ? new[] { _latinMedium } : new[] { _khmerMedium };
             try
             {
                 ctx.DrawText(
@@ -135,7 +141,7 @@ public class KhqrCardRenderer : IKhqrCardRenderer
             ctx.Fill(Color.White, new EllipsePolygon(cx, cy, badgeR + 15));
             ctx.Fill(Color.Black, new EllipsePolygon(cx, cy, badgeR));
             ctx.DrawText(
-                new RichTextOptions(_khmer.CreateFont(badgeR * 0.92f, FontStyle.Regular))
+                new RichTextOptions(_khmerBold.CreateFont(badgeR * 0.92f, FontStyle.Regular))
                 {
                     Origin = new PointF(cx, cy),
                     FallbackFontFamilies = new[] { _latinBold },
