@@ -33,7 +33,7 @@ public class KhqrCardRenderer : IKhqrCardRenderer
     private static readonly Color DashColor = Color.ParseHex("b8b8b8");
 
     private readonly FontFamily _latinMedium;
-    private readonly FontFamily _latinSemibold;
+    private readonly FontFamily _latinBold;
     private readonly FontFamily _khmer;
     private readonly Image<Rgba32> _logo;
 
@@ -43,7 +43,8 @@ public class KhqrCardRenderer : IKhqrCardRenderer
         var fonts = System.IO.Path.Combine(assets, "fonts");
         var collection = new FontCollection();
         _latinMedium = collection.Add(System.IO.Path.Combine(fonts, "Poppins-Medium.ttf"));
-        _latinSemibold = collection.Add(System.IO.Path.Combine(fonts, "Poppins-SemiBold.ttf"));
+        // The app card's amount is font-weight 700 — Bold, not SemiBold.
+        _latinBold = collection.Add(System.IO.Path.Combine(fonts, "Poppins-Bold.ttf"));
         _khmer = collection.Add(System.IO.Path.Combine(fonts, "NotoSansKhmer.ttf"));
         _logo = Image.Load<Rgba32>(System.IO.Path.Combine(assets, "KHQR_Logo_White.png"));
     }
@@ -78,7 +79,8 @@ public class KhqrCardRenderer : IKhqrCardRenderer
             // with the Khmer font primary), and guard the draw: SixLabors' shaper NREs on
             // a few rare Khmer double-coeng clusters — if that happens, skip the name
             // rather than crash the whole card (the amount, QR and bot caption carry it).
-            var y = headerH + H * 0.055f;
+            // App card: body top padding is 6.5% of the card WIDTH (CSS % padding).
+            var y = headerH + W * 0.065f;
             var nameHasKhmer = merchantName.Any(c => c is >= 'ក' and <= '៿');
             var namePrimary = nameHasKhmer ? _khmer : _latinMedium;
             var nameFallback = nameHasKhmer ? new[] { _latinMedium } : khmerFallback;
@@ -97,9 +99,9 @@ public class KhqrCardRenderer : IKhqrCardRenderer
             catch (NullReferenceException) { /* unshapeable name — omit it */ }
             y += 74;
 
-            // Amount.
+            // Amount — Poppins Bold (the app card uses font-weight 700).
             ctx.DrawText(
-                new RichTextOptions(_latinSemibold.CreateFont(84, FontStyle.Regular))
+                new RichTextOptions(_latinBold.CreateFont(84, FontStyle.Regular))
                 {
                     Origin = new PointF(padX, y),
                     FallbackFontFamilies = khmerFallback,
@@ -127,14 +129,16 @@ public class KhqrCardRenderer : IKhqrCardRenderer
             // Centre currency badge.
             var cx = padX + qrSize / 2f;
             var cy = qrY + qrSize / 2f;
+            // App badge at 270px: 38px circle, 4px white ring, 17-18px symbol → scaled
+            // to this 1000px render: ring ≈ 15px, symbol ≈ 0.92 × radius.
             var badgeR = qrSize * 0.085f;
-            ctx.Fill(Color.White, new EllipsePolygon(cx, cy, badgeR + 7));
+            ctx.Fill(Color.White, new EllipsePolygon(cx, cy, badgeR + 15));
             ctx.Fill(Color.Black, new EllipsePolygon(cx, cy, badgeR));
             ctx.DrawText(
-                new RichTextOptions(_khmer.CreateFont(badgeR * 1.15f, FontStyle.Regular))
+                new RichTextOptions(_khmer.CreateFont(badgeR * 0.92f, FontStyle.Regular))
                 {
                     Origin = new PointF(cx, cy),
-                    FallbackFontFamilies = new[] { _latinSemibold },
+                    FallbackFontFamilies = new[] { _latinBold },
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 },

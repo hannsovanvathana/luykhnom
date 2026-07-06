@@ -159,7 +159,11 @@ public class DebtReminderService : IDebtReminderService
         try
         {
             var result = await _khqr.GenerateForDebtAsync(ownerUserId, debtId);
-            khqrBase64 = result.PngBase64;
+            // Branded card (same template as the app's Make-KHQR page), not the bare QR —
+            // this image is forwarded by the owner and shared from the app.
+            var owner = await _db.Users.FindAsync(ownerUserId);
+            var merchant = string.IsNullOrWhiteSpace(owner?.DisplayName) ? "លុយខ្ញុំ" : owner!.DisplayName;
+            khqrBase64 = Convert.ToBase64String(RenderCardOrQr(merchant, result));
         }
         catch (Exception ex)
         {
