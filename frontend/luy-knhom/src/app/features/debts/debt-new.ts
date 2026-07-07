@@ -28,8 +28,16 @@ import { of, switchMap } from 'rxjs';
 
     <!-- amount -->
     <div class="amount-card card">
-      <button class="cur-pill" (click)="toggleCurrency()">{{ currency() }}</button>
+      <div class="cur-seg">
+        <button class="cur-seg__b" [class.cur-seg__b--on]="currency() === 'KHR'" (click)="setCurrency('KHR')">៛</button>
+        <button class="cur-seg__b" [class.cur-seg__b--on]="currency() === 'USD'" (click)="setCurrency('USD')">$</button>
+      </div>
       <input class="amount__in money" type="number" inputmode="decimal" [(ngModel)]="amount" placeholder="0" />
+      <div class="amt-chips">
+        @for (a of quickAmounts(); track a) {
+          <button class="amt-chip" type="button" [class.amt-chip--on]="amount === a" (click)="amount = a">{{ chipLabel(a) }}</button>
+        }
+      </div>
     </div>
 
     <!-- person -->
@@ -57,8 +65,11 @@ import { of, switchMap } from 'rxjs';
         </div>
       </div>
     } @else {
+      @if (persons().length > 6) {
+        <input class="field person-search" [(ngModel)]="personQuery" placeholder="ស្វែងរកឈ្មោះ…" />
+      }
       <div class="people">
-        @for (p of persons(); track p.id) {
+        @for (p of filteredPersons(); track p.id) {
           <button class="person" [class.person--on]="personId() === p.id" (click)="personId.set(p.id)">
             <span class="person__av">{{ initials(p.name) }}</span>
             <span class="person__name">{{ p.name }}</span>
@@ -84,6 +95,11 @@ import { of, switchMap } from 'rxjs';
     }
 
     <h2 class="section-title">ថ្ងៃផុតកំណត់ (មិនបង្ខំ)</h2>
+    <div class="due-chips">
+      <button class="amt-chip" type="button" [class.amt-chip--on]="dueDate === plusDays(1)" (click)="dueDate = plusDays(1)">ថ្ងៃស្អែក</button>
+      <button class="amt-chip" type="button" [class.amt-chip--on]="dueDate === plusDays(7)" (click)="dueDate = plusDays(7)">១ សប្ដាហ៍</button>
+      <button class="amt-chip" type="button" [class.amt-chip--on]="dueDate === plusDays(30)" (click)="dueDate = plusDays(30)">១ ខែ</button>
+    </div>
     <input class="field" type="date" [(ngModel)]="dueDate" />
 
     <h2 class="section-title">កំណត់ចំណាំ</h2>
@@ -101,10 +117,26 @@ import { of, switchMap } from 'rxjs';
       display:flex; flex-direction:column; align-items:center; gap:var(--space-2);
       padding:var(--space-5); margin-bottom:var(--space-2);
     }
-    .cur-pill {
-      align-self:flex-start; border:0.5px solid var(--hairline); background:transparent; color:var(--accent);
-      padding:4px 12px; border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; font-family:var(--font-app);
+    .cur-seg { align-self:flex-start; display:flex; background:var(--bg); border-radius:10px; padding:3px; gap:2px; }
+    .cur-seg__b {
+      min-width:42px; height:34px; border:none; background:transparent; border-radius:8px;
+      font-size:16px; font-weight:600; color:var(--text-muted); cursor:pointer; font-family:var(--font-app);
+      transition:background .15s ease, color .15s ease;
     }
+    .cur-seg__b--on { background:var(--surface); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.1); }
+
+    .amt-chips, .due-chips { display:flex; gap:var(--space-2); flex-wrap:wrap; width:100%; }
+    .due-chips { margin-bottom:var(--space-2); }
+    .amt-chip {
+      flex:1; min-width:0; padding:8px 4px; border-radius:99px;
+      border:0.5px solid var(--hairline); background:var(--surface); color:var(--text);
+      font-size:12.5px; font-weight:500; font-variant-numeric:tabular-nums;
+      cursor:pointer; font-family:var(--font-app); white-space:nowrap;
+      transition:border-color .15s ease, color .15s ease;
+    }
+    .amt-chip:active { transform:scale(0.97); }
+    .amt-chip--on { border-color:var(--accent); color:var(--accent); font-weight:600; }
+    .person-search { margin-bottom:var(--space-2); }
     .amount__in {
       font-size:44px; font-weight:600; border:none; outline:none; background:transparent;
       width:100%; text-align:center; color:var(--text); line-height:1.1;
@@ -146,10 +178,12 @@ export class DebtNewComponent implements OnInit {
 
   protected dir = signal<DebtDirection>('Receivable');
   protected prefs = inject(PrefsService);
-  protected currency = this.prefs.currency;
+  /// Local to this form — switching ៛/$ here must NOT flip the app-wide preference.
+  protected currency = signal<Currency>(this.prefs.currency());
   protected amount = 0;
   protected dueDate = '';
   protected note = '';
+  protected personQuery = '';
   protected persons = signal<PersonDto[]>([]);
   protected personId = signal<number | null>(null);
   protected addingPerson = signal(false);
@@ -186,7 +220,37 @@ export class DebtNewComponent implements OnInit {
   }
 
   initials(name: string): string { return (name || '?').trim().slice(0, 2).toUpperCase(); }
-  toggleCurrency(): void { this.prefs.setCurrency(this.currency() === 'KHR' ? 'USD' : 'KHR'); }
+
+  setCurrency(c: Currency): void {
+    if (this.currency() === c) return;
+    this.currency.set(c);
+    this.amount = 0;   // an amount doesn't carry meaning across currencies
+  }
+
+  /** Common debt amounts per currency — one tap instead of typing. */
+  quickAmounts(): number[] {
+    return this.currency() === 'KHR' ? [10000, 50000, 100000, 500000] : [5, 10, 50, 100];
+  }
+
+  chipLabel(a: number): string {
+    return this.currency() === 'KHR' ? `${a.toLocaleString('en-US')}៛` : `$${a}`;
+  }
+
+  /** yyyy-MM-dd for today + n days (local time) — feeds the due-date quick chips. */
+  plusDays(n: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    const m = `${d.getMonth() + 1}`.padStart(2, '0');
+    const day = `${d.getDate()}`.padStart(2, '0');
+    return `${d.getFullYear()}-${m}-${day}`;
+  }
+
+  /** Person avatars filtered by the search box (shown when the list is long). */
+  filteredPersons(): PersonDto[] {
+    const q = this.personQuery.trim().toLowerCase();
+    if (!q) return this.persons();
+    return this.persons().filter(p => p.name.toLowerCase().includes(q));
+  }
   startAddPerson(): void { this.addingPerson.set(true); this.editingPerson.set(false); this.personId.set(null); }
   cancelAddPerson(): void { this.addingPerson.set(false); }
   startEditPerson(): void {

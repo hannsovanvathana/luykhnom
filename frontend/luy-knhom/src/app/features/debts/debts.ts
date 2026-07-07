@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { PrefsService } from '../../core/prefs.service';
-import { DebtDirection, DebtDto, DebtDashboardDto, Currency } from '../../core/models';
+import { DebtDirection, DebtDto, DebtDashboardDto, Currency, Money } from '../../core/models';
 import { formatMoney } from '../../core/money';
 import { TelegramService } from '../../core/telegram.service';
 
@@ -21,29 +21,33 @@ import { TelegramService } from '../../core/telegram.service';
           <div class="dash__card dash__card--income">
             <div class="dash__lbl">គេជំពាក់ខ្ញុំសរុប</div>
             <div class="dash__vals">
-              <div class="dash__val">{{ formatMoney(dashKhr()!.totalPeopleOweMe) }}</div>
-              <div class="dash__val">{{ formatMoney(dashUsd()!.totalPeopleOweMe) }}</div>
+              @for (v of dashVals(dashKhr()!.totalPeopleOweMe, dashUsd()!.totalPeopleOweMe); track v.currency) {
+                <div class="dash__val">{{ formatMoney(v) }}</div>
+              }
             </div>
           </div>
           <div class="dash__card dash__card--expense">
             <div class="dash__lbl">ខ្ញុំជំពាក់គេសរុប</div>
             <div class="dash__vals">
-              <div class="dash__val">{{ formatMoney(dashKhr()!.totalIOweOthers) }}</div>
-              <div class="dash__val">{{ formatMoney(dashUsd()!.totalIOweOthers) }}</div>
+              @for (v of dashVals(dashKhr()!.totalIOweOthers, dashUsd()!.totalIOweOthers); track v.currency) {
+                <div class="dash__val">{{ formatMoney(v) }}</div>
+              }
             </div>
           </div>
           <div class="dash__card">
             <div class="dash__lbl">ប្រមូលបានខែនេះ</div>
             <div class="dash__vals">
-              <div class="dash__val">{{ formatMoney(dashKhr()!.collectedThisMonth) }}</div>
-              <div class="dash__val">{{ formatMoney(dashUsd()!.collectedThisMonth) }}</div>
+              @for (v of dashVals(dashKhr()!.collectedThisMonth, dashUsd()!.collectedThisMonth); track v.currency) {
+                <div class="dash__val">{{ formatMoney(v) }}</div>
+              }
             </div>
           </div>
           <div class="dash__card dash__card--danger">
             <div class="dash__lbl">បំណុលហួសកំណត់</div>
             <div class="dash__vals">
-              <div class="dash__val">{{ formatMoney(dashKhr()!.overdueDebts) }}</div>
-              <div class="dash__val">{{ formatMoney(dashUsd()!.overdueDebts) }}</div>
+              @for (v of dashVals(dashKhr()!.overdueDebts, dashUsd()!.overdueDebts); track v.currency) {
+                <div class="dash__val">{{ formatMoney(v) }}</div>
+              }
             </div>
           </div>
         </div>
@@ -284,6 +288,14 @@ export class DebtsComponent implements OnInit {
 
   initials(name: string): string {
     return (name || '?').trim().slice(0, 2).toUpperCase();
+  }
+
+  /** Only show currencies with a non-zero value (falls back to the KHR zero when
+   * both are empty) — most users are single-currency and the extra "0$" lines
+   * doubled the dashboard's height for nothing. */
+  dashVals(khr: Money, usd: Money): Money[] {
+    const nonZero = [khr, usd].filter(m => m.amountMinor !== 0);
+    return nonZero.length > 0 ? nonZero : [khr];
   }
 
   statusKh(s: string): string {
