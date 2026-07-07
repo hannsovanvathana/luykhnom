@@ -675,47 +675,87 @@ public partial class TelegramBotHostedService : BackgroundService
         return (head.ToLowerInvariant(), rest);
     }
 
+    /// <summary>Words that mark a message as a QUESTION about the user's money rather
+    /// than something to log. Only consulted after the rule-based log parse fails, so
+    /// "កាហ្វេ 5000" style logs never reach it.</summary>
+    private static readonly string[] QuestionCues =
+    {
+        "តើ", "ប៉ុន្មាន", "អ្វីខ្លះ", "យ៉ាងម៉េច", "ឬទេ", "ឬអត់", "សល់អី",
+        "ចាយអី", "ចាយលើអ្វី", "how much", "how many", "what did", "what's", "when did",
+    };
+
+    private static bool LooksLikeQuestion(string text)
+        => text.Contains('?')
+           || QuestionCues.Any(c => text.Contains(c, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Message the user typed that we couldn't route — kept so the «សួរ AI»
+    /// button on the fallback reply can forward it to the answer engine.</summary>
+    private static readonly ConcurrentDictionary<long, string> _pendingAsk = new();
+
     private async Task HandleQuickAddAsync(long chatId, long telegramUserId, string text, int userMessageId, CancellationToken ct)
     {
         // Fast path: the rule-based parser handles "កាហ្វេ 5000", "$3.50 lunch" etc.
         var parsed = QuickAddParser.Parse(text);
-
-        // Smart fallback: free-form natural language ("ម្សិលមិញទិញសៀវភៅ ៣ម៉ឺន",
-        // "spent 20 bucks on lunch with Dara") goes to the AI parser (Khmer/English only).
-        if (parsed is null)
+        if (parsed is not null)
         {
-            using var aiScope = _scopes.CreateScope();
-            var ai = aiScope.ServiceProvider.GetRequiredService<IAiService>();
-            var db = aiScope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var txService = aiScope.ServiceProvider.GetRequiredService<ITransactionService>();
-            
-            if (ai.IsEnabled)
-            {
-                if (_sender.Client is not null)
-                    await _sender.Client.SendChatAction(chatId, ChatAction.Typing, cancellationToken: ct);
-                    
-                string? habits = null;
-                var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
-                if (user != null)
-                {
-                    habits = await txService.GetUserHabitsContextAsync(user.Id);
-                }
-
-                parsed = await ai.ParseTextAsync(text, habits, ct);
-            }
+            await HandleParsedQuickAddAsync(chatId, telegramUserId, parsed, userMessageId, ct);
+            return;
         }
 
-        if (parsed is null)
+        // Questions ("ខែនេះចាយប៉ុន្មាន?") go straight to the AI answer engine — the user
+        // shouldn't have to know the /ask command exists.
+        if (LooksLikeQuestion(text))
+        {
+            await SendAskAsync(chatId, telegramUserId, text, ct);
+            return;
+        }
+
+        // Smart fallback: free-form natural language, possibly SEVERAL transactions in
+        // one message ("កាហ្វេ 5000 ហើយបាយ 10000") — AI parses them all (Khmer/English).
+        using var aiScope = _scopes.CreateScope();
+        var ai = aiScope.ServiceProvider.GetRequiredService<IAiService>();
+        var db = aiScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var txService = aiScope.ServiceProvider.GetRequiredService<ITransactionService>();
+
+        List<QuickAdd>? items = null;
+        if (ai.IsEnabled)
+        {
+            if (_sender.Client is not null)
+                await _sender.Client.SendChatAction(chatId, ChatAction.Typing, cancellationToken: ct);
+
+            string? habits = null;
+            var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
+            if (user != null)
+            {
+                habits = await txService.GetUserHabitsContextAsync(user.Id);
+            }
+
+            items = await ai.ParseTextMultiAsync(text, habits, ct);
+        }
+
+        if (items is not { Count: > 0 })
         {
             if (_sender.Client is not null)
             {
+                // Not a log and not an obvious question — offer to ask the AI instead of
+                // a dead-end error (callback data can't carry the text, so park it).
+                _pendingAsk[chatId] = text;
+                var kb = new InlineKeyboardMarkup(new[]
+                {
+                    new[] { InlineKeyboardButton.WithCallbackData("សួរ AI ជាមួយសារនេះ", "qa_askpend") },
+                });
                 var errReply = await _sender.Client.SendMessage(chatId,
-                    "សូមសរសេរ ឧ. \"កាហ្វេ 5000\" ឬប្រើ /help។", cancellationToken: ct);
-                ScheduleMessagesDeletion(chatId, new List<int> { userMessageId, errReply.MessageId }, 15);
+                    "មិនយល់សារនេះទេ។ កត់ត្រា៖ «កាហ្វេ 5000» ឬចុចប៊ូតុងខាងក្រោម ដើម្បីសួរ AI។",
+                    replyMarkup: kb, cancellationToken: ct);
+                ScheduleMessagesDeletion(chatId, new List<int> { userMessageId, errReply.MessageId }, 30);
             }
             return;
         }
-        await HandleParsedQuickAddAsync(chatId, telegramUserId, parsed, userMessageId, ct);
+
+        foreach (var item in items)
+        {
+            await HandleParsedQuickAddAsync(chatId, telegramUserId, item, userMessageId, ct);
+        }
     }
 
     /// <summary>The "name price" reply after tapping teach on an unrecognized photo:

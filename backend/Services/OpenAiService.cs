@@ -10,6 +10,9 @@ public interface IAiService
     /// <summary>True when a text provider (OpenAI or Gemini) is configured; lets callers skip AI work entirely.</summary>
     bool IsEnabled { get; }
     Task<QuickAdd?> ParseTextAsync(string text, string? userContext, CancellationToken ct);
+    /// <summary>Like <see cref="ParseTextAsync"/> but handles messages that log SEVERAL
+    /// transactions at once ("កាហ្វេ 5000 ហើយបាយ 10000") — returns them all, capped at 5.</summary>
+    Task<List<QuickAdd>?> ParseTextMultiAsync(string text, string? userContext, CancellationToken ct);
     /// <summary><paramref name="categoryNames"/> = the user's own category names; when given,
     /// the AI also picks the best-fitting one (returned via <see cref="QuickAdd.Category"/>).</summary>
     Task<QuickAdd?> ParseReceiptAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct);
@@ -126,6 +129,49 @@ public class OpenAiService : IAiService
         // Output is one small JSON object — cap tokens so the model can't ramble.
         var raw = await _chat.CompleteTextAsync(prompt, text, temperature: 0f, maxOutputTokens: 200, fast: true, ct);
         return ToQuickAdd(raw);
+    }
+
+    public async Task<List<QuickAdd>?> ParseTextMultiAsync(string text, string? userContext, CancellationToken ct)
+    {
+        if (!IsEnabled || string.IsNullOrWhiteSpace(text)) return null;
+
+        var prompt =
+            "You are an advanced AI transaction parser for a Cambodian finance app. " +
+            LanguageRule + "\n" +
+            "The message may describe ONE or SEVERAL transactions (\"កាហ្វេ 5000 ហើយបាយ 10000\" is two). " +
+            "Return JSON {\"items\":[obj, ...]} with one obj per transaction (max 5), where each obj follows this schema:\n" +
+            QuickAddSchema +
+            "\nIf the message is not about logging money at all, return {\"items\":[]}.";
+
+        if (!string.IsNullOrWhiteSpace(userContext))
+        {
+            prompt += "\n\nUSER HABITS CONTEXT (Use this to infer missing details):\n" + userContext;
+        }
+
+        var raw = await _chat.CompleteTextAsync(prompt, text, temperature: 0f, maxOutputTokens: 500, fast: true, ct);
+        var json = ExtractJson(raw);
+        if (json is null) return null;
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<AiQuickAddMultiResult>(json, TolerantJson);
+            if (parsed?.Items is not { Count: > 0 }) return null;
+            var items = parsed.Items.Take(5)
+                .Select(FromAiResult)
+                .Where(q => q is not null)
+                .Select(q => q!)
+                .ToList();
+            return items.Count > 0 ? items : null;
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Failed to deserialize AI multi-parse JSON: {Raw}", raw);
+            return null;
+        }
+    }
+
+    private sealed class AiQuickAddMultiResult
+    {
+        public List<AiQuickAddResult>? Items { get; set; }
     }
 
     public async Task<QuickAdd?> ParseReceiptAsync(string base64Image, IReadOnlyList<string>? categoryNames, CancellationToken ct)
@@ -483,27 +529,33 @@ public class OpenAiService : IAiService
         try
         {
             var parsed = JsonSerializer.Deserialize<AiQuickAddResult>(json, TolerantJson);
-            if (parsed?.AmountMinor is not > 0) return null;
-
-            var currency = parsed.Currency?.Trim().ToUpperInvariant() == "USD" ? "USD" : "KHR";
-
-            var rawType = parsed.Type?.Trim() ?? "Expense";
-            var type = TransactionType.Expense;
-            var isGoal = false;
-            if (string.Equals(rawType, "Income", StringComparison.OrdinalIgnoreCase)) type = TransactionType.Income;
-            else if (string.Equals(rawType, "Goal", StringComparison.OrdinalIgnoreCase)) isGoal = true;
-
-            var shared = parsed.SharedWith?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
-
-            return new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor.Value, currency, type,
-                shared is { Count: > 0 } ? shared : null, isGoal,
-                string.IsNullOrWhiteSpace(parsed.Category) ? null : parsed.Category.Trim());
+            return FromAiResult(parsed);
         }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Failed to deserialize AI JSON: {Raw}", raw);
             return null;
         }
+    }
+
+    /// <summary>Maps one AI item to a QuickAdd; null when the amount is missing/invalid.</summary>
+    private static QuickAdd? FromAiResult(AiQuickAddResult? parsed)
+    {
+        if (parsed?.AmountMinor is not > 0) return null;
+
+        var currency = parsed.Currency?.Trim().ToUpperInvariant() == "USD" ? "USD" : "KHR";
+
+        var rawType = parsed.Type?.Trim() ?? "Expense";
+        var type = TransactionType.Expense;
+        var isGoal = false;
+        if (string.Equals(rawType, "Income", StringComparison.OrdinalIgnoreCase)) type = TransactionType.Income;
+        else if (string.Equals(rawType, "Goal", StringComparison.OrdinalIgnoreCase)) isGoal = true;
+
+        var shared = parsed.SharedWith?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+
+        return new QuickAdd(parsed.Keyword?.Trim() ?? "", parsed.AmountMinor.Value, currency, type,
+            shared is { Count: > 0 } ? shared : null, isGoal,
+            string.IsNullOrWhiteSpace(parsed.Category) ? null : parsed.Category.Trim());
     }
 
     /// <summary>

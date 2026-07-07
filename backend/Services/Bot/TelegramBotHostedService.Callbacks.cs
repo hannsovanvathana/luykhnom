@@ -235,6 +235,23 @@ public partial class TelegramBotHostedService
             return;
         }
 
+        // "Ask AI with this message" on the didn't-understand fallback: forward the
+        // parked text to the same answer engine as /ask.
+        if (data == "qa_askpend")
+        {
+            await bot.AnswerCallbackQuery(cq.Id, cancellationToken: ct);
+            var chatIdAsk = cq.Message?.Chat.Id ?? cq.From.Id;
+            if (_pendingAsk.TryRemove(chatIdAsk, out var askText) && !string.IsNullOrWhiteSpace(askText))
+            {
+                await SendAskAsync(chatIdAsk, cq.From.Id, askText, ct);
+            }
+            else if (_sender.Client is not null)
+            {
+                await _sender.Client.SendMessage(chatIdAsk, "សារនេះផុតកំណត់ហើយ — សូមផ្ញើម្ដងទៀត។", cancellationToken: ct);
+            }
+            return;
+        }
+
         // Quick-add "កាបូប": swap the confirm keyboard for the user's wallet list.
         if (data.StartsWith("qa_wallet_") && long.TryParse(data["qa_wallet_".Length..], out var txIdW))
         {
