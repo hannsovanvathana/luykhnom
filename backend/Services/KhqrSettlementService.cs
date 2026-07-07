@@ -33,16 +33,19 @@ public class KhqrSettlementService : IKhqrSettlementService
     private readonly AppDbContext _db;
     private readonly IBakongPaymentService _bakong;
     private readonly IDebtService _debts;
+    private readonly ITransactionService _transactions;
     private readonly ITelegramSender _sender;
     private readonly BakongOptions _opts;
     private readonly ILogger<KhqrSettlementService> _log;
 
     public KhqrSettlementService(
         AppDbContext db, IBakongPaymentService bakong, IDebtService debts,
+        ITransactionService transactions,
         ITelegramSender sender, Microsoft.Extensions.Options.IOptions<BakongOptions> opts,
         ILogger<KhqrSettlementService> log)
     {
-        _db = db; _bakong = bakong; _debts = debts; _sender = sender; _opts = opts.Value; _log = log;
+        _db = db; _bakong = bakong; _debts = debts; _transactions = transactions;
+        _sender = sender; _opts = opts.Value; _log = log;
     }
 
     public async Task<KhqrStatus?> CheckAndSettleAsync(long invoiceId, long? userId, CancellationToken ct = default)
@@ -79,6 +82,11 @@ public class KhqrSettlementService : IKhqrSettlementService
         }
         else
         {
+            // Standalone collect-money QR confirmed by hand. A fixed-amount invoice
+            // records that amount as income; an open-amount one has no known amount
+            // (manual confirm exists precisely because Bakong isn't reachable), so it
+            // just flips Paid and the owner logs the income normally.
+            await RecordStandaloneIncomeAsync(inv, inv.AmountMinor, inv.Currency, "manual confirm", ct);
             inv.Status = KhqrStatus.Paid;
             await _db.SaveChangesAsync(ct);
         }
@@ -94,7 +102,7 @@ public class KhqrSettlementService : IKhqrSettlementService
 
         var minCreated = DateTime.UtcNow.AddHours(-_opts.InvoiceMaxAgeHours);
         var open = await _db.KhqrInvoices
-            .Where(i => i.Status == KhqrStatus.Pending && i.DebtId != null && i.CreatedAt > minCreated)
+            .Where(i => i.Status == KhqrStatus.Pending && i.CreatedAt > minCreated)
             .ToListAsync(ct);
 
         foreach (var inv in open)
@@ -107,21 +115,58 @@ public class KhqrSettlementService : IKhqrSettlementService
     {
         if (inv.Status != KhqrStatus.Pending) return;
         if (inv.ExpiresAt < DateTime.UtcNow) { inv.Status = KhqrStatus.Expired; return; }
-        if (inv.DebtId is not { } debtId || !_bakong.IsEnabled) return;
+        if (!_bakong.IsEnabled) return;
 
-        if (!await _bakong.IsPaidAsync(inv.Md5, ct)) return;
+        if (inv.DebtId is { } debtId)
+        {
+            if (!await _bakong.IsPaidAsync(inv.Md5, ct)) return;
 
-        // Idempotency guard (also enforced by a unique index on DebtPayment.KhqrMd5).
-        var already = await _db.DebtPayments.AnyAsync(p => p.KhqrMd5 == inv.Md5, ct);
-        DebtDetailDto? detail = null;
-        if (!already)
-            detail = await _debts.RecordPaymentAsync(inv.UserId, debtId,
-                new RecordPaymentDto(inv.AmountMinor, inv.Currency, "Bakong auto-confirm", inv.Md5));
+            // Idempotency guard (also enforced by a unique index on DebtPayment.KhqrMd5).
+            var already = await _db.DebtPayments.AnyAsync(p => p.KhqrMd5 == inv.Md5, ct);
+            DebtDetailDto? detail = null;
+            if (!already)
+                detail = await _debts.RecordPaymentAsync(inv.UserId, debtId,
+                    new RecordPaymentDto(inv.AmountMinor, inv.Currency, "Bakong auto-confirm", inv.Md5));
 
-        inv.Status = KhqrStatus.Paid;
-        await NotifyOwnerAsync(inv, detail, ct);
+            inv.Status = KhqrStatus.Paid;
+            await NotifyOwnerAsync(inv, detail, ct);
+        }
+        else
+        {
+            // Standalone "collect money" QR. For open-amount QRs the invoice carries 0 —
+            // the real amount comes from Bakong's settled transaction.
+            var payment = await _bakong.GetPaymentAsync(inv.Md5, ct);
+            if (payment is null) return;
+
+            var amountMinor = inv.AmountMinor > 0 ? inv.AmountMinor : payment.AmountMinor ?? 0;
+            var currency = inv.AmountMinor > 0 ? inv.Currency
+                : CurrencyRules.IsSupported(payment.Currency ?? "") ? payment.Currency! : inv.Currency;
+            await RecordStandaloneIncomeAsync(inv, amountMinor, currency, "Bakong auto-confirm", ct);
+
+            inv.Status = KhqrStatus.Paid;
+            await NotifyOwnerAsync(inv, null, ct);
+        }
+
         _log.LogInformation("KHQR invoice {Id} auto-confirmed ({Amount} {Cur}).",
             inv.Id, inv.AmountMinor, inv.Currency);
+    }
+
+    /// <summary>
+    /// Records the received money of a standalone (non-debt) invoice as an Income
+    /// transaction. Statuses are checked before callers reach here, so the only
+    /// duplication risk is a sub-second race between the poll job and the on-demand
+    /// status check — accepted (same class of race as manual confirm).
+    /// </summary>
+    private async Task RecordStandaloneIncomeAsync(
+        KhqrInvoice inv, long amountMinor, string currency, string noteSuffix, CancellationToken ct)
+    {
+        if (amountMinor <= 0) return;
+        decimal? rate = null;
+        if (currency == "USD")
+            rate = await _db.Users.Where(u => u.Id == inv.UserId).Select(u => u.UsdToKhrRate).FirstAsync(ct);
+        await _transactions.CreateAsync(inv.UserId, new CreateTransactionDto(
+            TransactionType.Income, amountMinor, currency,
+            null, $"ទទួលប្រាក់តាម KHQR ({noteSuffix})", DateTime.UtcNow, rate));
     }
 
     private async Task NotifyOwnerAsync(KhqrInvoice inv, DebtDetailDto? detail, CancellationToken ct)
@@ -131,6 +176,14 @@ public class KhqrSettlementService : IKhqrSettlementService
         if (owner?.TelegramUserId is not { } chatId) return;
 
         var amt = FormatMinor(inv.AmountMinor, inv.Currency);
+        if (inv.DebtId is null)
+        {
+            // Standalone collect-money QR — there is no debtor to name.
+            var amtText = inv.AmountMinor > 0 ? $" {amt}" : "";
+            await _sender.SendTextAsync(chatId, $"បានទទួលប្រាក់{amtText} តាម KHQR។", ct);
+            return;
+        }
+
         var who = detail?.Debt.PersonName ?? "អ្នកជំពាក់";
         var tail = detail is null ? ""
             : detail.Debt.Status == DebtStatus.Paid

@@ -8,11 +8,12 @@ import { AuthService } from '../../core/auth.service';
 import { DebtDetail, KhqrResult, Money } from '../../core/models';
 import { formatMoney } from '../../core/money';
 import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
+import { PaymentSuccessComponent } from '../../core/payment-success.component';
 
 @Component({
   selector: 'app-debt-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [DatePipe, PaymentSuccessComponent],
   template: `
     <header class="dh">
       <button class="dh__icon" (click)="back()" aria-label="back">
@@ -77,21 +78,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
       @if (khqr(); as q) {
         <section class="qr">
           @if (khqrPaid()) {
-            <div class="payment-modal">
-              <div class="payment-modal-backdrop"></div>
-              <canvas id="confetti-canvas"></canvas>
-              <div class="payment-modal-card">
-                <div class="payment-modal-icon">
-                  <svg class="payment-checkmark" viewBox="0 0 52 52" width="52" height="52">
-                    <path class="payment-checkmark-path" d="M14 27 L22 35 L39 17" />
-                  </svg>
-                </div>
-                <h2>បានទូទាត់ជោគជ័យ</h2>
-                <div class="payment-modal-amount">{{ formatMoney(q.amount) }}</div>
-                <p class="payment-modal-text">ការទូទាត់សម្រាប់បំណុលនេះត្រូវបានកត់ត្រាទុកដោយជោគជ័យ។</p>
-                <button class="payment-modal-button" (click)="khqrPaid.set(false)">បិទ</button>
-              </div>
-            </div>
+            <app-payment-success [amountText]="formatMoney(q.amount)" (done)="khqrPaid.set(false)" />
           } @else {
             <!-- Bakong-style KHQR card 100% matched to reference -->
             <div class="khqr-card">
@@ -214,41 +201,6 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     .qr__actions .act--ok { grid-column:1 / -1; }
     .qr__hint { color:var(--text-muted); font-size:12px; line-height:1.7; margin-top:var(--space-2); }
 
-    /* Payment-success celebration overlay — was previously unstyled (broken). */
-    .payment-modal {
-      position:fixed; inset:0; z-index:2000;
-      display:flex; align-items:center; justify-content:center;
-      padding:var(--space-5);
-    }
-    .payment-modal-backdrop { position:absolute; inset:0; background:rgba(0,0,0,0.55); }
-    #confetti-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-    .payment-modal-card {
-      position:relative; width:100%; max-width:340px;
-      background:var(--surface); border-radius:var(--radius-xl);
-      padding:var(--space-6) var(--space-5); text-align:center;
-      box-shadow:0 12px 40px rgba(0,0,0,0.2);
-      animation:pop-in .32s var(--ease-spring, cubic-bezier(.34,1.56,.64,1)) both;
-    }
-    .payment-modal-icon {
-      width:64px; height:64px; margin:0 auto var(--space-4); border-radius:50%;
-      background:var(--success-soft); color:var(--success);
-      display:flex; align-items:center; justify-content:center;
-    }
-    .payment-checkmark-path {
-      fill:none; stroke:currentColor; stroke-width:4; stroke-linecap:round; stroke-linejoin:round;
-      stroke-dasharray:48; stroke-dashoffset:48; animation:checkmark-draw .45s .15s ease-out forwards;
-    }
-    @keyframes checkmark-draw { to { stroke-dashoffset:0; } }
-    .payment-modal-card h2 { font-size:19px; font-weight:600; margin-bottom:var(--space-2); }
-    .payment-modal-amount { font-size:28px; font-weight:700; color:var(--success); margin-bottom:var(--space-2); font-variant-numeric:tabular-nums; }
-    .payment-modal-text { color:var(--text-muted); font-size:13.5px; line-height:1.7; margin-bottom:var(--space-5); }
-    .payment-modal-button {
-      width:100%; border:none; border-radius:var(--radius-md); padding:14px;
-      background:var(--accent); color:var(--accent-text); font-weight:600; font-size:15px;
-      cursor:pointer; font-family:var(--font-app); min-height:48px;
-      transition:transform .12s var(--ease-out, ease), opacity .15s ease;
-    }
-    .payment-modal-button:active { transform:scale(0.97); opacity:0.9; }
     .qr { background:var(--surface); border-radius:var(--radius-lg); padding:var(--space-5);
       text-align:center; margin-bottom:var(--space-4); }
     .qr__img { width:220px; max-width:80%; height:auto; }
@@ -548,7 +500,6 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
           this.tg.haptic();
           this.load(); // refresh remaining + payment history
           this.poll?.unsubscribe();
-          setTimeout(() => this.initConfetti(), 100);
         } else if (s.status === 'Expired') {
           this.poll?.unsubscribe();
         }
@@ -571,69 +522,12 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
         this.khqrPaid.set(true);
         this.tg.haptic();
         this.load(); // refresh remaining + payment history
-        setTimeout(() => this.initConfetti(), 100);
       },
       error: (e) => {
         this.confirmBusy.set(false);
         this.err.set(e?.error?.error || 'បញ្ជាក់ការទូទាត់មិនបាន');
       },
     });
-  }
-
-  /** Vector math canvas confetti particle physics loop */
-  private initConfetti(): void {
-    const canvas = document.getElementById('confetti-canvas') as HTMLCanvasElement;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    canvas.width = canvas.offsetWidth;
-    canvas.height = canvas.offsetHeight;
-
-    const colors = ['#42d884', '#E1232E', '#173d56', '#f28b20', '#34a853', '#e5484d', '#ffeb3b'];
-    const particles = Array.from({ length: 80 }).map(() => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * -100 - 20,
-      r: Math.random() * 6 + 4,
-      d: Math.random() * canvas.height,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      tilt: Math.random() * 10 - 5,
-      tiltAngleIncremental: Math.random() * 0.07 + 0.02,
-      tiltAngle: 0,
-      velocity: {
-        x: Math.random() * 3 - 1.5,
-        y: Math.random() * 3 + 2.5,
-      }
-    }));
-
-    const update = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      let alive = false;
-
-      particles.forEach((p) => {
-        p.tiltAngle += p.tiltAngleIncremental;
-        p.y += p.velocity.y;
-        p.x += p.velocity.x;
-        p.tilt = Math.sin(p.tiltAngle - p.r / 2) * 5;
-
-        if (p.y <= canvas.height) {
-          alive = true;
-        }
-
-        ctx.beginPath();
-        ctx.lineWidth = p.r;
-        ctx.strokeStyle = p.color;
-        ctx.moveTo(p.x + p.tilt + p.r / 2, p.y);
-        ctx.lineTo(p.x + p.tilt, p.y + p.tilt + p.r / 2);
-        ctx.stroke();
-      });
-
-      if (alive && this.khqrPaid()) {
-        requestAnimationFrame(update);
-      }
-    };
-
-    update();
   }
 
   ngOnDestroy(): void {

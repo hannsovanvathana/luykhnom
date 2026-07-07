@@ -10,6 +10,9 @@ public interface IBakongPaymentService
 {
     bool IsEnabled { get; }
     Task<bool> IsPaidAsync(string md5, CancellationToken ct = default);
+    /// <summary>Paid-payment details (amount/currency), or null when not (yet) paid.
+    /// Needed for open-amount QRs where the payer typed the amount.</summary>
+    Task<BakongPaymentInfo?> GetPaymentAsync(string md5, CancellationToken ct = default);
 }
 
 public class BakongPaymentService : IBakongPaymentService
@@ -32,24 +35,27 @@ public class BakongPaymentService : IBakongPaymentService
     public bool IsEnabled => !string.IsNullOrWhiteSpace(_opts.ApiToken);
 
     public async Task<bool> IsPaidAsync(string md5, CancellationToken ct = default)
+        => await GetPaymentAsync(md5, ct) is not null;
+
+    public async Task<BakongPaymentInfo?> GetPaymentAsync(string md5, CancellationToken ct = default)
     {
-        if (!IsEnabled || string.IsNullOrWhiteSpace(md5)) return false;
+        if (!IsEnabled || string.IsNullOrWhiteSpace(md5)) return null;
         try
         {
             using var resp = await _http.PostAsJsonAsync("v1/check_transaction_by_md5", new { md5 }, ct);
             if (resp.StatusCode == HttpStatusCode.Unauthorized)
             {
                 _log.LogWarning("Bakong API 401 — token invalid/expired. Renew Bakong:ApiToken.");
-                return false;
+                return null;
             }
             var json = await resp.Content.ReadAsStringAsync(ct);
-            return BakongResponseParser.IsPaid(json);
+            return BakongResponseParser.TryGetPayment(json);
         }
         catch (Exception ex)
         {
             // Transient (timeout / network / non-Cambodia IP) — treat as not-yet-paid.
             _log.LogDebug(ex, "Bakong check failed for md5 (transient).");
-            return false;
+            return null;
         }
     }
 }

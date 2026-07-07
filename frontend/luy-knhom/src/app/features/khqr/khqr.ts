@@ -1,6 +1,7 @@
-import { Component, inject, signal, ChangeDetectionStrategy, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { Subscription, catchError, interval, of, switchMap, take } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { TelegramService } from '../../core/telegram.service';
@@ -8,12 +9,13 @@ import { PrefsService } from '../../core/prefs.service';
 import { Currency, KhqrResult } from '../../core/models';
 import { formatMoney, toMinor } from '../../core/money';
 import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
+import { PaymentSuccessComponent } from '../../core/payment-success.component';
 
 /** Full page: /khqr — generate a Bakong KHQR to collect money (set an amount or open). */
 @Component({
   selector: 'app-khqr',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule],
+  imports: [FormsModule, PaymentSuccessComponent],
   template: `
     <header class="ah">
       <button class="ah__back" (click)="back()" aria-label="back">
@@ -87,6 +89,11 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
         }
       </div>
     </div>
+
+    <!-- Auto-confirm: shown the moment Bakong reports the QR paid. -->
+    @if (paid()) {
+      <app-payment-success [amountText]="paidAmountText()" (done)="onPaidDone()" />
+    }
   `,
   styles: [`
     :host { 
@@ -422,7 +429,7 @@ import { renderKhqrCardBlob } from '../../core/khqr-card-renderer';
     }
   `],
 })
-export class KhqrComponent implements OnInit {
+export class KhqrComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private router = inject(Router);
@@ -436,6 +443,55 @@ export class KhqrComponent implements OnInit {
   protected khqr = signal<KhqrResult | null>(null);
   protected khqrBusy = signal(false);
   protected khqrErr = signal<string | null>(null);
+  /** Flipped by the status poll the moment Bakong reports the QR paid. */
+  protected paid = signal(false);
+  private poll?: Subscription;
+
+  /**
+   * Poll the invoice every 4s while its QR is on screen. The backend status
+   * endpoint does an on-demand Bakong check + settles (records the income), so
+   * this flips to the success overlay the moment the payer pays. Capped at
+   * ~15 min and torn down on regenerate / leave.
+   */
+  private startPolling(invoiceId: number): void {
+    this.poll?.unsubscribe();
+    this.poll = interval(4000)
+      .pipe(
+        take(225),
+        switchMap(() =>
+          this.api.khqrStatus(invoiceId).pipe(
+            catchError(() => of({ invoiceId, status: 'Pending' as const })),
+          ),
+        ),
+      )
+      .subscribe((s) => {
+        if (s.status === 'Paid') {
+          this.poll?.unsubscribe();
+          this.paid.set(true);
+          this.tg.haptic();
+          this.cdr.markForCheck();
+        } else if (s.status === 'Expired') {
+          this.poll?.unsubscribe();
+        }
+      });
+  }
+
+  /** Amount line for the success overlay — blank for open-amount QRs (the payer typed it). */
+  paidAmountText(): string {
+    const q = this.khqr();
+    return q && q.amount.amountMinor > 0 ? formatMoney(q.amount) : '';
+  }
+
+  /** Close the overlay and put up a fresh QR for the next payment. */
+  onPaidDone(): void {
+    this.paid.set(false);
+    this.khqr.set(null);
+    this.genKhqr();
+  }
+
+  ngOnDestroy(): void {
+    this.poll?.unsubscribe();
+  }
 
   /** Name shown on the card — the generated invoice's name, else the logged-in user. */
   merchantName(): string {
@@ -559,7 +615,12 @@ export class KhqrComponent implements OnInit {
     this.khqrBusy.set(true);
     this.khqrErr.set(null);
     this.api.createKhqr(minor, this.khqrCurrency()).subscribe({
-      next: (q) => { this.khqr.set(q); this.khqrBusy.set(false); this.tg.haptic(); },
+      next: (q) => {
+        this.khqr.set(q);
+        this.khqrBusy.set(false);
+        this.tg.haptic();
+        this.startPolling(q.invoiceId);   // auto-confirm: watch for the payment
+      },
       error: (e) => {
         this.khqrBusy.set(false);
         const status = e?.status ?? 0;
