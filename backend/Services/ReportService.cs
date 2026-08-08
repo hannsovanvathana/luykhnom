@@ -37,12 +37,25 @@ public class ReportService : IReportService
             }).ToList();
 
         var wallets = await _db.Wallets.Where(w => w.UserId == userId).ToListAsync();
+        var walletIds = wallets.Select(w => w.Id).ToList();
+        var transferIn = await _db.Transfers
+            .Where(t => walletIds.Contains(t.ToWalletId) && t.Currency == normCurrency)
+            .GroupBy(t => t.ToWalletId)
+            .Select(g => new { WalletId = g.Key, Amount = g.Sum(t => t.AmountMinor) })
+            .ToDictionaryAsync(x => x.WalletId, x => x.Amount);
+        var transferOut = await _db.Transfers
+            .Where(t => walletIds.Contains(t.FromWalletId) && t.Currency == normCurrency)
+            .GroupBy(t => t.FromWalletId)
+            .Select(g => new { WalletId = g.Key, Amount = g.Sum(t => t.AmountMinor) })
+            .ToDictionaryAsync(x => x.WalletId, x => x.Amount);
         var assetEntries = new List<AssetEntryDto>();
         long totalWalletAssets = 0;
 
         foreach (var w in wallets)
         {
-            var bal = walletBalances.FirstOrDefault(b => b.WalletId == w.Id)?.Balance ?? 0;
+            var bal = (walletBalances.FirstOrDefault(b => b.WalletId == w.Id)?.Balance ?? 0)
+                + transferIn.GetValueOrDefault(w.Id)
+                - transferOut.GetValueOrDefault(w.Id);
             if (bal != 0)
                 assetEntries.Add(new AssetEntryDto(w.Name, "Wallet", new Money(bal, normCurrency)));
             totalWalletAssets += bal;
@@ -148,8 +161,7 @@ public class ReportService : IReportService
 
     public async Task<TodaySummaryDto> GetTodaySummaryAsync(long userId)
     {
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = FinanceCalendar.DayRangeUtc(DateTime.UtcNow);
 
         var expenses = await _db.Transactions
             .Include(t => t.Category)
@@ -157,12 +169,11 @@ public class ReportService : IReportService
                 && t.OccurredAt >= today && t.OccurredAt < tomorrow)
             .ToListAsync();
 
-        // Normalize everything to KHR so mixed-currency days sum correctly
-        // (riel and cents must never be added as raw numbers).
+        // Keep the primary response separated per currency. The legacy converted KHR total
+        // remains for older clients and now includes the exact rate used in the response.
         var user = await _db.Users.FindAsync(userId);
-        var rate = user?.UsdToKhrRate > 0 ? user!.UsdToKhrRate : 4100m;
-        long ToKhr(long minor, string currency) =>
-            currency == "USD" ? (long)Math.Round(minor * rate / 100m) : minor;
+        var rate = MoneyMath.NormalizeUsdToKhrRate(user?.UsdToKhrRate);
+        long ToKhr(long minor, string currency) => MoneyMath.ConvertToKhr(minor, currency, rate);
 
         var total = expenses.Sum(t => ToKhr(t.AmountMinor, t.Currency));
         var count = expenses.Count;
@@ -175,6 +186,20 @@ public class ReportService : IReportService
             .Take(3)
             .ToList();
 
-        return new TodaySummaryDto(total, "KHR", count, topCategories);
+        var currencies = expenses
+            .GroupBy(t => t.Currency)
+            .OrderBy(g => g.Key)
+            .Select(g => new TodayCurrencySummaryDto(
+                g.Key,
+                g.Sum(t => t.AmountMinor),
+                g.Where(t => t.Category != null)
+                    .GroupBy(t => t.Category!.NameKh)
+                    .Select(c => new CategorySpendingDto(c.Key, c.Sum(t => t.AmountMinor)))
+                    .OrderByDescending(c => c.AmountMinor)
+                    .Take(3)
+                    .ToList()))
+            .ToList();
+
+        return new TodaySummaryDto(total, "KHR", count, topCategories, rate, currencies);
     }
 }

@@ -30,8 +30,12 @@ public class GoalController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.Title) || dto.TargetAmountMinor <= 0)
             return BadRequest();
             
-        var goal = await _goalService.CreateAsync(User.GetUserId(), dto);
-        return Ok(goal);
+        try
+        {
+            var goal = await _goalService.CreateAsync(User.GetUserId(), dto);
+            return Ok(goal);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
     [HttpPut("{id:long}")]
@@ -40,9 +44,13 @@ public class GoalController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.Title) || dto.TargetAmountMinor <= 0)
             return BadRequest();
 
-        var goal = await _goalService.UpdateAsync(User.GetUserId(), id, dto);
-        if (goal == null) return NotFound();
-        return Ok(goal);
+        try
+        {
+            var goal = await _goalService.UpdateAsync(User.GetUserId(), id, dto);
+            if (goal == null) return NotFound();
+            return Ok(goal);
+        }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
     [HttpDelete("{id:long}")]

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
 import { Currency, GoalDto } from '../../core/models';
+import { toMinor } from '../../core/money';
 
 /** Full page for both /goals/new and /goals/:id/edit — one component, one route pattern. */
 @Component({
@@ -121,8 +122,8 @@ export class GoalFormComponent implements OnInit {
   saveGoal(): void {
     if (!this.fTitle.trim() || this.fTarget <= 0) return;
 
-    const targetMinor = this.fCurrency === 'USD' ? Math.round(this.fTarget * 100) : Math.round(this.fTarget);
-    const currentMinor = this.fCurrency === 'USD' ? Math.round(this.fCurrent * 100) : Math.round(this.fCurrent);
+    const targetMinor = toMinor(this.fTarget, this.fCurrency);
+    const currentMinor = toMinor(this.fCurrent, this.fCurrency);
     const targetDate = this.fDate ? new Date(this.fDate).toISOString() : null;
 
     const id = this.editingId();

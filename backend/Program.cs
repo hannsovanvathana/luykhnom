@@ -85,6 +85,7 @@ builder.Services.AddScoped<LuyKnhom.Api.Services.IKhqrSettlementService, LuyKnho
 
 // ---- Telegram bot + reminders ----
 builder.Services.AddSingleton<ITelegramSender, TelegramSender>();
+builder.Services.AddSingleton<IDebtLinkToken, DebtLinkToken>();
 builder.Services.AddHostedService<TelegramBotHostedService>();
 builder.Services.AddScoped<DebtReminderJob>();
 builder.Services.AddScoped<LuyKnhom.Api.Services.IDebtRequestService, LuyKnhom.Api.Services.DebtRequestService>();
@@ -137,30 +138,19 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// CORS for the Angular SPA (dev) + Telegram web origins
-// const string SpaCorsPolicy = "spa";
-// builder.Services.AddCors(options =>
-// {
-//     options.AddPolicy(SpaCorsPolicy, policy =>
-//     {
-//         policy.WithOrigins(
-//                 "http://localhost:4200",   // Angular dev server
-//                 "https://web.telegram.org",
-//                 "https://telegram.org")
-//             .AllowAnyHeader()
-//             .AllowAnyMethod();
-//     });
-// });
-
 const string SpaCorsPolicy = "spa";
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(SpaCorsPolicy, policy =>
     {
-        policy.SetIsOriginAllowed(_ => true)
-              .AllowAnyHeader()
-              .AllowAnyMethod();
+        var configured = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        var allowed = configured
+            .Append("http://localhost:4200")
+            .Append("http://127.0.0.1:4200")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        policy.WithOrigins(allowed).AllowAnyHeader().AllowAnyMethod();
     });
 });
 
@@ -181,6 +171,7 @@ using (var scope = app.Services.CreateScope())
     catch (Exception ex)
     {
         app.Logger.LogError(ex, "Startup database migration failed.");
+        throw;
     }
 }
 
@@ -216,21 +207,27 @@ if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
     var recurringJobManager = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+    TimeZoneInfo cambodiaTimeZone;
+    try { cambodiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Phnom_Penh"); }
+    catch (TimeZoneNotFoundException)
+    {
+        cambodiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+    }
+    var localSchedule = new RecurringJobOptions { TimeZone = cambodiaTimeZone };
 
     recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DebtReminderJob>(
-        "debt-reminders", job => job.RunAsync(), "0 8 * * *", new RecurringJobOptions());
+        "debt-reminders", job => job.RunAsync(), "0 8 * * *", localSchedule);
     recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyInsightsJob>(
-        "daily-insights", job => job.RunAsync(), "0 9 * * *", new RecurringJobOptions());
+        "daily-insights", job => job.RunAsync(), "0 9 * * *", localSchedule);
     recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.SubscriptionDetectorJob>(
-        "subscription-alerts", job => job.RunAsync(), "0 10 * * *", new RecurringJobOptions());
+        "subscription-alerts", job => job.RunAsync(), "0 10 * * *", localSchedule);
     recurringJobManager.AddOrUpdate<WeeklyInsightJob>(
-        "weekly-insights", job => job.RunAsync(), "0 18 * * 0", new RecurringJobOptions()); // Every Sunday at 6 PM UTC
+        "weekly-insights", job => job.RunAsync(), "0 18 * * 0", localSchedule);
 
     recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyDigestService>(
-        "morning-digest", job => job.SendMorningSummariesAsync(), "0 8 * * *", new RecurringJobOptions());
-    // Evening check-in at 13:00 UTC = 20:00 Cambodia (ICT, UTC+7).
+        "morning-digest", job => job.SendMorningSummariesAsync(), "0 8 * * *", localSchedule);
     recurringJobManager.AddOrUpdate<LuyKnhom.Api.Services.Bot.DailyDigestService>(
-        "evening-checkin", job => job.SendEveningCheckInAsync(), "0 13 * * *", new RecurringJobOptions());
+        "evening-checkin", job => job.SendEveningCheckInAsync(), "0 20 * * *", localSchedule);
 
     // Auto-confirm: poll open KHQR invoices against Bakong every minute
     recurringJobManager.AddOrUpdate<KhqrPollingJob>(

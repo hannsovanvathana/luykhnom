@@ -45,7 +45,8 @@ public class WeeklyInsightJob
             {
                 var txs = await _db.Transactions
                     .Include(t => t.Category)
-                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && t.OccurredAt >= twoWeeksAgo)
+                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense
+                        && !t.IsTransfer && t.OccurredAt >= twoWeeksAgo)
                     .ToListAsync();
 
                 var thisWeekTxs = txs.Where(t => t.OccurredAt >= lastWeek).ToList();

@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { ProductDto, CategoryDto, Currency } from '../../core/models';
-import { formatMinor } from '../../core/money';
+import { formatMinor, toMinor } from '../../core/money';
 
 /**
  * Saved products: teach once (photo + price + category), then log the expense
@@ -323,7 +323,7 @@ export class ProductsComponent implements OnInit {
     const price = this.fPrice ?? 0;
     if (!name || price <= 0) { this.error.set('សូមបំពេញឈ្មោះ និងតម្លៃ។'); return; }
     if (this.images().some(i => i.enhancing)) { this.error.set('សូមរង់ចាំការបង្កើនគុណភាពរូបភាព។'); return; }
-    const priceMinor = this.fCurrency === 'USD' ? Math.round(price * 100) : Math.round(price);
+    const priceMinor = toMinor(price, this.fCurrency);
 
     const dto = {
       name, priceMinor, currency: this.fCurrency,

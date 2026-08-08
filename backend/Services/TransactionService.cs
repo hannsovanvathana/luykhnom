@@ -49,6 +49,7 @@ public class TransactionService : ITransactionService
             throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
         if (dto.AmountMinor <= 0)
             throw new ArgumentException("AmountMinor must be positive");
+        ValidateText(dto.Note, dto.PlaceName);
 
         // Validate category ownership (system default = null UserId, or owned by user).
         if (dto.CategoryId is { } catId)
@@ -60,10 +61,9 @@ public class TransactionService : ITransactionService
 
         await ValidateWalletAsync(userId, dto.WalletId);
 
-        // RateSnapshot: 1 for the base currency, otherwise the provided rate.
-        var rate = currency == CurrencyRules.Base
-            ? 1m
-            : dto.RateSnapshot ?? 0m;
+        // Never persist a zero/negative USD snapshot. A missing client value uses the
+        // user's configured rate so bot, Mini App, and API-created rows stay consistent.
+        var rate = await ResolveRateSnapshotAsync(userId, currency, dto.RateSnapshot);
 
         var entity = new Transaction
         {
@@ -116,8 +116,9 @@ public class TransactionService : ITransactionService
         {
             if (tx.Type != TransactionType.Expense || tx.CategoryId is not { } catId) return;
 
-            var targetMonth = DateTime.Parse($"{tx.OccurredAt:yyyy-MM}-01").ToUniversalTime().Date;
-            var nextMonth = targetMonth.AddMonths(1);
+            var localOccurred = FinanceCalendar.ToLocal(tx.OccurredAt);
+            var targetMonth = FinanceCalendar.BudgetMonth(localOccurred.Year, localOccurred.Month);
+            var (monthStart, nextMonth) = FinanceCalendar.MonthRangeUtc(localOccurred.Year, localOccurred.Month);
 
             var budget = await _db.Budgets
                 .Include(b => b.Category)
@@ -127,7 +128,8 @@ public class TransactionService : ITransactionService
 
             var spentAfter = await _db.Transactions
                 .Where(t => t.UserId == userId && t.CategoryId == catId && t.Type == TransactionType.Expense
-                    && t.Currency == tx.Currency && t.OccurredAt >= targetMonth && t.OccurredAt < nextMonth)
+                    && t.Currency == tx.Currency && !t.IsTransfer
+                    && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
                 .SumAsync(t => (long?)t.AmountMinor) ?? 0;
             var spentBefore = spentAfter - tx.AmountMinor;
 
@@ -164,12 +166,15 @@ public class TransactionService : ITransactionService
     {
         var entity = await _db.Transactions.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
         if (entity is null) return null;
+        if (entity.IsTransfer)
+            throw new ArgumentException("This transfer is managed by its source record and cannot be edited here");
 
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (!CurrencyRules.IsSupported(currency))
             throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
         if (dto.AmountMinor <= 0)
             throw new ArgumentException("AmountMinor must be positive");
+        ValidateText(dto.Note, dto.PlaceName);
 
         if (dto.CategoryId is { } catId)
         {
@@ -183,7 +188,7 @@ public class TransactionService : ITransactionService
         entity.Type = dto.Type;
         entity.AmountMinor = dto.AmountMinor;
         entity.Currency = currency;
-        entity.RateSnapshot = currency == CurrencyRules.Base ? 1m : dto.RateSnapshot ?? entity.RateSnapshot;
+        entity.RateSnapshot = await ResolveRateSnapshotAsync(userId, currency, dto.RateSnapshot);
         entity.CategoryId = dto.CategoryId;
         entity.WalletId = dto.WalletId;
         entity.Note = dto.Note;
@@ -281,6 +286,8 @@ public class TransactionService : ITransactionService
     {
         var t = await _db.Transactions.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
         if (t == null) return false;
+        if (t.IsTransfer)
+            throw new ArgumentException("This transfer is managed by its source record and cannot be deleted here");
 
         _db.Transactions.Remove(t);
         await _db.SaveChangesAsync();
@@ -312,7 +319,7 @@ public class TransactionService : ITransactionService
 
     public async Task<string> GetCoachContextAsync(long userId)
     {
-        var now = DateTime.UtcNow;
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
         var monthStr = now.ToString("yyyy-MM");
         
         var summary = await SummaryAsync(userId, monthStr);
@@ -354,7 +361,24 @@ public class TransactionService : ITransactionService
         }
     }
 
-    /// <summary>Parse "YYYY-MM" to a UTC [start, end) range. Defaults to current month.</summary>
+    private async Task<decimal> ResolveRateSnapshotAsync(long userId, string currency, decimal? requestedRate)
+    {
+        if (currency == CurrencyRules.Base) return 1m;
+        if (requestedRate is > 0m) return requestedRate.Value;
+
+        var userRate = await _db.Users.Where(u => u.Id == userId)
+            .Select(u => (decimal?)u.UsdToKhrRate)
+            .FirstOrDefaultAsync();
+        return MoneyMath.NormalizeUsdToKhrRate(userRate);
+    }
+
+    private static void ValidateText(string? note, string? placeName)
+    {
+        if (note?.Length > 500) throw new ArgumentException("Note cannot exceed 500 characters");
+        if (placeName?.Length > 200) throw new ArgumentException("Place name cannot exceed 200 characters");
+    }
+
+    /// <summary>Parse "YYYY-MM" to Cambodia-local calendar boundaries expressed in UTC.</summary>
     private static (DateTime start, DateTime end) MonthRange(string? month)
     {
         int year, m;
@@ -365,11 +389,10 @@ public class TransactionService : ITransactionService
         }
         else
         {
-            var now = DateTime.UtcNow;
+            var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
             year = now.Year; m = now.Month;
         }
-        var start = new DateTime(year, m, 1, 0, 0, 0, DateTimeKind.Utc);
-        return (start, start.AddMonths(1));
+        return FinanceCalendar.MonthRangeUtc(year, m);
     }
 
     public async Task<CashFlowProjectionDto> GetCashFlowProjectionAsync(long userId)
@@ -379,8 +402,14 @@ public class TransactionService : ITransactionService
 
         // Get past 3 months of expenses
         var transactions = await _db.Transactions
-            .Where(t => t.UserId == userId && t.Type == TransactionType.Expense && t.OccurredAt >= threeMonthsAgo)
+            .Where(t => t.UserId == userId && t.Type == TransactionType.Expense
+                && !t.IsTransfer && t.OccurredAt >= threeMonthsAgo)
             .ToListAsync();
+
+        var userRate = await _db.Users.Where(u => u.Id == userId)
+            .Select(u => (decimal?)u.UsdToKhrRate)
+            .FirstOrDefaultAsync();
+        var usdToKhrRate = MoneyMath.NormalizeUsdToKhrRate(userRate);
 
         var upcomingBills = new List<RecurringBillDto>();
         long upcomingKhr = 0;
@@ -403,8 +432,8 @@ public class TransactionService : ITransactionService
                     name, group.Key.AmountMinor, group.Key.Currency, group.Key.CategoryId, (int)daysSinceLast, group.Key.AmountMinor));
                 
                 // Add to total KHR projection
-                if (group.Key.Currency == "USD") upcomingKhr += group.Key.AmountMinor * 4000;
-                else upcomingKhr += group.Key.AmountMinor;
+                upcomingKhr = checked(upcomingKhr + MoneyMath.ConvertToKhr(
+                    group.Key.AmountMinor, group.Key.Currency, usdToKhrRate));
             }
         }
 
@@ -415,8 +444,8 @@ public class TransactionService : ITransactionService
         {
             foreach (var b in w.Balances)
             {
-                if (b.Currency == "USD") totalBalanceKhr += b.AmountMinor * 4000;
-                else totalBalanceKhr += b.AmountMinor;
+                totalBalanceKhr = checked(totalBalanceKhr + MoneyMath.ConvertToKhr(
+                    b.AmountMinor, b.Currency, usdToKhrRate));
             }
         }
 
@@ -424,6 +453,7 @@ public class TransactionService : ITransactionService
             totalBalanceKhr,
             upcomingKhr,
             totalBalanceKhr - upcomingKhr,
+            usdToKhrRate,
             upcomingBills.OrderByDescending(b => b.DaysSinceLastPaid).ToList()
         );
     }

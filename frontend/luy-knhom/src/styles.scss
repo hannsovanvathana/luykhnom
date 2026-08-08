@@ -101,16 +101,16 @@
   /* Hairlines + flat shadows (glass tokens neutralized) */
   --hairline: rgba(60, 60, 67, 0.13);
   --glass-border: 0.5px solid var(--hairline);
-  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --glass-shadow: none;
   --glass-blur: none;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-sm: none;
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.06);
   --shadow-accent: none;
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 22px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
 
   --pad-screen: 20px;
   --pad-card: 18px;
@@ -175,7 +175,7 @@ a { color: var(--text-link); }
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 .money--income { color: var(--success); }
 .money--expense { color: var(--danger); }
@@ -194,7 +194,7 @@ a { color: var(--text-link); }
 }
 /* Title takes the slack so any trailing action/spacer is pushed to the right edge
    consistently across every screen. min-width:0 lets it shrink instead of overflowing. */
-.app-bar__title { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; flex: 1; min-width: 0; }
+.app-bar__title { font-size: 22px; font-weight: 600; letter-spacing: 0; flex: 1; min-width: 0; }
 .app-bar__spacer { flex: 1; }
 
 /* Round icon action in the app bar (e.g. the "+" on Gifts/Goals). Was previously
@@ -301,11 +301,10 @@ button, a, input, select, textarea, [role="button"] { touch-action: manipulation
 
 /* Loading skeleton (subtle, no shadow) */
 .skeleton {
-  background: linear-gradient(100deg, var(--bg) 30%, var(--surface) 50%, var(--bg) 70%);
-  background-size: 200% 100%; animation: shimmer 1.3s ease-in-out infinite;
+  background: var(--hairline); animation: skeletonPulse 1.3s ease-in-out infinite;
   border-radius: var(--radius-md);
 }
-@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes skeletonPulse { 0%,100% { opacity:.45; } 50% { opacity:.8; } }
 
 /* Floating action button — flat teal, generous touch target */
 .fab {
@@ -402,29 +401,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .payment-modal-backdrop {
   position: absolute; inset: 0;
-  background: radial-gradient(circle at 50% 38%, rgba(95, 227, 154, 0.1), transparent 26%), rgba(17, 24, 39, 0.24);
+  background: rgba(17, 24, 39, 0.34);
   backdrop-filter: blur(2px);
   animation: modalBackdropIn 220ms ease-out both;
 }
 .payment-modal-card {
   position: relative; z-index: 1;
   width: min(100%, 318px); padding: 24px 18px 18px; overflow: hidden;
-  border: 1px solid rgba(66, 216, 132, 0.12); border-radius: 24px;
-  background: radial-gradient(circle at 50% 0%, rgba(66, 216, 132, 0.11), transparent 31%), linear-gradient(180deg, #ffffff, #fafafa), #ffffff;
+  border: 0.5px solid var(--hairline); border-radius: var(--radius-lg);
+  background: var(--surface);
   text-align: center;
   box-shadow: 0 22px 58px rgba(17, 24, 39, 0.22);
   transform-origin: center;
   animation: modalCardIn 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.payment-modal-card::before {
-  content: ""; position: absolute; inset: -64px 54px auto; height: 118px; border-radius: 999px;
-  background: rgba(66, 216, 132, 0.14); filter: blur(24px);
-  animation: successGlow 3.4s ease-in-out 420ms infinite;
-}
+.payment-modal-card::before { display:none; }
 .payment-modal-icon {
   position: relative; width: 58px; height: 58px; margin: 0 auto 12px;
   display: grid; place-items: center; border-radius: 50%;
-  background: linear-gradient(145deg, #73eaa7 0%, #42d884 48%, #18aa67 100%);
+  background: var(--success);
   color: #ffffff;
   box-shadow: 0 12px 22px rgba(24, 170, 103, 0.18), 0 0 0 8px rgba(66, 216, 132, 0.13);
   animation: modalIconPop 720ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both, paidIconLoop 3.2s ease-in-out 980ms infinite;

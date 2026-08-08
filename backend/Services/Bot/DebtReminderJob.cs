@@ -36,7 +36,7 @@ public class DebtReminderJob
             return;
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = FinanceCalendar.ToLocal(DateTime.UtcNow).Date;
         var allPending = await _db.Debts
             .Where(d => d.Direction == DebtDirection.Receivable
                         && d.Status != DebtStatus.Paid

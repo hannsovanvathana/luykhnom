@@ -29,10 +29,10 @@ public class FinanceStatsService : IFinanceStatsService
     /// </summary>
     public async Task<string> BuildStatsJsonAsync(long userId, CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var nextMonth = monthStart.AddMonths(1);
-        var since = monthStart.AddMonths(-2);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (monthStart, nextMonth) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
+        var firstLocalMonth = new DateTime(now.Year, now.Month, 1).AddMonths(-2);
+        var (since, _) = FinanceCalendar.MonthRangeUtc(firstLocalMonth.Year, firstLocalMonth.Month);
         var thisMonth = $"{now.Year:D4}-{now.Month:D2}";
 
         // ----- Operating income/expense (exclude financing transfers) -----
@@ -42,12 +42,13 @@ public class FinanceStatsService : IFinanceStatsService
             .ToListAsync(ct);
 
         var months = txs
-            .GroupBy(t => new { t.OccurredAt.Year, t.OccurredAt.Month })
+            .GroupBy(t => FinanceCalendar.ToLocal(t.OccurredAt))
+            .GroupBy(t => new { t.Key.Year, t.Key.Month }, g => g)
             .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month)
             .Select(mg => new
             {
                 month = $"{mg.Key.Year:D4}-{mg.Key.Month:D2}",
-                byCurrency = mg.GroupBy(t => t.Currency).Select(cg => new
+                byCurrency = mg.SelectMany(t => t).GroupBy(t => t.Currency).Select(cg => new
                 {
                     currency = cg.Key,
                     incomeMinor = cg.Where(t => t.Type == TransactionType.Income).Sum(t => t.AmountMinor),

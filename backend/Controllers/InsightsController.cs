@@ -65,7 +65,7 @@ public class InsightsController : ControllerBase
         var userId = GetUserId();
         var since = DateTime.UtcNow.AddMonths(-3);
         var txs = await _db.Transactions
-            .Where(t => t.UserId == userId && t.Type == TransactionType.Expense && t.OccurredAt >= since)
+            .Where(t => t.UserId == userId && t.Type == TransactionType.Expense && !t.IsTransfer && t.OccurredAt >= since)
             .ToListAsync(ct);
 
         var subs = txs
@@ -110,9 +110,10 @@ public class InsightsController : ControllerBase
     public async Task<ActionResult<FinancialReportDto>> FinancialReport(CancellationToken ct)
     {
         var userId = GetUserId();
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var budgetMonth = DateTime.Parse($"{now:yyyy-MM}-01").ToUniversalTime().Date; // matches BudgetsController
+        var generatedAt = DateTime.UtcNow;
+        var now = FinanceCalendar.ToLocal(generatedAt);
+        var (monthStart, monthEnd) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
+        var budgetMonth = FinanceCalendar.BudgetMonth(now.Year, now.Month);
 
         // Financing transfers (debt principal hand-overs + repayments) are flagged IsTransfer:
         // they move real cash (counted below) but are NOT operating income/expense (excluded
@@ -150,8 +151,8 @@ public class InsightsController : ControllerBase
             var curTxs = txs.Where(t => t.Currency == cur).ToList();
             // Operating P&L excludes financing transfers (lending isn't expense, collecting isn't income).
             var op = curTxs.Where(t => !t.IsTransfer).ToList();
-            var monthIncome = op.Where(t => t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
-            var monthExpense = op.Where(t => t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthIncome = op.Where(t => t.Type == TransactionType.Income && t.OccurredAt >= monthStart && t.OccurredAt < monthEnd).Sum(t => t.AmountMinor);
+            var monthExpense = op.Where(t => t.Type == TransactionType.Expense && t.OccurredAt >= monthStart && t.OccurredAt < monthEnd).Sum(t => t.AmountMinor);
             // Cash = ALL transactions incl. transfers — the principal hand-over already moved
             // real cash (lend = cash out, repay/collect = cash in).
             var cashIn = curTxs.Where(t => t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
@@ -193,7 +194,7 @@ public class InsightsController : ControllerBase
 
             // Month operating expense by category, joined with this month's budgets.
             var catSpend = op
-                .Where(t => t.Type == TransactionType.Expense && t.OccurredAt >= monthStart)
+                .Where(t => t.Type == TransactionType.Expense && t.OccurredAt >= monthStart && t.OccurredAt < monthEnd)
                 .GroupBy(t => new { t.CategoryId, Name = t.CategoryName ?? "ផ្សេងៗ" })
                 .Select(g => new { g.Key.CategoryId, g.Key.Name, Spent = g.Sum(t => t.AmountMinor) })
                 .ToList();
@@ -213,7 +214,7 @@ public class InsightsController : ControllerBase
         }
 
         var combinedKhr = TrendAnalytics.CombineNetWorthKhr(netWorthByCurrency, rate);
-        return Ok(new FinancialReportDto(blocks, now, combinedKhr, rate));
+        return Ok(new FinancialReportDto(blocks, generatedAt, combinedKhr, rate));
     }
 
     /// <summary>
@@ -226,9 +227,10 @@ public class InsightsController : ControllerBase
     {
         var userId = GetUserId();
         var now = DateTime.UtcNow;
+        var localNow = FinanceCalendar.ToLocal(now);
         months = Math.Clamp(months, 1, 24);
-        var firstMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc)
-            .AddMonths(-(months - 1));
+        var firstLocalMonth = new DateTime(localNow.Year, localNow.Month, 1).AddMonths(-(months - 1));
+        var (firstMonth, _) = FinanceCalendar.MonthRangeUtc(firstLocalMonth.Year, firstLocalMonth.Month);
 
         var rows = await _db.Transactions
             .Where(t => t.UserId == userId && t.OccurredAt >= firstMonth)

@@ -21,6 +21,10 @@ public class TontineService : ITontineService
 
     public async Task<TontineDto> CreateAsync(long userId, CreateTontineDto dto)
     {
+        if (string.IsNullOrWhiteSpace(dto.Name))
+            throw new ArgumentException("Name is required");
+        if (dto.Name.Trim().Length > 100)
+            throw new ArgumentException("Name cannot exceed 100 characters");
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (!CurrencyRules.IsSupported(currency))
             throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
@@ -33,6 +37,10 @@ public class TontineService : ITontineService
             .ToList();
         if (names.Count < 2)
             throw new ArgumentException("A tontine needs at least 2 members");
+        if (names.Any(n => n.Length > 100))
+            throw new ArgumentException("Member names cannot exceed 100 characters");
+        if (dto.IntervalDays > 3650)
+            throw new ArgumentException("IntervalDays cannot exceed 3650");
 
         var tontine = new Tontine
         {
@@ -41,7 +49,7 @@ public class TontineService : ITontineService
             ContributionMinor = dto.ContributionMinor,
             Currency = currency,
             IntervalDays = dto.IntervalDays <= 0 ? 30 : dto.IntervalDays,
-            StartDate = dto.StartDate == default ? DateTime.UtcNow.Date : dto.StartDate,
+            StartDate = dto.StartDate == default ? FinanceCalendar.ToLocal(DateTime.UtcNow).Date : dto.StartDate,
             CurrentRound = 1,
             CreatedAt = DateTime.UtcNow,
             Members = names.Select((n, i) => new TontineMember

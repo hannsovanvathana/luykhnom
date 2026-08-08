@@ -27,6 +27,7 @@ public partial class TelegramBotHostedService : BackgroundService
     private readonly IServiceScopeFactory _scopes;
     private readonly TelegramOptions _options;
     private readonly ILogger<TelegramBotHostedService> _log;
+    private readonly IDebtLinkToken _debtLinks;
 
     // Debtors who tapped "សងមួយផ្នែក" — their next text message is the partial amount.
     private static readonly ConcurrentDictionary<long, long> _pendingPartial = new();
@@ -109,11 +110,13 @@ public partial class TelegramBotHostedService : BackgroundService
         ITelegramSender sender,
         IServiceScopeFactory scopes,
         IOptions<TelegramOptions> options,
+        IDebtLinkToken debtLinks,
         ILogger<TelegramBotHostedService> log)
     {
         _sender = sender;
         _scopes = scopes;
         _options = options.Value;
+        _debtLinks = debtLinks;
         _log = log;
     }
 
@@ -928,35 +931,29 @@ public partial class TelegramBotHostedService : BackgroundService
         }
 
         // Today's running total for this type+currency (includes the entry just made).
-        var dayStart = DateTime.UtcNow.Date;
-        var dayEnd = dayStart.AddDays(1);
+        var (dayStart, dayEnd) = FinanceCalendar.DayRangeUtc(DateTime.UtcNow);
         var todayTotal = await db.Transactions
             .Where(t => t.UserId == user.Id && t.Type == parsed.Type && t.Currency == parsed.Currency
                         && t.OccurredAt >= dayStart && t.OccurredAt < dayEnd)
             .SumAsync(t => (long?)t.AmountMinor, ct) ?? 0;
 
-        // Soft daily limit: today's spend across both currencies (USD → KHR via the
-        // user's rate) compared to the KHR cap from preferences. Warn, never block.
+        // Soft daily limit is denominated in KHR, so compare only KHR spending. USD is
+        // reported separately and is never silently converted into this threshold.
         if (parsed.Type == TransactionType.Expense)
         {
             var pref = await db.UserPreferences.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.UserId == user.Id, ct);
             if (pref?.DailyLimitMinor is { } limit && limit > 0)
             {
-                var todayByCurrency = await db.Transactions
+                var todayKhr = await db.Transactions
                     .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && !t.IsTransfer
+                                && t.Currency == "KHR"
                                 && t.OccurredAt >= dayStart && t.OccurredAt < dayEnd)
-                    .GroupBy(t => t.Currency)
-                    .Select(g => new { Currency = g.Key, Sum = g.Sum(t => t.AmountMinor) })
-                    .ToListAsync(ct);
-                var usdRate = user.UsdToKhrRate > 0 ? user.UsdToKhrRate : _options.UsdToKhrRate;
-                long spentKhr = 0;
-                foreach (var row in todayByCurrency)
-                    spentKhr += row.Currency == "USD" ? (long)Math.Round(row.Sum * usdRate / 100m) : row.Sum;
-                if (spentKhr > limit)
+                    .SumAsync(t => (long?)t.AmountMinor, ct) ?? 0;
+                if (todayKhr > limit)
                 {
                     splitNote = (splitNote ?? "") +
-                        $"\n⚠️ លើសដែនកំណត់ថ្ងៃនេះ៖ {FormatMinor(spentKhr, "KHR")} / {FormatMinor(limit, "KHR")}";
+                        $"\n⚠️ លើសដែនកំណត់ថ្ងៃនេះ៖ {FormatMinor(todayKhr, "KHR")} / {FormatMinor(limit, "KHR")}";
                 }
             }
         }
@@ -1189,10 +1186,6 @@ public partial class TelegramBotHostedService : BackgroundService
         return $"{minor.ToString("N0", CultureInfo.InvariantCulture)}៛";
     }
 }
-
-
-
-
 
 
 

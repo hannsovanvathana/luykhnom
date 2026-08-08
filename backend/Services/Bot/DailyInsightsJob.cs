@@ -34,9 +34,8 @@ public class DailyInsightsJob
         }
 
         var users = await _db.Users.Where(u => u.TelegramUserId != null).ToListAsync();
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var nextMonth = monthStart.AddMonths(1);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (monthStart, nextMonth) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
         
         var daysInMonth = DateTime.DaysInMonth(now.Year, now.Month);
         var remainingDays = daysInMonth - now.Day + 1;
@@ -46,7 +45,8 @@ public class DailyInsightsJob
             try
             {
                 var transactions = await _db.Transactions
-                    .Where(t => t.UserId == user.Id && t.Currency == "KHR" && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
+                    .Where(t => t.UserId == user.Id && t.Currency == "KHR" && !t.IsTransfer
+                        && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
                     .ToListAsync();
                     
                 var income = transactions.Where(t => t.Type == TransactionType.Income).Sum(t => t.AmountMinor);

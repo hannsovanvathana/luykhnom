@@ -228,5 +228,11 @@ public class TransactionsController : ControllerBase
 
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
-        => await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();
+    {
+        try
+        {
+            return await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();
+        }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
 }

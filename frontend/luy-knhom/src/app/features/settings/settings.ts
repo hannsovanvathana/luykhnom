@@ -7,6 +7,8 @@ import { PrefsService } from '../../core/prefs.service';
 import { TelegramService } from '../../core/telegram.service';
 import { PinLockComponent } from '../shell/pin-lock';
 import { Currency, Preset } from '../../core/models';
+import { financeMonthKey } from '../../core/finance-date';
+import { toMinor } from '../../core/money';
 
 /** Editable preset row — amount in display units (riel / dollars), not minor. */
 interface PresetRow { label: string; amount: number | null; currency: Currency; }
@@ -325,7 +327,7 @@ export class SettingsComponent implements OnInit {
       .filter((r) => r.label.trim() && r.amount != null && r.amount > 0)
       .map((r) => ({
         label: r.label.trim(),
-        amountMinor: r.currency === 'USD' ? Math.round(r.amount! * 100) : Math.round(r.amount!),
+        amountMinor: toMinor(r.amount!, r.currency),
         currency: r.currency,
       }));
 
@@ -418,7 +420,7 @@ export class SettingsComponent implements OnInit {
   }
 
   exportCsv() {
-    const month = new Date().toISOString().slice(0, 7);
+    const month = financeMonthKey();
     this.api.exportTransactionsCsv(month).subscribe({
       next: (blob) => {
         const url = window.URL.createObjectURL(blob);

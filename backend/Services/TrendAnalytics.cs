@@ -33,12 +33,13 @@ public static class TrendAnalytics
     {
         if (months < 1) months = 1;
 
-        var firstMonth = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc)
-            .AddMonths(-(months - 1));
+        var localNow = FinanceCalendar.ToLocal(nowUtc);
+        var firstLocalMonth = new DateTime(localNow.Year, localNow.Month, 1).AddMonths(-(months - 1));
+        var (firstMonth, _) = FinanceCalendar.MonthRangeUtc(firstLocalMonth.Year, firstLocalMonth.Month);
 
         // Ordered list of "yyyy-MM" keys covering the whole window.
         var monthKeys = Enumerable.Range(0, months)
-            .Select(i => firstMonth.AddMonths(i))
+            .Select(i => firstLocalMonth.AddMonths(i))
             .Select(MonthKey)
             .ToList();
 
@@ -48,7 +49,7 @@ public static class TrendAnalytics
         var result = new List<CurrencyTrend>();
         foreach (var cg in op.GroupBy(t => t.Currency).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var agg = cg.GroupBy(t => MonthKey(t.OccurredAt))
+            var agg = cg.GroupBy(t => MonthKey(FinanceCalendar.ToLocal(t.OccurredAt)))
                 .ToDictionary(
                     g => g.Key,
                     g => (
@@ -82,7 +83,7 @@ public static class TrendAnalytics
         foreach (var (currency, netWorthMinor) in blocks)
         {
             combined += currency == "USD"
-                ? (long)Math.Round(netWorthMinor * usdToKhrRate)
+                ? MoneyMath.UsdCentsToKhr(netWorthMinor, usdToKhrRate)
                 : netWorthMinor;
         }
         return combined;

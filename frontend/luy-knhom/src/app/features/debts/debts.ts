@@ -146,7 +146,7 @@ import { TelegramService } from '../../core/telegram.service';
     .dash__card--danger .dash__val { color:var(--danger); }
     .dash__lbl { font-size:12px; color:var(--text-muted); font-weight:500; font-family:var(--font-app); }
     .dash__vals { display:flex; flex-direction:column; gap:2px; margin-top:2px; }
-    .dash__val { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }
+    .dash__val { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:0; }
 
     /* Three equal-width tabs, no dots — labels share the row evenly and never
        clip. Active tab is conveyed by its soft-colored background + text. */
@@ -185,7 +185,7 @@ import { TelegramService } from '../../core/telegram.service';
     .row__avatar {
       width:40px; height:40px; border-radius:50%; flex-shrink:0;
       display:flex; align-items:center; justify-content:center;
-      font-size:14px; font-weight:600; letter-spacing:-0.02em;
+      font-size:14px; font-weight:600; letter-spacing:0;
     }
     .row__avatar--income { background:var(--success-soft); color:var(--success); }
     .row__avatar--expense { background:var(--danger-soft); color:var(--danger); }

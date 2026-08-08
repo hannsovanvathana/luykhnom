@@ -24,8 +24,9 @@ public class DailyDigestService
 
         if (!sender.IsEnabled) return;
 
-        var yesterday = DateTime.UtcNow.Date.AddDays(-1);
-        var today = DateTime.UtcNow.Date;
+        var (today, _) = FinanceCalendar.DayRangeUtc(DateTime.UtcNow);
+        var yesterday = today.AddDays(-1);
+        var localToday = FinanceCalendar.ToLocal(DateTime.UtcNow).Date;
 
         var users = await db.Users
             .Where(u => u.TelegramUserId != null)
@@ -41,7 +42,8 @@ public class DailyDigestService
             try
             {
                 var expenses = await db.Transactions
-                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && t.OccurredAt >= yesterday && t.OccurredAt < today)
+                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && !t.IsTransfer
+                        && t.OccurredAt >= yesterday && t.OccurredAt < today)
                     .GroupBy(t => t.Currency)
                     .Select(g => new { Currency = g.Key, Total = g.Sum(x => x.AmountMinor) })
                     .ToListAsync();
@@ -58,8 +60,8 @@ public class DailyDigestService
                 }
 
                 // Quick look at remaining budget for current month
-                var targetMonth = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-                var nextMonth = targetMonth.AddMonths(1);
+                var targetMonth = FinanceCalendar.BudgetMonth(localToday.Year, localToday.Month);
+                var (monthStart, nextMonth) = FinanceCalendar.MonthRangeUtc(localToday.Year, localToday.Month);
 
                 var budgets = await db.Budgets
                     .Include(b => b.Category)
@@ -73,7 +75,8 @@ public class DailyDigestService
                     {
                         var spent = await db.Transactions
                             .Where(t => t.UserId == user.Id && t.CategoryId == b.CategoryId && t.Type == TransactionType.Expense
-                                && t.Currency == b.Currency && t.OccurredAt >= targetMonth && t.OccurredAt < nextMonth)
+                                && t.Currency == b.Currency && !t.IsTransfer
+                                && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
                             .SumAsync(t => (long?)t.AmountMinor) ?? 0;
                         
                         var remaining = b.AmountMinor - spent;
@@ -102,8 +105,7 @@ public class DailyDigestService
 
         if (!sender.IsEnabled) return;
 
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var (today, tomorrow) = FinanceCalendar.DayRangeUtc(DateTime.UtcNow);
         var weekAgo = today.AddDays(-7);
 
         var users = await db.Users.Where(u => u.TelegramUserId != null).ToListAsync();

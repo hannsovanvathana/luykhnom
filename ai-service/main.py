@@ -1,5 +1,8 @@
 import io
+import logging
+import os
 import sys
+from asyncio import Lock
 
 # Windows consoles default to cp1252, which can't print Khmer text — a debug
 # print() would then 500 the whole request. Force UTF-8 (replace on failure).
@@ -8,20 +11,55 @@ for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
 
 import soundfile as sf
-from fastapi import FastAPI, Form, File, UploadFile
+from fastapi import FastAPI, Form, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from voxcpm import VoxCPM
 from faster_whisper import WhisperModel
 
 app = FastAPI(title="LuyKnhom AI Voice Service")
 
+logger = logging.getLogger("luyknhom.ai")
+MAX_UPLOAD_BYTES = int(os.getenv("AI_MAX_UPLOAD_BYTES", str(20 * 1024 * 1024)))
+MAX_TTS_CHARACTERS = int(os.getenv("AI_MAX_TTS_CHARACTERS", "2000"))
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("AI_ALLOWED_ORIGINS", "http://localhost:4200,http://127.0.0.1:4200").split(",")
+    if origin.strip()
+]
+api_key = os.getenv("AI_SERVICE_API_KEY", "").strip()
+inference_lock = Lock()
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
+
+
+@app.middleware("http")
+async def authenticate(request: Request, call_next):
+    if api_key and request.url.path != "/health" and request.headers.get("X-API-Key") != api_key:
+        return Response(status_code=401, content="Unauthorized")
+    return await call_next(request)
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+async def read_upload(upload: UploadFile, allowed_types: set[str]) -> bytes:
+    if upload.content_type not in allowed_types:
+        raise HTTPException(status_code=415, detail="Unsupported media type")
+    data = await upload.read(MAX_UPLOAD_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="The uploaded file is too large")
+    return data
 
 print("Loading VoxCPM TTS model...")
 # VoxCPM automatically selects CUDA if available
@@ -54,14 +92,18 @@ async def text_to_speech(text: str = Form(...)):
     """
     Generate realistic Khmer voice from text using VoxCPM.
     """
-    print(f"Generating TTS for: {text}")
+    text = text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text is required")
+    if len(text) > MAX_TTS_CHARACTERS:
+        raise HTTPException(status_code=413, detail="Text is too long")
+    logger.info("Generating TTS for %d characters", len(text))
     # inference_timesteps controls speed vs quality. 10-20 is a good balance.
     # NOTE: this voxcpm version has no `seed` kwarg — passing one 500s the request.
-    wav = tts_model.generate(
-        text=text,
-        cfg_value=2.0,
-        inference_timesteps=15
-    )
+    async with inference_lock:
+        wav = await run_in_threadpool(
+            lambda: tts_model.generate(text=text, cfg_value=2.0, inference_timesteps=15)
+        )
     
     # Write to a bytes buffer as Ogg/Vorbis
     buffer = io.BytesIO()
@@ -86,11 +128,21 @@ async def remove_background(image: UploadFile = File(...)):
         print("Loading rembg (u2net) model...")
         _rembg_session = new_session("u2net")  # first call downloads ~170MB once
 
-    data = await image.read()
-    cut = remove(PILImage.open(io.BytesIO(data)).convert("RGBA"), session=_rembg_session)
+    data = await read_upload(image, {"image/jpeg", "image/png", "image/webp"})
 
-    white = PILImage.new("RGBA", cut.size, (255, 255, 255, 255))
-    out = PILImage.alpha_composite(white, cut).convert("RGB")
+    def process_image():
+        PILImage.MAX_IMAGE_PIXELS = 40_000_000
+        with PILImage.open(io.BytesIO(data)) as source:
+            source.load()
+            cut = remove(source.convert("RGBA"), session=_rembg_session)
+        white = PILImage.new("RGBA", cut.size, (255, 255, 255, 255))
+        return PILImage.alpha_composite(white, cut).convert("RGB")
+
+    try:
+        async with inference_lock:
+            out = await run_in_threadpool(process_image)
+    except (OSError, ValueError, PILImage.DecompressionBombError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid image") from exc
 
     buffer = io.BytesIO()
     out.save(buffer, format="PNG")
@@ -103,16 +155,22 @@ async def speech_to_text(audio: UploadFile = File(...)):
     """
     Transcribe audio (from Telegram) to text using Whisper.
     """
-    audio_data = await audio.read()
+    audio_data = await read_upload(audio, {
+        "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav",
+        "audio/webm", "application/ogg", "application/octet-stream"
+    })
     buffer = io.BytesIO(audio_data)
     
     # Whisper can transcribe from a file-like object
-    segments, info = stt_model.transcribe(buffer, beam_size=5, language="km")
+    def transcribe():
+        segments, _ = stt_model.transcribe(buffer, beam_size=5, language="km")
+        return " ".join(segment.text for segment in segments).strip()
+
+    async with inference_lock:
+        transcription = await run_in_threadpool(transcribe)
+    logger.info("Transcribed audio to %d characters", len(transcription))
     
-    transcription = " ".join([segment.text for segment in segments])
-    print(f"Transcribed: {transcription}")
-    
-    return {"text": transcription.strip()}
+    return {"text": transcription}
 
 
 if __name__ == "__main__":

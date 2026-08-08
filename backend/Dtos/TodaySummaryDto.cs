@@ -7,8 +7,15 @@ public record TodaySummaryDto(
     long TotalSpentMinor,
     string Currency,
     int TransactionCount,
-    IReadOnlyList<CategorySpendingDto> TopCategories
+    IReadOnlyList<CategorySpendingDto> TopCategories,
+    decimal UsdToKhrRate,
+    IReadOnlyList<TodayCurrencySummaryDto> Currencies
 );
+
+public record TodayCurrencySummaryDto(
+    string Currency,
+    long TotalSpentMinor,
+    IReadOnlyList<CategorySpendingDto> TopCategories);
 
 public record CategorySpendingDto(
     string Name,

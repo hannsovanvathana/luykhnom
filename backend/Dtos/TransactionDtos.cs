@@ -74,10 +74,11 @@ public record RecurringBillDto(
     string Currency,
     long? CategoryId,
     int DaysSinceLastPaid,
-    double EstimatedMonthlyCost);
+    long EstimatedMonthlyCostMinor);
 
 public record CashFlowProjectionDto(
     long TotalBalanceKhr,
     long TotalUpcomingBillsKhr,
     long SafeToSpendKhr,
+    decimal UsdToKhrRate,
     IReadOnlyList<RecurringBillDto> UpcomingBills);

@@ -38,10 +38,13 @@ public class WalletController : ControllerBase
 
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Delete(long id)
-        => await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound();
+    {
+        try { return await _service.DeleteAsync(User.GetUserId(), id) ? NoContent() : NotFound(); }
+        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+    }
 
     [HttpGet("{id:long}/transactions")]
-    public async Task<ActionResult<IReadOnlyList<TransactionDto>>> Transactions(long id)
+    public async Task<ActionResult<IReadOnlyList<WalletActivityDto>>> Transactions(long id)
     {
         var txns = await _service.GetTransactionsAsync(User.GetUserId(), id);
         return txns is null ? NotFound() : Ok(txns);

@@ -42,7 +42,8 @@ public class SubscriptionDetectorJob
             try
             {
                 var transactions = await _db.Transactions
-                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense && t.OccurredAt >= threeMonthsAgo)
+                    .Where(t => t.UserId == user.Id && t.Type == TransactionType.Expense
+                        && !t.IsTransfer && t.OccurredAt >= threeMonthsAgo)
                     .ToListAsync();
                     
                 // Group by amount and category to find recurring patterns
@@ -60,7 +61,7 @@ public class SubscriptionDetectorJob
                     if (daysSinceLast >= 25 && daysSinceLast <= 35)
                     {
                         var amountText = group.Key.Currency == "USD" 
-                            ? $"${group.Key.AmountMinor / 100.0:N2}" 
+                            ? $"${group.Key.AmountMinor / 100m:N2}"
                             : $"{group.Key.AmountMinor:N0}៛";
                             
                         var name = !string.IsNullOrWhiteSpace(lastPayment.Note) ? lastPayment.Note : "វិក្កយបត្រ (Bill)";

@@ -6,7 +6,7 @@ import {
   Currency,
   CategoryDto, CreateTransaction, DebtDetail, DebtDto, KhqrResult, MonthlySummary,
   NotificationDto, PersonDto, ReminderResult, TransactionDto, TxType, UserDto, GoalDto, CreateGoalDto, UpdateGoalDto,
-  TontineDto, CreateTontine, WalletDto, CreateWallet, UpdateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
+  TontineDto, CreateTontine, WalletDto, WalletActivityDto, CreateWallet, UpdateWallet, CreateTransfer, SubscriptionDto, FinancialReportDto,
   BalanceSheetDto, ProfitAndLossDto, CashFlowProjectionDto, ReceiptParsedResult, TrendsDto,
   GiftDto, CreateGiftDto, GiftReciprocityDto, ProductDto, SaveProduct
 } from './models';
@@ -288,8 +288,8 @@ export class ApiService {
   deleteWallet(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/wallets/${id}`);
   }
-  walletTransactions(id: number): Observable<TransactionDto[]> {
-    return this.http.get<TransactionDto[]>(`${this.base}/wallets/${id}/transactions`);
+  walletTransactions(id: number): Observable<WalletActivityDto[]> {
+    return this.http.get<WalletActivityDto[]>(`${this.base}/wallets/${id}/transactions`);
   }
   createTransfer(dto: CreateTransfer): Observable<unknown> {
     return this.http.post(`${this.base}/wallets/transfer`, dto);

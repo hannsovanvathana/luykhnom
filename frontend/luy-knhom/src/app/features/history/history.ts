@@ -4,9 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
-import { CategoryDto, TransactionDto, TxType } from '../../core/models';
-import { formatMoney } from '../../core/money';
+import { CategoryDto, Currency, TransactionDto, TxType, WalletDto } from '../../core/models';
+import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
+import { financeMonthKey } from '../../core/finance-date';
 
 type TypeFilter = 'All' | TxType;
 
@@ -37,6 +38,12 @@ type TypeFilter = 'All' | TxType;
       <button class="seg__b" [class.seg__b--expense]="typeFilter() === 'Expense'" (click)="typeFilter.set('Expense')">ចំណាយ</button>
     </div>
 
+    <div class="seg currency-filter" aria-label="Filter by currency">
+      <button class="seg__b" [class.seg__b--on]="currencyFilter() === 'ALL'" (click)="currencyFilter.set('ALL')">ទាំងអស់</button>
+      <button class="seg__b" [class.seg__b--on]="currencyFilter() === 'KHR'" (click)="currencyFilter.set('KHR')">KHR</button>
+      <button class="seg__b" [class.seg__b--on]="currencyFilter() === 'USD'" (click)="currencyFilter.set('USD')">USD</button>
+    </div>
+
     <!-- search + category -->
     <input class="field search" [ngModel]="query()" (ngModelChange)="query.set($event)" placeholder="ស្វែងរក​ចំណាំ…" />
 
@@ -46,6 +53,14 @@ type TypeFilter = 'All' | TxType;
         <button class="chip" [class.chip--on]="categoryId() === c.id" (click)="categoryId.set(c.id)">{{ c.nameKh }}</button>
       }
     </div>
+    @if (wallets().length) {
+      <div class="chips wallet-chips" aria-label="Filter by wallet">
+        <button class="chip" [class.chip--on]="walletId() === null" (click)="walletId.set(null)">គ្រប់កាបូប</button>
+        @for (w of wallets(); track w.id) {
+          <button class="chip" [class.chip--on]="walletId() === w.id" (click)="walletId.set(w.id)">{{ w.name }}</button>
+        }
+      </div>
+    }
 
     @if (loading()) {
       <p class="muted">កំពុងផ្ទុក…</p>
@@ -57,13 +72,18 @@ type TypeFilter = 'All' | TxType;
     } @else {
       <div class="sumbar">
         <span>{{ filtered().length }} ប្រតិបត្តិការ</span>
+        <span class="sumbar__totals">
+          @for (s of totals(); track s.currency) {
+            <span><span class="money money--income">+{{ fmt(s.income, s.currency) }}</span> <span class="money money--expense">−{{ fmt(s.expense, s.currency) }}</span></span>
+          }
+        </span>
       </div>
       <div class="list">
         @for (t of filtered(); track t.id) {
-          <button class="row hairline-b" (click)="edit(t)">
+          <button class="row hairline-b" (click)="edit(t)" [disabled]="t.isTransfer">
             <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
             <div class="row__main">
-              <div class="row__cat">{{ t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ') }}</div>
+              <div class="row__cat">{{ t.isTransfer ? 'ផ្ទេរប្រាក់' : (t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ')) }}</div>
               <div class="row__sub">
                 <span>{{ t.occurredAt | date:'d MMM' }}</span>
                 @if (t.note) { <span class="dot">·</span><span class="row__note">{{ t.note }}</span> }
@@ -89,8 +109,10 @@ type TypeFilter = 'All' | TxType;
     .month__nav:disabled { opacity:.3; cursor:not-allowed; }
 
     .search { margin:var(--space-3) 0; }
+    .currency-filter { margin-top:var(--space-2); }
 
     .chips { display:flex; gap:var(--space-2); overflow-x:auto; padding-bottom:var(--space-3); }
+    .wallet-chips { padding-top:0; }
     .chip {
       flex:0 0 auto; border:0.5px solid var(--hairline); background:var(--surface); color:var(--text-muted);
       padding:7px 13px; border-radius:999px; font-size:12.5px; font-weight:500; cursor:pointer;
@@ -99,7 +121,8 @@ type TypeFilter = 'All' | TxType;
     .chip--on { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
 
     .muted { color:var(--text-muted); font-size:14px; padding:var(--space-4) 0; text-align:center; }
-    .sumbar { color:var(--text-muted); font-size:12px; margin:var(--space-2) 0 var(--space-2); }
+    .sumbar { color:var(--text-muted); font-size:12px; margin:var(--space-2) 0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; }
+    .sumbar__totals { display:flex; flex-wrap:wrap; gap:4px 12px; }
 
     .list { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); overflow:hidden; }
     .row {
@@ -108,6 +131,7 @@ type TypeFilter = 'All' | TxType;
       text-align:left; cursor:pointer; font-family:var(--font-app); transition:background .1s;
     }
     .row:last-child { border-bottom:none; }
+    .row:disabled { cursor:default; opacity:1; }
     .row:active { background:var(--bg); }
     .row__chip {
       width:40px; height:40px; border-radius:12px; flex-shrink:0;
@@ -132,13 +156,16 @@ export class HistoryComponent implements OnInit {
   protected monthDate = signal<Date>(new Date());
   protected typeFilter = signal<TypeFilter>('All');
   protected categoryId = signal<number | null>(null);
+  protected currencyFilter = signal<'ALL' | Currency>('ALL');
   protected query = signal('');
   protected loading = signal(true);
   protected txs = signal<TransactionDto[]>([]);
+  protected wallets = signal<WalletDto[]>([]);
+  protected walletId = signal<number | null>(null);
 
-  private monthStr = computed(() => this.monthDate().toISOString().slice(0, 7));
+  private monthStr = computed(() => financeMonthKey(this.monthDate()));
 
-  protected atCurrentMonth = computed(() => this.monthStr() >= new Date().toISOString().slice(0, 7));
+  protected atCurrentMonth = computed(() => this.monthStr() >= financeMonthKey());
 
   protected usedCategories = computed<CategoryDto[]>(() => {
     const seen = new Map<number, CategoryDto>();
@@ -155,16 +182,30 @@ export class HistoryComponent implements OnInit {
   protected filtered = computed(() => {
     const tf = this.typeFilter();
     const cat = this.categoryId();
+    const cur = this.currencyFilter();
+    const walletId = this.walletId();
     const q = this.query().trim().toLowerCase();
     return this.txs().filter((t) => {
       if (tf !== 'All' && t.type !== tf) return false;
       if (cat !== null && t.categoryId !== cat) return false;
+      if (cur !== 'ALL' && t.amount.currency !== cur) return false;
+      if (walletId !== null && t.walletId !== walletId) return false;
       if (q && !(t.note || '').toLowerCase().includes(q) && !(t.categoryNameKh || '').toLowerCase().includes(q)) return false;
       return true;
     });
   });
 
-  ngOnInit(): void { this.load(); }
+  protected totals = computed(() => (['KHR', 'USD'] as Currency[]).map((currency) => ({
+    currency,
+    income: this.filtered().filter((t) => t.amount.currency === currency && t.type === 'Income').reduce((s, t) => s + t.amount.amountMinor, 0),
+    expense: this.filtered().filter((t) => t.amount.currency === currency && t.type === 'Expense').reduce((s, t) => s + t.amount.amountMinor, 0),
+  })).filter((s) => s.income !== 0 || s.expense !== 0));
+  protected fmt = (minor: number, currency: Currency) => formatMinor(minor, currency);
+
+  ngOnInit(): void {
+    this.load();
+    this.api.listWallets().subscribe({ next: (wallets) => this.wallets.set(wallets), error: () => {} });
+  }
 
   private load(): void {
     this.loading.set(true);

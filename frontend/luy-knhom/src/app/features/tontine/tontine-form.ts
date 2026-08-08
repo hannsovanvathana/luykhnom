@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { Currency } from '../../core/models';
+import { toMinor } from '../../core/money';
 
 /** Full page: /tontine/new — create a rotating savings group (ឆេតៀម). */
 @Component({
@@ -108,9 +109,7 @@ export class TontineFormComponent {
     if (this.fContribution <= 0) { this.err.set('សូមបញ្ចូលប្រាក់ចូល'); return; }
     if (names.length < 2) { this.err.set('ត្រូវការសមាជិកយ៉ាងតិច ២ នាក់'); return; }
 
-    const contributionMinor = this.fCurrency === 'USD'
-      ? Math.round(this.fContribution * 100)
-      : Math.round(this.fContribution);
+    const contributionMinor = toMinor(this.fContribution, this.fCurrency);
 
     this.busy.set(true);
     this.err.set(null);

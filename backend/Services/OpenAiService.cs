@@ -623,6 +623,7 @@ public class OpenAiService : IAiService
         try
         {
             using var client = _httpClientFactory.CreateClient();
+            AddAiServiceApiKey(client);
             using var content = new MultipartFormDataContent();
             using var fileContent = new ByteArrayContent(oggData);
             fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("audio/ogg");
@@ -649,6 +650,7 @@ public class OpenAiService : IAiService
         try
         {
             using var client = _httpClientFactory.CreateClient();
+            AddAiServiceApiKey(client);
             var content = new FormUrlEncodedContent(new[]
             {
                 new KeyValuePair<string, string>("text", text)
@@ -664,6 +666,13 @@ public class OpenAiService : IAiService
             _log.LogError(ex, "Failed to call /tts on python AI service.");
             return null;
         }
+    }
+
+    private void AddAiServiceApiKey(HttpClient client)
+    {
+        var key = _config["AiServiceApiKey"];
+        if (!string.IsNullOrWhiteSpace(key) && !key.StartsWith("YOUR_", StringComparison.Ordinal))
+            client.DefaultRequestHeaders.Add("X-API-Key", key);
     }
 }
 

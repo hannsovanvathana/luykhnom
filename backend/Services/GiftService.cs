@@ -2,6 +2,7 @@ using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace LuyKnhom.Api.Services;
 
@@ -21,11 +22,16 @@ public class GiftService : IGiftService
 
     public async Task<GiftDto> CreateAsync(long userId, CreateGiftDto dto)
     {
+        await using var dbTransaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (!CurrencyRules.IsSupported(currency))
             throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
         if (dto.AmountMinor <= 0)
             throw new ArgumentException("AmountMinor must be positive");
+        if (dto.EventName?.Length > 100)
+            throw new ArgumentException("Event name cannot exceed 100 characters");
+        if (dto.Note?.Length > 500)
+            throw new ArgumentException("Note cannot exceed 500 characters");
 
         var person = await ResolvePersonAsync(userId, dto.PersonId, dto.PersonName);
 
@@ -68,6 +74,7 @@ public class GiftService : IGiftService
         };
         _db.Gifts.Add(gift);
         await _db.SaveChangesAsync();
+        await dbTransaction.CommitAsync();
 
         return Map(gift, person.Name);
     }
@@ -142,6 +149,8 @@ public class GiftService : IGiftService
         var name = personName?.Trim();
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Provide a PersonId or PersonName");
+        if (name.Length > 100)
+            throw new ArgumentException("Person name cannot exceed 100 characters");
 
         var byName = await _db.Persons.FirstOrDefaultAsync(p => p.UserId == userId && p.Name == name);
         if (byName is not null) return byName;

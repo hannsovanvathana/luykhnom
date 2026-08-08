@@ -96,7 +96,7 @@ import { TelegramService } from '../../core/telegram.service';
 
     .pin-title {
       font-size:22px; font-weight:600; line-height:1.3; margin:0;
-      letter-spacing:-0.01em; text-align:center;
+      letter-spacing:0; text-align:center;
     }
     .pin-msg {
       min-height:20px; margin:6px 0 var(--space-5);

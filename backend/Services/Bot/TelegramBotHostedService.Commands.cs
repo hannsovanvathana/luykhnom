@@ -16,8 +16,16 @@ public partial class TelegramBotHostedService
     private async Task<Message?> HandleStartAsync(long chatId, long fromId, string payload, CancellationToken ct)
     {
         payload = payload.Trim();
-        if (payload.StartsWith("debt_") && long.TryParse(payload[5..], out var debtId))
+        if (payload.StartsWith("debt_", StringComparison.Ordinal))
         {
+            var parts = payload[5..].Split('_', 2);
+            if (parts.Length != 2 || !long.TryParse(parts[0], out var debtId) ||
+                !_debtLinks.IsValid(debtId, parts[1]))
+            {
+                return _sender.Client is null ? null : await _sender.Client.SendMessage(
+                    chatId, "តំណបំណុលនេះមិនត្រឹមត្រូវ។ សូមស្នើតំណថ្មីពីម្ចាស់បំណុល។",
+                    cancellationToken: ct);
+            }
             // The debtor just opened the owner's share link — remember their Telegram id
             // on the Person so future automated reminders DM them directly (auto-collect).
             await TryLinkDebtorAsync(debtId, fromId, ct);
@@ -84,26 +92,22 @@ public partial class TelegramBotHostedService
 
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("សមតុល្យ", "menu_balance"),
-            InlineKeyboardButton.WithCallbackData("របាយការណ៍", "menu_report"),
-        });
-        rows.Add(new[]
-        {
+            InlineKeyboardButton.WithCallbackData("កត់ត្រារហ័ស", "menu_quick"),
             InlineKeyboardButton.WithCallbackData("ថ្ងៃនេះ", "menu_today"),
-            InlineKeyboardButton.WithCallbackData("គោលដៅ", "menu_goals"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("ថវិកា", "menu_budget"),
+            InlineKeyboardButton.WithCallbackData("សមតុល្យ", "menu_balance"),
             InlineKeyboardButton.WithCallbackData("បំណុល", "menu_debts"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("កត់ត្រារហ័ស", "menu_quick"),
+            InlineKeyboardButton.WithCallbackData("របាយការណ៍", "menu_report"),
+            InlineKeyboardButton.WithCallbackData("ថវិកា", "menu_budget"),
         });
         rows.Add(new[]
         {
-            InlineKeyboardButton.WithCallbackData("សួរ AI", "menu_ask"),
+            InlineKeyboardButton.WithCallbackData("គោលដៅ", "menu_goals"),
             InlineKeyboardButton.WithCallbackData("ជំនួយ", "menu_help"),
         });
         return new InlineKeyboardMarkup(rows);
@@ -238,9 +242,8 @@ public partial class TelegramBotHostedService
         if (user is null)
             return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
 
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var nextMonth = monthStart.AddMonths(1);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (monthStart, nextMonth) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
 
         var budgets = await db.Budgets
             .Include(b => b.Category)
@@ -364,12 +367,12 @@ public partial class TelegramBotHostedService
             return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
         }
 
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var nextMonth = monthStart.AddMonths(1);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (monthStart, nextMonth) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
 
         var rows = await db.Transactions
-            .Where(t => t.UserId == user.Id && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
+            .Where(t => t.UserId == user.Id && !t.IsTransfer
+                && t.OccurredAt >= monthStart && t.OccurredAt < nextMonth)
             .GroupBy(t => new { t.Currency, t.Type })
             .Select(g => new { g.Key.Currency, g.Key.Type, Sum = g.Sum(t => t.AmountMinor) })
             .ToListAsync(ct);
@@ -402,11 +405,11 @@ public partial class TelegramBotHostedService
         if (user is null)
             return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
 
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (monthStart, _) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
 
         var txs = await db.Transactions.Where(t => t.UserId == user.Id)
-            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt }).ToListAsync(ct);
+            .Select(t => new { t.Type, t.Currency, t.AmountMinor, t.OccurredAt, t.IsTransfer }).ToListAsync(ct);
         var debts = await db.Debts.Include(d => d.Payments)
             .Where(d => d.UserId == user.Id && d.Status != DebtStatus.Cancelled).ToListAsync(ct);
 
@@ -420,8 +423,8 @@ public partial class TelegramBotHostedService
         {
             var income = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income).Sum(t => t.AmountMinor);
             var expense = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense).Sum(t => t.AmountMinor);
-            var monthInc = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
-            var monthExp = txs.Where(t => t.Currency == cur && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthInc = txs.Where(t => t.Currency == cur && !t.IsTransfer && t.Type == TransactionType.Income && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
+            var monthExp = txs.Where(t => t.Currency == cur && !t.IsTransfer && t.Type == TransactionType.Expense && t.OccurredAt >= monthStart).Sum(t => t.AmountMinor);
             var cash = income - expense;
 
             long receivable = 0, payable = 0, arOverdue = 0, apOverdue = 0;
@@ -457,8 +460,7 @@ public partial class TelegramBotHostedService
             return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
         }
 
-        var dayStart = DateTime.UtcNow.Date;
-        var dayEnd = dayStart.AddDays(1);
+        var (dayStart, dayEnd) = FinanceCalendar.DayRangeUtc(DateTime.UtcNow);
 
         var txs = await db.Transactions
             .Include(t => t.Category)
@@ -591,8 +593,8 @@ public partial class TelegramBotHostedService
         var user = await db.Users.FirstOrDefaultAsync(u => u.TelegramUserId == telegramUserId, ct);
         if (user is null) return await _sender.Client.SendMessage(chatId, "សូមបើកកម្មវិធី លុយខ្ញុំ ម្ដងសិន ដើម្បីភ្ជាប់គណនី។", cancellationToken: ct);
 
-        var now = DateTime.UtcNow;
-        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (monthStart, _) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
         
         var txs = await db.Transactions
             .Include(t => t.Category)

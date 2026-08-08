@@ -17,5 +17,9 @@ export function formatMinor(amountMinor: number, currency: Currency): string {
 
 /** Convert a user-typed major amount into integer minor units. */
 export function toMinor(amount: number, currency: Currency): number {
-  return currency === 'USD' ? Math.round(amount * 100) : Math.round(amount);
+  if (!Number.isFinite(amount)) return 0;
+  const scale = currency === 'USD' ? 100 : 1;
+  // Offset by the value's floating-point precision before rounding (for example,
+  // 1.005 must become 101 cents, not 100).
+  return Math.round((amount + Math.sign(amount) * Number.EPSILON * Math.abs(amount)) * scale);
 }

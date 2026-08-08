@@ -7,6 +7,7 @@ import { ApiService } from '../../core/api.service';
 import { PrefsService } from '../../core/prefs.service';
 import { Currency, SubscriptionDto, TransactionDto, TxType } from '../../core/models';
 import { formatMinor } from '../../core/money';
+import { financeMonthKey } from '../../core/finance-date';
 
 interface Slice {
   label: string;
@@ -194,8 +195,8 @@ export class InsightsComponent implements OnInit {
   protected txs = signal<TransactionDto[]>([]);
   protected prevTxs = signal<TransactionDto[]>([]);
 
-  private monthStr = computed(() => this.monthDate().toISOString().slice(0, 7));
-  protected atCurrentMonth = computed(() => this.monthStr() >= new Date().toISOString().slice(0, 7));
+  private monthStr = computed(() => financeMonthKey(this.monthDate()));
+  protected atCurrentMonth = computed(() => this.monthStr() >= financeMonthKey());
 
   protected fmt = (minor: number) => formatMinor(minor, this.currency());
   protected fmtCur = (minor: number, cur: Currency) => formatMinor(minor, cur);
@@ -258,7 +259,7 @@ export class InsightsComponent implements OnInit {
     this.loading.set(true);
     const prevD = new Date(this.monthDate());
     prevD.setMonth(prevD.getMonth() - 1);
-    const prev = prevD.toISOString().slice(0, 7);
+    const prev = financeMonthKey(prevD);
     forkJoin([this.api.listTransactions(this.monthStr()), this.api.listTransactions(prev)]).subscribe({
       next: ([cur, p]) => {
         this.txs.set(cur);

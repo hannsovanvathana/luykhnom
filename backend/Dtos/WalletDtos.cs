@@ -24,3 +24,11 @@ public record CreateTransferDto(
     long AmountMinor,
     string Currency,
     string? Note);
+
+public record WalletActivityDto(
+    string Key,
+    string Kind,
+    Money Amount,
+    string? CategoryNameKh,
+    string? Note,
+    DateTime OccurredAt);

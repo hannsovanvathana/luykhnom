@@ -10,6 +10,7 @@ import { TelegramService } from '../../core/telegram.service';
 import { CategoryDto, Currency, Preset, TxType, WalletDto } from '../../core/models';
 import { toMinor, formatMinor } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
+import { financeMonthKey } from '../../core/finance-date';
 
 @Component({
   selector: 'app-add-transaction',
@@ -428,8 +429,8 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   /** Build usage counts + most-common amount per category from the last two months. */
   private loadUsageStats(): void {
     const now = new Date();
-    const cur = now.toISOString().slice(0, 7);
-    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 7);
+    const cur = financeMonthKey(now);
+    const prev = financeMonthKey(new Date(now.getFullYear(), now.getMonth() - 1, 15));
     forkJoin([this.api.listTransactions(cur), this.api.listTransactions(prev)]).subscribe({
       next: ([a, b]) => {
         const counts = new Map<number, number>();

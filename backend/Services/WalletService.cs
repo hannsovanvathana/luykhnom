@@ -2,6 +2,7 @@ using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace LuyKnhom.Api.Services;
 
@@ -13,7 +14,7 @@ public interface IWalletService
     Task<bool> DeleteAsync(long userId, long id);
     Task<TransferDto> CreateTransferAsync(long userId, CreateTransferDto dto);
     Task<bool> ShareAsync(long userId, long walletId, string targetUsername);
-    Task<IReadOnlyList<TransactionDto>?> GetTransactionsAsync(long userId, long walletId);
+    Task<IReadOnlyList<WalletActivityDto>?> GetTransactionsAsync(long userId, long walletId);
 }
 
 public class WalletService : IWalletService
@@ -25,6 +26,13 @@ public class WalletService : IWalletService
     {
         if (string.IsNullOrWhiteSpace(dto.Name))
             throw new ArgumentException("Name is required");
+        if (dto.Name.Trim().Length > 100)
+            throw new ArgumentException("Name cannot exceed 100 characters");
+        if (dto.OpeningBalanceMinor < 0)
+            throw new ArgumentException("Opening balance cannot be negative");
+        var openingCurrency = CurrencyRules.Normalize(dto.Currency);
+        if (!CurrencyRules.IsSupported(openingCurrency))
+            throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
         var w = new Wallet
         {
             UserId = userId,
@@ -38,8 +46,7 @@ public class WalletService : IWalletService
         // Optional opening balance: seed it as an Income row flagged IsTransfer so it counts
         // toward the wallet balance / net worth but is excluded from P&L and income totals
         // (an opening balance isn't earned income). No category needed.
-        var openingCurrency = CurrencyRules.Normalize(dto.Currency);
-        if (dto.OpeningBalanceMinor > 0 && CurrencyRules.IsSupported(openingCurrency))
+        if (dto.OpeningBalanceMinor > 0)
         {
             var rate = openingCurrency == CurrencyRules.Base
                 ? 1m
@@ -121,6 +128,8 @@ public class WalletService : IWalletService
         if (w is null) return null;
         if (string.IsNullOrWhiteSpace(dto.Name))
             throw new ArgumentException("Name is required");
+        if (dto.Name.Trim().Length > 100)
+            throw new ArgumentException("Name cannot exceed 100 characters");
         w.Name = dto.Name.Trim();
         w.Icon = string.IsNullOrWhiteSpace(dto.Icon) ? w.Icon : dto.Icon.Trim();
         await _db.SaveChangesAsync();
@@ -132,11 +141,11 @@ public class WalletService : IWalletService
     {
         var w = await _db.Wallets.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
         if (w is null) return false;
-        // No FK on these columns — clean up references manually.
-        var transfers = await _db.Transfers
-            .Where(t => t.UserId == userId && (t.FromWalletId == id || t.ToWalletId == id))
-            .ToListAsync();
-        _db.Transfers.RemoveRange(transfers);
+        // Removing a transfer would rewrite the surviving wallet's historical balance.
+        var hasTransfers = await _db.Transfers.AnyAsync(t =>
+            t.UserId == userId && (t.FromWalletId == id || t.ToWalletId == id));
+        if (hasTransfers)
+            throw new ArgumentException("A wallet with transfer history cannot be deleted");
 
         var assigned = await _db.Transactions
             .Where(t => t.UserId == userId && t.WalletId == id)
@@ -150,6 +159,7 @@ public class WalletService : IWalletService
 
     public async Task<TransferDto> CreateTransferAsync(long userId, CreateTransferDto dto)
     {
+        await using var dbTransaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (!CurrencyRules.IsSupported(currency))
             throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
@@ -182,6 +192,7 @@ public class WalletService : IWalletService
         };
         _db.Transfers.Add(t);
         await _db.SaveChangesAsync();
+        await dbTransaction.CommitAsync();
         return new TransferDto(t.Id, t.FromWalletId, t.ToWalletId, new Money(t.AmountMinor, t.Currency), t.Note, t.OccurredAt);
     }
 
@@ -205,29 +216,49 @@ public class WalletService : IWalletService
 
     /// <summary>Transactions assigned to one wallet (newest first). Null if the wallet isn't
     /// the user's or shared with them.</summary>
-    public async Task<IReadOnlyList<TransactionDto>?> GetTransactionsAsync(long userId, long walletId)
+    public async Task<IReadOnlyList<WalletActivityDto>?> GetTransactionsAsync(long userId, long walletId)
     {
         var owns = await _db.Wallets.AnyAsync(w => w.Id == walletId && w.UserId == userId);
         var shared = await _db.WalletShares.AnyAsync(ws => ws.WalletId == walletId && ws.UserId == userId);
         if (!owns && !shared) return null;
 
-        return await _db.Transactions
+        var transactions = await _db.Transactions
             .Where(t => t.WalletId == walletId)
-            .OrderByDescending(t => t.OccurredAt).ThenByDescending(t => t.Id)
-            .Select(t => new TransactionDto(
-                t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
-                t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
+            .Select(t => new WalletActivityDto(
+                $"transaction:{t.Id}",
+                t.Type == TransactionType.Income ? "Deposit" : "Withdrawal",
+                new Money(t.AmountMinor, t.Currency),
+                t.Category != null ? t.Category.NameKh : null,
+                t.Note,
+                t.OccurredAt))
             .ToListAsync();
+
+        var transfers = await _db.Transfers
+            .Where(t => t.FromWalletId == walletId || t.ToWalletId == walletId)
+            .Select(t => new WalletActivityDto(
+                $"transfer:{t.Id}:{(t.ToWalletId == walletId ? "in" : "out")}",
+                t.ToWalletId == walletId ? "TransferIn" : "TransferOut",
+                new Money(t.AmountMinor, t.Currency),
+                null,
+                t.Note,
+                t.OccurredAt))
+            .ToListAsync();
+
+        return transactions.Concat(transfers)
+            .OrderByDescending(a => a.OccurredAt)
+            .ThenByDescending(a => a.Key, StringComparer.Ordinal)
+            .ToList();
     }
 
     public async Task<bool> ShareAsync(long userId, long walletId, string targetUsername)
     {
+        if (string.IsNullOrWhiteSpace(targetUsername))
+            throw new ArgumentException("Username is required");
         var owns = await _db.Wallets.AnyAsync(w => w.Id == walletId && w.UserId == userId);
         if (!owns) throw new ArgumentException("Wallet not found or not yours");
 
         // targetUsername could be with or without @
-        targetUsername = targetUsername.TrimStart('@');
+        targetUsername = targetUsername.Trim().TrimStart('@');
         var targetUser = await _db.Users.FirstOrDefaultAsync(u => u.Username == targetUsername);
         if (targetUser is null) throw new ArgumentException($"User @{targetUsername} not found");
 

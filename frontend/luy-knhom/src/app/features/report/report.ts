@@ -3,7 +3,7 @@ import { DatePipe, Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
-import { BalanceSheetDto, ProfitAndLossDto, TrendsDto, FinancialReportDto, TxType } from '../../core/models';
+import { BalanceSheetDto, ProfitAndLossDto, TrendsDto, FinancialReportDto, TxType, Currency } from '../../core/models';
 import { formatMoney, formatMinor } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 import { PrefsService } from '../../core/prefs.service';
@@ -16,16 +16,19 @@ import { PrefsService } from '../../core/prefs.service';
 
     /* Header */
     .dh { display:flex; align-items:center; gap:var(--space-3); margin-bottom:var(--space-4); }
-    .dh__t { font-size:22px; font-weight:700; letter-spacing:-0.02em; flex:1; min-width:0; }
+    .dh__t { font-size:22px; font-weight:600; letter-spacing:0; flex:1; min-width:0; }
 
     /* Segment control */
-    .seg { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:12px; padding:4px; margin-bottom:var(--space-5); gap:4px; }
+    .seg { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:8px; padding:4px; margin-bottom:var(--space-5); gap:4px; }
     .seg__b {
       flex:1; border:none; background:transparent; color:var(--text-muted); padding:10px;
-      border-radius:9px; font-weight:500; cursor:pointer; font-family:var(--font-app);
+      border-radius:6px; font-weight:500; cursor:pointer; font-family:var(--font-app);
       font-size:14px; transition:background 0.15s, color 0.15s;
     }
     .seg__b--on { background:var(--surface); color:var(--accent); }
+    .currency-seg { display:flex; gap:6px; margin:-8px 0 var(--space-4); }
+    .currency-seg__b { flex:1; min-height:40px; border:0.5px solid var(--hairline); border-radius:var(--radius-md); background:var(--surface); color:var(--text-muted); font:600 13px var(--font-app); cursor:pointer; }
+    .currency-seg__b--on { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
 
     /* Dashboard */
     .dash { display:flex; flex-direction:column; gap:var(--space-5); }
@@ -42,7 +45,7 @@ import { PrefsService } from '../../core/prefs.service';
     .dash__card--expense { border-top:3px solid var(--danger); }
     .dash__card--net { border-top:3px solid var(--accent); }
     .dash__lbl { font-size:13px; color:var(--text-muted); margin-bottom:4px; font-weight:500; }
-    .dash__val { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
+    .dash__val { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:0; }
     .dash__card:nth-child(3) .dash__val { font-size:28px; }
 
     /* Sub header */
@@ -76,7 +79,7 @@ import { PrefsService } from '../../core/prefs.service';
       padding:var(--space-5); text-align:center;
     }
     .combined__lbl { font-size:13px; color:var(--text-muted); font-weight:500; }
-    .combined__val { font-size:30px; font-weight:600; letter-spacing:-0.02em; margin-top:4px; text-align:center; color:var(--text); }
+    .combined__val { font-size:30px; font-weight:600; letter-spacing:0; margin-top:4px; text-align:center; color:var(--text); }
     .combined__note { font-size:12px; color:var(--text-muted); margin-top:6px; line-height:1.6; }
 
     /* Trend chart card */
@@ -122,6 +125,13 @@ import { PrefsService } from '../../core/prefs.service';
       <button class="seg__b" [class.seg__b--on]="tab() === 'PL'" (click)="tab.set('PL')">ចំណូលចំណាយ (P&L)</button>
       <button class="seg__b" [class.seg__b--on]="tab() === 'TR'" (click)="tab.set('TR')">និន្នាការ (Trends)</button>
     </div>
+
+    @if (tab() !== 'TR') {
+      <div class="currency-seg" role="group" aria-label="Currency">
+        <button class="currency-seg__b" [class.currency-seg__b--on]="currency() === 'KHR'" (click)="setCurrency('KHR')">KHR · រៀល</button>
+        <button class="currency-seg__b" [class.currency-seg__b--on]="currency() === 'USD'" (click)="setCurrency('USD')">USD · ដុល្លារ</button>
+      </div>
+    }
 
     @if (tab() === 'BS') {
       <div class="dash">
@@ -308,6 +318,7 @@ export class ReportComponent implements OnInit {
   }
 
   tab = signal<'BS' | 'PL' | 'TR'>('BS');
+  currency = signal<Currency>(this.prefs.currency());
   bs = signal<BalanceSheetDto | null>(null);
   pl = signal<ProfitAndLossDto | null>(null);
   trends = signal<TrendsDto | null>(null);
@@ -350,11 +361,21 @@ export class ReportComponent implements OnInit {
     this.loadData();
   }
 
+  setCurrency(currency: Currency): void {
+    if (this.currency() === currency) return;
+    this.currency.set(currency);
+    this.loadCurrencyReports();
+  }
+
   loadData() {
-    const cur = this.prefs.currency();
-    this.api.getBalanceSheet(cur).subscribe({ next: res => this.bs.set(res), error: () => {} });
-    this.api.getProfitAndLoss(cur).subscribe({ next: res => this.pl.set(res), error: () => {} });
+    this.loadCurrencyReports();
     this.api.trends(6).subscribe({ next: res => this.trends.set(res), error: () => {} });
     this.api.financialReport().subscribe({ next: (r) => this.report.set(r), error: () => {} });
+  }
+
+  private loadCurrencyReports(): void {
+    const cur = this.currency();
+    this.api.getBalanceSheet(cur).subscribe({ next: res => this.bs.set(res), error: () => {} });
+    this.api.getProfitAndLoss(cur).subscribe({ next: res => this.pl.set(res), error: () => {} });
   }
 }

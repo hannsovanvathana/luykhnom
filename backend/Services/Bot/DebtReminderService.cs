@@ -29,6 +29,7 @@ public class DebtReminderService : IDebtReminderService
     private readonly ITelegramSender _sender;
     private readonly IConfiguration _config;
     private readonly ILogger<DebtReminderService> _log;
+    private readonly IDebtLinkToken _debtLinks;
 
     private static readonly TimeSpan RemindCooldown = TimeSpan.FromMinutes(30);
 
@@ -37,6 +38,7 @@ public class DebtReminderService : IDebtReminderService
         IKhqrService khqr,
         IKhqrCardRenderer cardRenderer,
         ITelegramSender sender,
+        IDebtLinkToken debtLinks,
         IConfiguration config,
         ILogger<DebtReminderService> log)
     {
@@ -44,6 +46,7 @@ public class DebtReminderService : IDebtReminderService
         _khqr = khqr;
         _cardRenderer = cardRenderer;
         _sender = sender;
+        _debtLinks = debtLinks;
         _config = config;
         _log = log;
     }
@@ -60,7 +63,9 @@ public class DebtReminderService : IDebtReminderService
             return new ReminderResult(ReminderChannel.Skipped, "រកមិនឃើញបំណុលនេះទេ", null, null, null);
         }
 
-        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var paid = debt.Payments
+            .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved)
+            .Sum(p => p.AmountMinor);
         var remaining = debt.PrincipalMinor - paid;
 
         var (canRemind, channel, skipReason) = ReminderDecision.Decide(
@@ -153,7 +158,7 @@ public class DebtReminderService : IDebtReminderService
         var botUsername = _config["Telegram:BotUsername"];
         var link = string.IsNullOrWhiteSpace(botUsername)
             ? ""
-            : $"https://t.me/{botUsername}?start=debt_{debtId}";
+            : $"https://t.me/{botUsername}?start=debt_{debtId}_{_debtLinks.Create(debtId)}";
 
         string? khqrBase64 = null;
         try

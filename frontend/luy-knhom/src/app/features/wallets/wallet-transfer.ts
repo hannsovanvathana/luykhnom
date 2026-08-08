@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
 import { Currency, WalletDto } from '../../core/models';
-import { toMinor } from '../../core/money';
+import { formatMinor, toMinor } from '../../core/money';
 
 /** Full page: /wallets/transfer — move money between two of the user's wallets. */
 @Component({
@@ -41,6 +41,7 @@ import { toMinor } from '../../core/money';
           <option value="USD">USD</option>
         </select>
       </div>
+      <div class="available">មានក្នុងកាបូប: {{ formatMinor(sourceBalance(), tCurrency) }}</div>
     </div>
 
     @if (err()) { <p class="err">{{ err() }}</p> }
@@ -64,6 +65,7 @@ import { toMinor } from '../../core/money';
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .input-with-cur { display:flex; gap:var(--space-2); }
     .cur-select { width:84px; flex-shrink:0; }
+    .available { color:var(--text-muted); font-size:12px; margin-top:5px; }
     .err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
 
     .save {
@@ -86,6 +88,12 @@ export class WalletTransferComponent implements OnInit {
   protected tCurrency: Currency = 'KHR';
   protected busy = signal(false);
   protected err = signal<string | null>(null);
+  protected formatMinor = formatMinor;
+
+  protected sourceBalance(): number {
+    const wallet = this.wallets().find((w) => w.id === Number(this.tFrom));
+    return wallet?.balances.find((b) => b.currency === this.tCurrency)?.amountMinor ?? 0;
+  }
 
   ngOnInit(): void {
     this.api.listWallets().subscribe({
@@ -102,16 +110,21 @@ export class WalletTransferComponent implements OnInit {
     this.router.navigateByUrl('/wallets');
   }
 
-  transfer(): void {
+  async transfer(): Promise<void> {
     if (this.tFrom == null || this.tTo == null) return;
     if (Number(this.tFrom) === Number(this.tTo)) { this.err.set('សូមជ្រើសកាបូបពីរផ្សេងគ្នា'); return; }
     if (this.tAmount <= 0) { this.err.set('សូមបញ្ចូលចំនួន'); return; }
+    const amountMinor = toMinor(this.tAmount, this.tCurrency);
+    if (amountMinor > this.sourceBalance()) { this.err.set('សមតុល្យក្នុងកាបូបមិនគ្រប់គ្រាន់'); return; }
+    const from = this.wallets().find((w) => w.id === Number(this.tFrom))?.name ?? '';
+    const to = this.wallets().find((w) => w.id === Number(this.tTo))?.name ?? '';
+    if (!(await this.tg.confirm(`ផ្ទេរ ${formatMinor(amountMinor, this.tCurrency)} ពី ${from} ទៅ ${to}?`))) return;
     this.busy.set(true);
     this.err.set(null);
     this.api.createTransfer({
       fromWalletId: Number(this.tFrom),
       toWalletId: Number(this.tTo),
-      amountMinor: toMinor(this.tAmount, this.tCurrency),
+      amountMinor,
       currency: this.tCurrency,
     }).subscribe({
       next: () => { this.busy.set(false); this.tg.haptic(); this.back(); },

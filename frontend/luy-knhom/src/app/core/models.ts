@@ -116,6 +116,17 @@ export interface WalletDto {
   balances: Money[];
 }
 
+export type WalletActivityKind = 'Deposit' | 'Withdrawal' | 'TransferIn' | 'TransferOut';
+
+export interface WalletActivityDto {
+  key: string;
+  kind: WalletActivityKind;
+  amount: Money;
+  categoryNameKh?: string | null;
+  note?: string | null;
+  occurredAt: string;
+}
+
 export interface CreateWallet {
   name: string;
   icon: string;
@@ -175,6 +186,14 @@ export interface TodaySummary {
   totalSpentMinor: number;
   currency: Currency;
   transactionCount: number;
+  topCategories: CategorySpending[];
+  usdToKhrRate: number;
+  currencies: TodayCurrencySummary[];
+}
+
+export interface TodayCurrencySummary {
+  currency: Currency;
+  totalSpentMinor: number;
   topCategories: CategorySpending[];
 }
 
@@ -468,12 +487,13 @@ export interface RecurringBillDto {
   currency: Currency;
   categoryId?: number | null;
   daysSinceLastPaid: number;
-  estimatedMonthlyCost: number;
+  estimatedMonthlyCostMinor: number;
 }
 
 export interface CashFlowProjectionDto {
   totalBalanceKhr: number;
   totalUpcomingBillsKhr: number;
   safeToSpendKhr: number;
+  usdToKhrRate: number;
   upcomingBills: RecurringBillDto[];
 }

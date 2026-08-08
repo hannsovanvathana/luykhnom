@@ -433,7 +433,8 @@ public partial class TelegramBotHostedService
                 return;
             }
 
-            var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+            var remaining = debt.PrincipalMinor - debt.Payments
+                .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
             if (remaining <= 0)
             {
                 await bot.AnswerCallbackQuery(cq.Id, "បានសងរួចរាល់ហើយ", cancellationToken: ct);
@@ -534,7 +535,8 @@ public partial class TelegramBotHostedService
                 return;
             }
 
-            var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+            var remaining = debt.PrincipalMinor - debt.Payments
+                .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
             if (remaining <= 0)
             {
                 await bot.AnswerCallbackQuery(cq.Id, "បានសងរួចហើយ", cancellationToken: ct);
@@ -612,7 +614,8 @@ public partial class TelegramBotHostedService
             .FirstOrDefaultAsync(d => d.Id == debtId, ct);
         if (debt is null) return (false, "រកមិនឃើញបំណុលនេះទេ");
 
-        var remaining = debt.PrincipalMinor - debt.Payments.Sum(p => p.AmountMinor);
+        var remaining = debt.PrincipalMinor - debt.Payments
+            .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved).Sum(p => p.AmountMinor);
         if (remaining <= 0) return (false, "បំណុលនេះត្រូវបានសងរួចរាល់ហើយ");
 
         var amount = specifiedAmountMinor is { } a ? Math.Min(a, remaining) : remaining;

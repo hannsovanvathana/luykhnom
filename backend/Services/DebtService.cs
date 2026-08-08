@@ -3,6 +3,7 @@ using LuyKnhom.Api.Dtos;
 using LuyKnhom.Api.Entities;
 using LuyKnhom.Api.Services.Bot;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace LuyKnhom.Api.Services;
 
@@ -46,6 +47,7 @@ public class DebtService : IDebtService
 
     public async Task<DebtDto> CreateAsync(long userId, CreateDebtDto dto)
     {
+        await using var dbTransaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (!CurrencyRules.IsSupported(currency))
             throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
@@ -92,6 +94,7 @@ public class DebtService : IDebtService
         await _db.SaveChangesAsync();
         debt.PrincipalTransactionId = principalTxn.Id;
         await _db.SaveChangesAsync();
+        await dbTransaction.CommitAsync();
 
         if (debt.Direction == DebtDirection.Receivable)
         {
@@ -166,8 +169,8 @@ public class DebtService : IDebtService
         long incomeFromCollection = 0;
         long expenseFromRepayment = 0;
 
-        var now = DateTime.UtcNow;
-        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var now = FinanceCalendar.ToLocal(DateTime.UtcNow);
+        var (startOfMonth, _) = FinanceCalendar.MonthRangeUtc(now.Year, now.Month);
 
         foreach (var d in allDebts)
         {
@@ -213,6 +216,7 @@ public class DebtService : IDebtService
 
     public async Task<DebtDetailDto?> RecordPaymentAsync(long userId, long debtId, RecordPaymentDto dto)
     {
+        await using var dbTransaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var debt = await _db.Debts
             .Include(d => d.Person)
             .Include(d => d.Payments)
@@ -224,6 +228,7 @@ public class DebtService : IDebtService
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (currency != debt.Currency)
             throw new ArgumentException($"Payment currency must match debt currency ({debt.Currency})");
+        EnsurePayableAmount(debt, dto.AmountMinor);
 
         // Post the cash movement as a TRANSFER (cash in/out, but NOT P&L income/expense):
         // a receivable repaid = cash in; paying off a payable = cash out.
@@ -257,7 +262,7 @@ public class DebtService : IDebtService
         };
         _db.DebtPayments.Add(payment);
 
-        if (debt.DueDate.HasValue && debt.DueDate.Value.Date < DateTime.UtcNow.Date)
+        if (debt.DueDate.HasValue && debt.DueDate.Value.Date < FinanceCalendar.ToLocal(DateTime.UtcNow).Date)
             debt.Person.TrustScore = Math.Max(0, debt.Person.TrustScore - 10);
         else
             debt.Person.TrustScore = Math.Min(1000, debt.Person.TrustScore + 15);
@@ -269,17 +274,26 @@ public class DebtService : IDebtService
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
 
         await _db.SaveChangesAsync();
+        await dbTransaction.CommitAsync();
         return await GetAsync(userId, debtId);
     }
 
     public async Task<DebtDetailDto?> SubmitProofAsync(long userId, long debtId, SubmitProofDto dto)
     {
+        await using var dbTransaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var debt = await _db.Debts.FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId);
         if (debt is null) return null;
 
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (currency != debt.Currency)
             throw new ArgumentException($"Payment currency must match debt currency ({debt.Currency})");
+        if (dto.AmountMinor <= 0)
+            throw new ArgumentException("AmountMinor must be positive");
+        if (string.IsNullOrWhiteSpace(dto.ReceiptImageBase64))
+            throw new ArgumentException("Receipt image is required");
+        if (dto.ReceiptImageBase64.Length > 8_000_000)
+            throw new ArgumentException("Receipt image is too large");
+        EnsurePayableAmount(debt, dto.AmountMinor);
 
         var payment = new DebtPayment
         {
@@ -293,11 +307,13 @@ public class DebtService : IDebtService
         };
         _db.DebtPayments.Add(payment);
         await _db.SaveChangesAsync();
+        await dbTransaction.CommitAsync();
         return await GetAsync(userId, debtId);
     }
 
     public async Task<DebtDetailDto?> VerifyPaymentAsync(long userId, long debtId, long paymentId, VerifyPaymentDto dto)
     {
+        await using var dbTransaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var debt = await _db.Debts
             .Include(d => d.Person)
             .Include(d => d.Payments)
@@ -309,6 +325,17 @@ public class DebtService : IDebtService
 
         if (payment.VerificationStatus != PaymentVerificationStatus.Pending)
             throw new InvalidOperationException("Payment is already verified");
+        if (dto.Status == PaymentVerificationStatus.Pending)
+            throw new InvalidOperationException("Verification status must be Approved or Rejected");
+
+        if (dto.Status == PaymentVerificationStatus.Approved)
+        {
+            var alreadyApproved = debt.Payments
+                .Where(p => p.Id != payment.Id && p.VerificationStatus == PaymentVerificationStatus.Approved)
+                .Sum(p => p.AmountMinor);
+            if (payment.AmountMinor > debt.PrincipalMinor - alreadyApproved)
+                throw new InvalidOperationException("Payment exceeds the debt's remaining balance");
+        }
 
         payment.VerificationStatus = dto.Status;
         payment.VerifiedAt = DateTime.UtcNow;
@@ -332,7 +359,7 @@ public class DebtService : IDebtService
             await _db.SaveChangesAsync();
             payment.TransactionId = txn.Id;
             
-            if (debt.DueDate.HasValue && debt.DueDate.Value.Date < DateTime.UtcNow.Date)
+            if (debt.DueDate.HasValue && debt.DueDate.Value.Date < FinanceCalendar.ToLocal(DateTime.UtcNow).Date)
                 debt.Person.TrustScore = Math.Max(0, debt.Person.TrustScore - 10);
             else
                 debt.Person.TrustScore = Math.Min(1000, debt.Person.TrustScore + 15);
@@ -344,6 +371,7 @@ public class DebtService : IDebtService
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
 
         await _db.SaveChangesAsync();
+        await dbTransaction.CommitAsync();
 
         if (dto.Status == PaymentVerificationStatus.Approved && debt.Person.TelegramUserId.HasValue && _sender.IsEnabled)
         {
@@ -403,6 +431,15 @@ public class DebtService : IDebtService
         if (dto.PrincipalMinor <= 0)
             throw new ArgumentException("PrincipalMinor must be positive");
 
+        var committedPayments = debt.Payments
+            .Where(p => p.VerificationStatus is PaymentVerificationStatus.Approved or PaymentVerificationStatus.Pending)
+            .Sum(p => p.AmountMinor);
+        if (dto.PrincipalMinor < committedPayments)
+            throw new ArgumentException("Principal cannot be less than approved or pending payments");
+        if (dto.Direction != debt.Direction && debt.Payments.Any(p =>
+                p.VerificationStatus == PaymentVerificationStatus.Approved))
+            throw new ArgumentException("Debt direction cannot change after a payment is approved");
+
         debt.Direction = dto.Direction;
         debt.PrincipalMinor = dto.PrincipalMinor;
         debt.DueDate = dto.DueDate;
@@ -413,6 +450,20 @@ public class DebtService : IDebtService
         debt.Status = paid <= 0
             ? DebtStatus.Pending
             : paid >= debt.PrincipalMinor ? DebtStatus.Paid : DebtStatus.Partial;
+
+        // The principal transaction is the cash side of this debt. Keep it aligned with
+        // edits or cash/net-worth reports diverge from the debt ledger.
+        if (debt.PrincipalTransactionId is { } principalTxnId)
+        {
+            var principalTxn = await _db.Transactions.FirstOrDefaultAsync(t =>
+                t.Id == principalTxnId && t.UserId == userId);
+            if (principalTxn is not null)
+            {
+                principalTxn.Type = debt.Direction == DebtDirection.Receivable
+                    ? TransactionType.Expense : TransactionType.Income;
+                principalTxn.AmountMinor = debt.PrincipalMinor;
+            }
+        }
 
         await _db.SaveChangesAsync();
         return await GetAsync(userId, id);
@@ -529,7 +580,7 @@ public class DebtService : IDebtService
         {
             if (d.DueDate.HasValue)
             {
-                var diffDays = (d.DueDate.Value.Date - DateTime.UtcNow.Date).TotalDays;
+                var diffDays = (d.DueDate.Value.Date - FinanceCalendar.ToLocal(DateTime.UtcNow).Date).TotalDays;
                 if (diffDays < 0) risk = RiskLevel.High;
                 else if (diffDays <= 3) risk = RiskLevel.Medium;
             }
@@ -543,5 +594,19 @@ public class DebtService : IDebtService
             d.DueDate, d.Status, d.Note, d.CreatedAt, d.LastRemindedAt,
             debtorLinked, risk, trustScore, d.PenaltyRate, d.IsInstallment,
             personPhone, personUsername);
+    }
+
+    private static void EnsurePayableAmount(Debt debt, long amountMinor)
+    {
+        var approved = debt.Payments
+            .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved)
+            .Sum(p => p.AmountMinor);
+        var pending = debt.Payments
+            .Where(p => p.VerificationStatus == PaymentVerificationStatus.Pending)
+            .Sum(p => p.AmountMinor);
+        var remaining = debt.PrincipalMinor - approved - pending;
+        if (remaining <= 0) throw new ArgumentException("Debt has no remaining balance");
+        if (amountMinor > remaining)
+            throw new ArgumentException($"Payment exceeds remaining balance ({remaining} {debt.Currency} minor units)");
     }
 }

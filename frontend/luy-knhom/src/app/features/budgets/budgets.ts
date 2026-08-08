@@ -4,6 +4,8 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { FormsModule } from '@angular/forms';
+import { Currency } from '../../core/models';
+import { formatMinor, toMinor } from '../../core/money';
 
 interface Category {
   id: number;
@@ -49,11 +51,18 @@ interface Budget {
       </div>
 
       <div class="form-group">
-        <label>ចំនួនទឹកប្រាក់ (រៀល)</label>
-        <input type="number" [(ngModel)]="newBudgetAmount" class="field" placeholder="ឧ. 50000" />
+        <label>ចំនួនទឹកប្រាក់</label>
+        <div class="amount-row">
+          <input type="number" [(ngModel)]="newBudgetAmount" class="field" [step]="newBudgetCurrency === 'USD' ? 0.01 : 1" min="0" inputmode="decimal" placeholder="0" />
+          <div class="seg currency-seg" aria-label="Budget currency">
+            <button class="seg__b" [class.seg__b--on]="newBudgetCurrency === 'KHR'" (click)="newBudgetCurrency = 'KHR'">KHR</button>
+            <button class="seg__b" [class.seg__b--on]="newBudgetCurrency === 'USD'" (click)="newBudgetCurrency = 'USD'">USD</button>
+          </div>
+        </div>
       </div>
 
       <button class="btn btn--primary" (click)="saveBudget()" [disabled]="saving()">រក្សាទុក</button>
+      @if (errorMessage()) { <p class="form-error" role="alert">{{ errorMessage() }}</p> }
     </div>
 
     <h2 class="list-title">កញ្ចប់ខែនេះ</h2>
@@ -68,7 +77,7 @@ interface Budget {
             <div class="bc-head">
               <span class="bc-name">{{ b.categoryName }}</span>
               <span class="bc-amounts money">
-                <span class="bc-spent">{{ fmt(b.spentAmountMinor) }}</span> / <span class="bc-total">{{ fmt(b.amountMinor) }}</span>
+                <span class="bc-spent">{{ fmt(b.spentAmountMinor, b.currency) }}</span> / <span class="bc-total">{{ fmt(b.amountMinor, b.currency) }}</span>
               </span>
             </div>
             <div class="progress-bar">
@@ -80,9 +89,9 @@ interface Budget {
             </div>
             <div class="bc-footer">
               @if (b.amountMinor > b.spentAmountMinor) {
-                <span>សល់ {{ fmt(b.amountMinor - b.spentAmountMinor) }}</span>
+                <span>សល់ {{ fmt(b.amountMinor - b.spentAmountMinor, b.currency) }}</span>
               } @else {
-                <span class="overspent">ចាយលើស {{ fmt(b.spentAmountMinor - b.amountMinor) }}!</span>
+                <span class="overspent">ចាយលើស {{ fmt(b.spentAmountMinor - b.amountMinor, b.currency) }}!</span>
               }
             </div>
           </div>
@@ -102,6 +111,9 @@ interface Budget {
     /* select needs an explicit height to match .field inputs */
     select.field { min-height: 48px; }
     .form-card .btn { margin-top: var(--space-2); }
+    .amount-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-2); align-items:center; }
+    .currency-seg { margin:0; min-width:116px; }
+    .form-error { color:var(--danger); font-size:12.5px; margin-top:var(--space-2); }
 
     .budget-list { display: flex; flex-direction: column; gap: var(--space-3); }
     .budget-card { background: var(--surface); padding: var(--space-4); border-radius: var(--radius-md); border: 0.5px solid var(--hairline); }
@@ -130,9 +142,11 @@ export class BudgetsComponent implements OnInit {
   budgets = signal<Budget[]>([]);
   loading = signal(true);
   saving = signal(false);
+  errorMessage = signal('');
 
   newBudgetCateId = '0';
   newBudgetAmount = '';
+  newBudgetCurrency: Currency = 'KHR';
 
   ngOnInit() {
     this.loadData();
@@ -149,7 +163,7 @@ export class BudgetsComponent implements OnInit {
 
     // Load budgets for current month
     const now = new Date();
-    const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
     this.http.get<Budget[]>(`${environment.apiBase}/budgets?month=${monthStr}`).subscribe({
       next: (data) => {
@@ -161,16 +175,19 @@ export class BudgetsComponent implements OnInit {
   }
 
   saveBudget() {
-    if (this.newBudgetCateId === '0' || !this.newBudgetAmount) return;
+    this.errorMessage.set('');
+    const amount = Number(this.newBudgetAmount);
+    if (this.newBudgetCateId === '0') { this.errorMessage.set('សូមជ្រើសរើសប្រភេទចំណាយ'); return; }
+    if (!Number.isFinite(amount) || amount <= 0) { this.errorMessage.set('សូមបញ្ចូលចំនួនទឹកប្រាក់ត្រឹមត្រូវ'); return; }
     
     this.saving.set(true);
     const now = new Date();
-    const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
     const payload = {
       categoryId: parseInt(this.newBudgetCateId, 10),
-      amountMinor: parseInt(this.newBudgetAmount, 10),
-      currency: 'KHR',
+      amountMinor: toMinor(amount, this.newBudgetCurrency),
+      currency: this.newBudgetCurrency,
       month: monthStr
     };
 
@@ -181,12 +198,15 @@ export class BudgetsComponent implements OnInit {
         this.saving.set(false);
         this.loadData();
       },
-      error: () => this.saving.set(false)
+      error: (err) => {
+        this.saving.set(false);
+        this.errorMessage.set(err?.error?.error || 'មិនអាចរក្សាទុកកញ្ចប់លុយបាន');
+      }
     });
   }
 
-  fmt(minor: number) {
-    return minor.toLocaleString('en-US') + '៛';
+  fmt(minor: number, currency: string) {
+    return formatMinor(minor, currency === 'USD' ? 'USD' : 'KHR');
   }
 
   getPercent(b: Budget) {

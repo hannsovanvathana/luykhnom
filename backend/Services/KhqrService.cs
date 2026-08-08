@@ -35,7 +35,9 @@ public class KhqrService : IKhqrService
             .FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId)
             ?? throw new ArgumentException("Debt not found");
 
-        var paid = debt.Payments.Sum(p => p.AmountMinor);
+        var paid = debt.Payments
+            .Where(p => p.VerificationStatus == PaymentVerificationStatus.Approved)
+            .Sum(p => p.AmountMinor);
         var remaining = debt.PrincipalMinor - paid;
         if (remaining <= 0)
             throw new InvalidOperationException("Debt is already fully paid");

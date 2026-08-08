@@ -43,6 +43,7 @@ public class ProductImageEnhancer : IProductImageEnhancer
     private readonly string _geminiKey;
     private readonly string _geminiModel;
     private readonly string? _aiServiceUrl;
+    private readonly string? _aiServiceApiKey;
     private readonly ILogger<ProductImageEnhancer> _log;
 
     public ProductImageEnhancer(IConfiguration config, IHttpClientFactory httpClientFactory, ILogger<ProductImageEnhancer> log)
@@ -53,6 +54,7 @@ public class ProductImageEnhancer : IProductImageEnhancer
         _geminiModel = string.IsNullOrWhiteSpace(config["AI:Gemini:ImageModel"])
             ? "gemini-2.5-flash-image" : config["AI:Gemini:ImageModel"]!;
         _aiServiceUrl = config["AiServiceUrl"];
+        _aiServiceApiKey = config["AiServiceApiKey"];
     }
 
     public bool IsEnabled => !string.IsNullOrWhiteSpace(_geminiKey) || !string.IsNullOrWhiteSpace(_aiServiceUrl);
@@ -135,6 +137,9 @@ public class ProductImageEnhancer : IProductImageEnhancer
         try
         {
             using var client = _httpClientFactory.CreateClient();
+            if (!string.IsNullOrWhiteSpace(_aiServiceApiKey) &&
+                !_aiServiceApiKey.StartsWith("YOUR_", StringComparison.Ordinal))
+                client.DefaultRequestHeaders.Add("X-API-Key", _aiServiceApiKey);
             // First call after an AI-service restart downloads the u2net model (~170MB).
             client.Timeout = TimeSpan.FromMinutes(3);
             using var content = new MultipartFormDataContent();

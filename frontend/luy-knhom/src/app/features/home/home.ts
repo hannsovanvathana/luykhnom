@@ -8,6 +8,7 @@ import { TelegramService } from '../../core/telegram.service';
 import { CurrencySummary, Currency, MonthlySummary, TransactionDto, NotificationDto, FinancialReportDto, TodaySummary, ProductDto } from '../../core/models';
 import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
+import { financeDateKey, financeMonthKey } from '../../core/finance-date';
 
 @Component({
   selector: 'app-home',
@@ -40,30 +41,19 @@ import { categoryIconSvg } from '../../core/category-icon';
     <section class="bal card">
       <div class="bal__top">
         <span class="bal__label">សមតុល្យសរុប</span>
-        <div class="bal__toggle">
-          <button class="bal__tg" [class.bal__tg--on]="currency() === 'KHR'" (click)="prefs.setCurrency('KHR')">៛</button>
-          <button class="bal__tg" [class.bal__tg--on]="currency() === 'USD'" (click)="prefs.setCurrency('USD')">$</button>
-        </div>
+        <button class="bal__wallet-link" type="button" (click)="go('/wallets')">កាបូប</button>
       </div>
-
-      <div class="money bal__total" [class.money--expense]="totalCash() < 0">{{ fmt(totalCash()) }}</div>
-      <div class="bal__alt">≈ {{ fmtCur(totalCashAlt(), currency() === 'KHR' ? 'USD' : 'KHR') }} · 1$ = {{ rateText() }}៛</div>
-
-      <div class="bal__lines">
-        <div class="bal__line">
-          <span class="bal__line-ic bal__line-ic--in">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
-          </span>
-          <span class="bal__line-lbl">ចំណូលសរុបខែនេះ</span>
-          <span class="money money--income bal__line-val">+{{ fmt(totalIncome()) }}</span>
-        </div>
-        <div class="bal__line">
-          <span class="bal__line-ic bal__line-ic--out">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </span>
-          <span class="bal__line-lbl">ចំណាយខែនេះ</span>
-          <span class="money money--expense bal__line-val">−{{ fmt(totalExpense()) }}</span>
-        </div>
+      <div class="bal__currencies">
+        @for (cur of currencies; track cur) {
+          <div class="bal__currency">
+            <div class="bal__currency-code">{{ cur }}</div>
+            <div class="money bal__total" [class.money--expense]="cashFor(cur) < 0">{{ fmtCur(cashFor(cur), cur) }}</div>
+            <div class="bal__flow">
+              <span class="money money--income">+{{ fmtCur(summaryFor(cur).incomeMinor, cur) }}</span>
+              <span class="money money--expense">−{{ fmtCur(summaryFor(cur).expenseMinor, cur) }}</span>
+            </div>
+          </div>
+        }
       </div>
     </section>
 
@@ -90,7 +80,11 @@ import { categoryIconSvg } from '../../core/category-icon';
         <button class="networth card" type="button" (click)="go('/report')">
           <div class="networth__left">
             <div class="networth__label">ទ្រព្យសម្បត្តិសុទ្ធ (រួមបញ្ចូលបំណុល)</div>
-            <div class="money networth__val" [class.money--expense]="netWorth()! < 0">{{ fmt(netWorth()!) }}</div>
+            <div class="networth__values">
+              @for (cur of currencies; track cur) {
+                <span class="money networth__val" [class.money--expense]="netWorthFor(cur) < 0">{{ fmtCur(netWorthFor(cur), cur) }}</span>
+              }
+            </div>
           </div>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="networth__chevron"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
@@ -174,8 +168,10 @@ import { categoryIconSvg } from '../../core/category-icon';
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
       </div>
-      <div class="money today__amt">
-        {{ todaySummary() ? formatTodayAmount(todaySummary()!.totalSpentMinor, todaySummary()!.currency) : '០៛' }}
+      <div class="today__amounts">
+        @for (cur of currencies; track cur) {
+          <span class="money today__amt">{{ formatTodayAmount(todayFor(cur).totalSpentMinor, cur) }}</span>
+        }
       </div>
       @if (dailyLimitMinor() !== null && todaySummary()) {
         <div class="limit">
@@ -184,17 +180,17 @@ import { categoryIconSvg } from '../../core/category-icon';
           </div>
           <div class="limit__lbl" [class.limit__lbl--over]="limitOver()">
             @if (limitOver()) {
-              លើសដែនកំណត់ {{ formatTodayAmount(todaySummary()!.totalSpentMinor - dailyLimitMinor()!, 'KHR') }}
+              លើសដែនកំណត់ {{ formatTodayAmount(todayKhrSpent() - dailyLimitMinor()!, 'KHR') }}
             } @else {
-              នៅសល់ {{ formatTodayAmount(dailyLimitMinor()! - todaySummary()!.totalSpentMinor, 'KHR') }} ក្នុងដែនកំណត់ថ្ងៃនេះ
+              នៅសល់ {{ formatTodayAmount(dailyLimitMinor()! - todayKhrSpent(), 'KHR') }} ក្នុងដែនកំណត់ថ្ងៃនេះ
             }
           </div>
         </div>
       }
-      @if (todaySummary()?.topCategories?.length) {
+      @if (todayCategories().length) {
         <div class="today__cats">
-          @for (cat of todaySummary()!.topCategories; track cat.name) {
-            <span class="today__chip">{{ cat.name }} {{ formatTodayAmount(cat.amountMinor, todaySummary()!.currency) }}</span>
+          @for (cat of todayCategories(); track cat.key) {
+            <span class="today__chip">{{ cat.name }} {{ formatTodayAmount(cat.amountMinor, cat.currency) }}</span>
           }
         </div>
       }
@@ -219,10 +215,10 @@ import { categoryIconSvg } from '../../core/category-icon';
       } @else {
         <div class="list">
           @for (t of txs(); track t.id) {
-            <button class="row hairline-b" (click)="edit(t)">
+            <button class="row hairline-b" (click)="edit(t)" [disabled]="t.isTransfer">
               <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
               <div class="row__main">
-                <div class="row__cat">{{ t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ') }}</div>
+                <div class="row__cat">{{ t.isTransfer ? 'ផ្ទេរប្រាក់' : (t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ')) }}</div>
                 @if (t.note) { <div class="row__note">{{ t.note }}</div> }
               </div>
               <div class="money" [class.money--income]="t.type === 'Income'" [class.money--expense]="t.type === 'Expense'">
@@ -300,7 +296,7 @@ import { categoryIconSvg } from '../../core/category-icon';
         align-items: center;
       }
       .notif-panel__content {
-        border-radius: 24px !important;
+        border-radius: var(--radius-lg) !important;
         width: 420px;
         max-width: 90vw;
       }
@@ -320,32 +316,22 @@ import { categoryIconSvg } from '../../core/category-icon';
       transition:transform .12s var(--ease-out), background .15s var(--ease-out); }
     .networth:active { transform:scale(0.98); background:var(--bg); }
     .networth__label { font-size:12.5px; color:var(--text-muted); }
-    .networth__val { font-size:20px; font-weight:600; text-align:left; font-variant-numeric:tabular-nums; margin-top:2px; }
+    .networth__values { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:2px; }
+    .networth__val { font-size:17px; font-weight:600; text-align:left; font-variant-numeric:tabular-nums; }
     .networth__chevron { color:var(--text-muted); opacity:0.5; flex-shrink:0; }
     .head__bell { width:40px; height:40px; }
 
-    /* Balance card — combined total (KHR+USD via rate) + income / spent breakdown */
+    /* Balance card: currencies remain separate so cents and riel are never silently combined. */
     .bal { padding: var(--space-5); margin-bottom: var(--space-4); }
     .bal__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
     .bal__label { font-size: 13px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.01em; }
-    .bal__toggle { display: flex; background: var(--bg); border: 0.5px solid var(--hairline); border-radius: 999px; padding: 2px; gap: 2px; }
-    .bal__tg {
-      min-width: 30px; padding: 4px 10px; border: none; background: transparent; color: var(--text-muted);
-      border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: var(--font-app);
-      transition: background .15s var(--ease-out), color .15s var(--ease-out);
-    }
-    .bal__tg--on { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
-
-    .bal__total { font-size: clamp(30px, 9vw, 40px); font-weight: 600; color: var(--text); line-height: 1.1; letter-spacing: -0.02em; text-align: left; overflow-wrap: anywhere; }
-    .bal__alt { font-size: 13px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 4px; }
-
-    .bal__lines { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 0.5px solid var(--hairline); }
-    .bal__line { display: flex; align-items: center; gap: var(--space-2); }
-    .bal__line-ic { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .bal__line-ic--in { background: var(--success-soft); color: var(--success); }
-    .bal__line-ic--out { background: var(--danger-soft); color: var(--danger); }
-    .bal__line-lbl { flex: 1; min-width: 0; font-size: 13px; color: var(--text-muted); }
-    .bal__line-val { font-size: 15px; font-weight: 600; }
+    .bal__wallet-link { border:0; background:transparent; color:var(--accent); font:600 13px var(--font-app); cursor:pointer; padding:4px; }
+    .bal__currencies { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
+    .bal__currency { min-width:0; }
+    .bal__currency + .bal__currency { border-left:0.5px solid var(--hairline); padding-left:var(--space-3); }
+    .bal__currency-code { font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:3px; }
+    .bal__total { font-size:clamp(20px,6vw,28px); font-weight:600; color:var(--text); line-height:1.2; letter-spacing:0; text-align:left; overflow-wrap:anywhere; }
+    .bal__flow { display:flex; flex-direction:column; gap:1px; margin-top:8px; font-size:11px; }
 
     /* Safe to Spend Banner */
     .safe-banner {
@@ -418,7 +404,8 @@ import { categoryIconSvg } from '../../core/category-icon';
     .today__head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-2); }
     .today__lbl { font-weight:600; font-size:14px; }
     .today__count { color:var(--text-muted); font-size:13px; flex-shrink:0; }
-    .today__amt { font-size:30px; font-weight:700; text-align:left; letter-spacing:-0.02em; line-height:1.1; }
+    .today__amounts { display:flex; flex-wrap:wrap; gap:4px 16px; }
+    .today__amt { font-size:24px; font-weight:600; text-align:left; letter-spacing:0; line-height:1.2; }
     /* Only add a gap under the amount when a limit bar / category chips follow it. */
     .today__amt:not(:last-child) { margin-bottom:var(--space-3); }
     .limit:last-child { margin-bottom:0; }
@@ -467,6 +454,7 @@ import { categoryIconSvg } from '../../core/category-icon';
     }
     .row:active { background:var(--bg); }
     .row:last-child { border-bottom:none; }
+    .row:disabled { cursor:default; opacity:1; }
     .sk-chip { width:40px; height:40px; border-radius:12px; flex-shrink:0; }
     .sk-lines { flex:1; display:flex; flex-direction:column; gap:6px; }
     .sk-l1 { height:12px; width:45%; }
@@ -541,56 +529,41 @@ export class HomeComponent implements OnInit {
 
   protected currencies: Currency[] = ['KHR', 'USD'];
   protected currency = this.prefs.currency;
-  protected month = new Date().toISOString().slice(0, 7);
+  protected month = financeMonthKey();
 
   protected loading = signal(true);
   protected txs = signal<TransactionDto[]>([]);
   private sum = signal<MonthlySummary | null>(null);
   private report = signal<FinancialReportDto | null>(null);
 
-  /** Net worth for the currently selected currency (null until loaded / if no data). */
+  /** Net worth for the preferred currency (used only to decide whether the section is loaded). */
   protected netWorth = computed<number | null>(() => {
     const r = this.report();
     if (!r) return null;
     const block = r.currencies?.find((c) => c.currency === this.currency());
-    return block ? block.netWorthMinor : null;
+    return block?.netWorthMinor ?? 0;
   });
-
-  /** USD→KHR rate: user's configured rate (report or profile), fallback 4100. */
-  private rate = computed(() => this.report()?.usdToKhrRate || this.auth.user()?.usdToKhrRate || 4100);
-  protected rateText = computed(() => Math.round(this.rate()).toLocaleString('en-US'));
-
-  /** Convert (riel + cents) into one currency's minor units, via the rate.
-   *  KHR minor = riel, USD minor = cents. */
-  private toCur(khrRiel: number, usdCents: number, cur: Currency): number {
-    const r = this.rate();
-    return cur === 'KHR'
-      ? Math.round(khrRiel + (usdCents * r) / 100)   // → riel
-      : Math.round(usdCents + (khrRiel / r) * 100);  // → cents
-  }
 
   /** Cash on hand per currency (all income − all expenses incl. debt transfers).
    *  Falls back to this-month balance until the report loads. */
-  private cashFor(cur: Currency): number {
+  protected cashFor(cur: Currency): number {
     const block = this.report()?.currencies?.find((c) => c.currency === cur);
     if (block) return block.cashMinor;
     return (this.sum()?.currencies?.find((c) => c.currency === cur)?.balanceMinor) ?? 0;
   }
 
-  /** ONE combined balance (all money you have), converted to the display currency. */
-  protected totalCash = computed(() => this.toCur(this.cashFor('KHR'), this.cashFor('USD'), this.currency()));
-  protected totalCashAlt = computed(() =>
-    this.toCur(this.cashFor('KHR'), this.cashFor('USD'), this.currency() === 'KHR' ? 'USD' : 'KHR'));
-
-  /** Total income / expense this month, combined across currencies → display currency. */
-  protected totalIncome = computed(() => this.toCur(this.khr().incomeMinor, this.usd().incomeMinor, this.currency()));
-  protected totalExpense = computed(() => this.toCur(this.khr().expenseMinor, this.usd().expenseMinor, this.currency()));
+  protected netWorthFor(cur: Currency): number {
+    return this.report()?.currencies?.find((c) => c.currency === cur)?.netWorthMinor ?? 0;
+  }
+  protected summaryFor(cur: Currency): CurrencySummary {
+    return cur === 'KHR' ? this.khr() : this.usd();
+  }
 
   /** Consecutive days (ending today, or yesterday if nothing logged yet today) with a transaction. */
   protected streak = computed(() => {
-    const days = new Set(this.txs().map((t) => t.occurredAt.slice(0, 10)));
+    const days = new Set(this.txs().map((t) => financeDateKey(new Date(t.occurredAt))));
     if (days.size === 0) return 0;
-    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const iso = (d: Date) => financeDateKey(d);
     const cursor = new Date();
     if (!days.has(iso(cursor))) cursor.setDate(cursor.getDate() - 1); // grace until end of today
     let count = 0;
@@ -633,7 +606,7 @@ export class HomeComponent implements OnInit {
     if (balance <= 0) return 0;
 
     const now = new Date();
-    const isCurrentMonth = this.month === now.toISOString().slice(0, 7);
+    const isCurrentMonth = this.month === financeMonthKey(now);
     let remainingDays = 1;
     
     if (isCurrentMonth) {
@@ -647,7 +620,7 @@ export class HomeComponent implements OnInit {
   /** Run-rate projection: spend-so-far ÷ days-elapsed × days-in-month. Current month only. No AI — just a ratio. */
   protected projectedExpense = computed<number>(() => {
     const now = new Date();
-    if (this.month !== now.toISOString().slice(0, 7)) return 0;
+    if (this.month !== financeMonthKey(now)) return 0;
     const expense = this.active().expenseMinor;
     const dayOfMonth = now.getDate();
     if (expense <= 0 || dayOfMonth < 3) return 0; // too early in the month to be meaningful
@@ -810,14 +783,22 @@ export class HomeComponent implements OnInit {
   protected dailyLimitMinor = signal<number | null>(null);
   protected limitPct = computed(() => {
     const limit = this.dailyLimitMinor();
-    const spent = this.todaySummary()?.totalSpentMinor ?? 0;
+    const spent = this.todayKhrSpent();
     if (!limit || limit <= 0) return 0;
     return Math.min(100, Math.round((spent / limit) * 100));
   });
   protected limitOver = computed(() => {
     const limit = this.dailyLimitMinor();
-    return limit != null && limit > 0 && (this.todaySummary()?.totalSpentMinor ?? 0) > limit;
+    return limit != null && limit > 0 && this.todayKhrSpent() > limit;
   });
+
+  protected todayFor(currency: Currency) {
+    return this.todaySummary()?.currencies?.find((c) => c.currency === currency)
+      ?? { currency, totalSpentMinor: 0, topCategories: [] };
+  }
+  protected todayKhrSpent(): number { return this.todayFor('KHR').totalSpentMinor; }
+  protected todayCategories = computed(() => this.currencies.flatMap((currency) =>
+    this.todayFor(currency).topCategories.map((c) => ({ ...c, currency, key: `${currency}:${c.name}` }))));
 
   formatTodayAmount(minor: number, currency: string): string {
     if (currency === 'USD') {
@@ -826,4 +807,3 @@ export class HomeComponent implements OnInit {
     return minor.toLocaleString('en-US') + '៛';
   }
 }
-

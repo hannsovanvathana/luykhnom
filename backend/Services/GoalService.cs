@@ -24,13 +24,15 @@ public class GoalService : IGoalService
 
     public async Task<GoalDto> CreateAsync(long userId, CreateGoalDto dto)
     {
+        Validate(dto.Title, dto.TargetAmountMinor, 0, dto.Currency);
+        var currency = CurrencyRules.Normalize(dto.Currency);
         var goal = new Goal
         {
             UserId = userId,
             Title = dto.Title.Trim(),
             TargetAmountMinor = dto.TargetAmountMinor,
             CurrentAmountMinor = 0,
-            Currency = dto.Currency,
+            Currency = currency,
             TargetDate = dto.TargetDate
         };
 
@@ -55,6 +57,8 @@ public class GoalService : IGoalService
         var goal = await _db.Goals.FirstOrDefaultAsync(g => g.UserId == userId && g.Id == id);
         if (goal == null) return null;
 
+        Validate(dto.Title, dto.TargetAmountMinor, dto.CurrentAmountMinor, goal.Currency);
+
         goal.Title = dto.Title.Trim();
         goal.TargetAmountMinor = dto.TargetAmountMinor;
         goal.CurrentAmountMinor = dto.CurrentAmountMinor;
@@ -62,6 +66,15 @@ public class GoalService : IGoalService
 
         await _db.SaveChangesAsync();
         return Map(goal);
+    }
+
+    private static void Validate(string? title, long targetMinor, long currentMinor, string currency)
+    {
+        if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("Title is required");
+        if (targetMinor <= 0) throw new ArgumentException("TargetAmountMinor must be positive");
+        if (currentMinor < 0) throw new ArgumentException("CurrentAmountMinor cannot be negative");
+        if (!CurrencyRules.IsSupported(CurrencyRules.Normalize(currency)))
+            throw new ArgumentException($"Unsupported currency '{currency}'");
     }
 
     public async Task<bool> DeleteAsync(long userId, long id)

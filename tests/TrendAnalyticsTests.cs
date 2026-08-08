@@ -121,12 +121,24 @@ public class TrendAnalyticsTests
     }
 
     [Fact]
-    public void CombineNetWorthKhr_converts_usd_with_banker_safe_rounding()
+    public void CombineNetWorthKhr_converts_usd_cents_to_riel()
     {
-        // 25.00 USD (2500 cents) × 4100 = 10,250,000.
+        // 25.00 USD at 4100 KHR/USD = 102,500 KHR.
         var combined = TrendAnalytics.CombineNetWorthKhr(
             new[] { ("USD", 2500L) }, usdToKhrRate: 4100m);
-        Assert.Equal(10_250_000, combined);
+        Assert.Equal(102_500, combined);
+    }
+
+    [Fact]
+    public void BuildTrends_groups_utc_evening_into_next_cambodia_month()
+    {
+        var now = new DateTime(2026, 8, 1, 1, 0, 0, DateTimeKind.Utc);
+        var row = Tx(TransactionType.Expense, "KHR", 500,
+            new DateTime(2026, 7, 31, 18, 0, 0, DateTimeKind.Utc));
+
+        var august = Assert.Single(TrendAnalytics.BuildTrends(new[] { row }, now, 1)).Months.Single();
+        Assert.Equal("2026-08", august.Month);
+        Assert.Equal(500, august.ExpenseMinor);
     }
 
     [Fact]
@@ -134,8 +146,8 @@ public class TrendAnalyticsTests
     {
         var combined = TrendAnalytics.CombineNetWorthKhr(
             new[] { ("KHR", 50_000L), ("USD", 1000L) }, usdToKhrRate: 4000m);
-        // 50,000 + (1000 × 4000) = 50,000 + 4,000,000
-        Assert.Equal(4_050_000, combined);
+        // 50,000 KHR + 10.00 USD at 4000 KHR/USD = 90,000 KHR.
+        Assert.Equal(90_000, combined);
     }
 
     [Fact]
@@ -143,6 +155,6 @@ public class TrendAnalyticsTests
     {
         var combined = TrendAnalytics.CombineNetWorthKhr(
             new[] { ("KHR", -30_000L), ("USD", -100L) }, usdToKhrRate: 4100m);
-        Assert.Equal(-30_000 + (-100 * 4100), combined);
+        Assert.Equal(-34_100, combined);
     }
 }

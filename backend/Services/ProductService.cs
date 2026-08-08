@@ -111,13 +111,16 @@ public class ProductService : IProductService
     private async Task ApplyAsync(long userId, Product entity, SaveProductDto dto, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(dto.Name)) throw new ArgumentException("Name is required");
+        if (dto.Name.Trim().Length > 100) throw new ArgumentException("Name cannot exceed 100 characters");
         if (dto.PriceMinor <= 0) throw new ArgumentException("PriceMinor must be positive");
         var currency = CurrencyRules.Normalize(dto.Currency);
         if (!CurrencyRules.IsSupported(currency)) throw new ArgumentException($"Unsupported currency '{dto.Currency}'");
 
         if (dto.CategoryId is { } catId)
         {
-            var owns = await _db.Categories.AnyAsync(c => c.Id == catId && (c.UserId == null || c.UserId == userId), ct);
+            var owns = await _db.Categories.AnyAsync(c => c.Id == catId
+                && (c.UserId == null || c.UserId == userId)
+                && c.Type == TransactionType.Expense, ct);
             if (!owns) throw new ArgumentException("Invalid category");
         }
 

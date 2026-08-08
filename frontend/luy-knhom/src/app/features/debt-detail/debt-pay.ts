@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
 import { Currency } from '../../core/models';
-import { toMinor } from '../../core/money';
+import { formatMinor, toMinor } from '../../core/money';
 
 /** Full page: /debts/:id/pay — record a payment against a debt, with an optional receipt photo. */
 @Component({
@@ -23,7 +23,8 @@ import { toMinor } from '../../core/money';
     @if (loaded()) {
       <div class="form-group">
         <label>ចំនួនទឹកប្រាក់ ({{ currency }})</label>
-        <input class="field money" type="number" inputmode="decimal" [(ngModel)]="payAmount" placeholder="0" />
+        <input class="field money" type="number" inputmode="decimal" [(ngModel)]="payAmount" [max]="remainingMajor" [step]="currency === 'USD' ? 0.01 : 1" placeholder="0" />
+        <div class="remaining">នៅសល់ {{ format(remainingMinor, currency) }}</div>
       </div>
 
       <div class="form-group">
@@ -54,6 +55,7 @@ import { toMinor } from '../../core/money';
     .form-group { margin-bottom:var(--space-4); }
     .form-group label { display:block; font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-2); }
     .file-field { font-size:14px; padding:10px; }
+    .remaining { color:var(--text-muted); font-size:12px; margin-top:5px; }
     .err { color:var(--danger); font-size:13px; margin:0 0 var(--space-2); }
     .muted { color:var(--text-muted); text-align:center; padding:var(--space-6) 0; }
 
@@ -79,11 +81,16 @@ export class DebtPayComponent implements OnInit {
   protected payAmount = 0;
   protected currency: Currency = 'KHR';
   protected receiptBase64 = '';
+  protected remainingMinor = 0;
+  protected remainingMajor = 0;
+  protected format = formatMinor;
 
   ngOnInit(): void {
     this.api.getDebt(this.id).subscribe({
       next: (det) => {
         this.currency = det.debt.remaining.currency;
+        this.remainingMinor = det.debt.remaining.amountMinor;
+        this.remainingMajor = this.currency === 'USD' ? this.remainingMinor / 100 : this.remainingMinor;
         this.loaded.set(true);
       },
       error: () => {},
@@ -109,13 +116,19 @@ export class DebtPayComponent implements OnInit {
     }
   }
 
-  pay(): void {
+  async pay(): Promise<void> {
     if (this.payAmount <= 0 || this.busy()) return;
+    const amountMinor = toMinor(this.payAmount, this.currency);
+    if (amountMinor > this.remainingMinor) {
+      this.err.set('ចំនួនសងលើសសមតុល្យដែលនៅសល់');
+      return;
+    }
+    if (!(await this.tg.confirm(`បញ្ជាក់ការសង ${formatMinor(amountMinor, this.currency)}?`))) return;
     this.busy.set(true);
     this.err.set(null);
 
     const payload = {
-      amountMinor: toMinor(this.payAmount, this.currency),
+      amountMinor,
       currency: this.currency,
       note: 'សងប្រាក់',
     };

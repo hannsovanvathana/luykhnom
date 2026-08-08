@@ -26,6 +26,7 @@ import { formatMoney } from '../../core/money';
           {{ d.safeToSpendKhr | number:'1.0-0' }}៛
         </div>
         <div class="hero__sub">សល់ពីការដកវិក្កយបត្របន្ទាប់</div>
+        <div class="hero__rate">បម្លែងតាម 1 USD = {{ d.usdToKhrRate | number:'1.0-2' }} KHR</div>
       </div>
 
       <div class="stats-row">
@@ -77,9 +78,10 @@ import { formatMoney } from '../../core/money';
       box-shadow: var(--shadow-sm);
     }
     .hero__label { font-size: 14px; opacity: 0.9; margin-bottom: var(--space-2); font-weight: 500; }
-    .hero__amount { font-size: 36px; font-weight: 700; font-family: var(--font-app); letter-spacing: -0.5px; }
+    .hero__amount { font-size: 36px; font-weight: 700; font-family: var(--font-app); letter-spacing: 0; }
     .hero__amount.negative { color: #ffcccc; }
     .hero__sub { font-size: 13px; opacity: 0.8; margin-top: var(--space-2); }
+    .hero__rate { font-size:11px; opacity:.72; margin-top:4px; font-variant-numeric:tabular-nums; }
 
     .stats-row {
       display: flex; gap: var(--space-3); margin: 0 0 var(--space-6);

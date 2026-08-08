@@ -3,8 +3,6 @@ import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
 import { TelegramService } from '../../core/telegram.service';
-import { AuthService } from '../../core/auth.service';
-import { PrefsService } from '../../core/prefs.service';
 import { Currency, Money, WalletDto } from '../../core/models';
 import { formatMinor } from '../../core/money';
 
@@ -43,16 +41,13 @@ const WALLET_ICONS: Record<string, string> = {
         <button class="btn btn--primary empty__cta" (click)="openNew()">បង្កើតកាបូប</button>
       </div>
     } @else {
-      <div class="networth">
-        <div class="networth__top">
-          <span class="networth__label">ទ្រព្យសរុប (Net worth)</span>
-          <div class="nw-toggle">
-            <button class="nw-tg" [class.nw-tg--on]="currency() === 'KHR'" (click)="prefs.setCurrency('KHR')">៛</button>
-            <button class="nw-tg" [class.nw-tg--on]="currency() === 'USD'" (click)="prefs.setCurrency('USD')">$</button>
+      <div class="wallet-totals" aria-label="Wallet totals by currency">
+        @for (cur of currencies; track cur) {
+          <div class="wallet-total">
+            <span class="wallet-total__code">{{ cur }}</span>
+            <span class="money wallet-total__value" [class.money--expense]="totalFor(cur) < 0">{{ fmtM(totalFor(cur), cur) }}</span>
           </div>
-        </div>
-        <div class="money networth__v" [class.money--expense]="netWorthCombined() < 0">{{ fmtM(netWorthCombined(), currency()) }}</div>
-        <div class="networth__alt">≈ {{ fmtM(netWorthAlt(), currency() === 'KHR' ? 'USD' : 'KHR') }} · 1$ = {{ rateText() }}៛</div>
+        }
       </div>
       <div class="list">
         @for (w of wallets(); track w.id) {
@@ -61,7 +56,13 @@ const WALLET_ICONS: Record<string, string> = {
               <span class="wcard__ic" [innerHTML]="icon(w.icon)"></span>
               <span class="wcard__main">
                 <span class="wcard__name">{{ w.name }}</span>
-                <span class="money wcard__bal" [class.money--expense]="walletTotal(w) < 0">{{ fmtM(walletTotal(w), currency()) }}</span>
+                <span class="wcard__balances">
+                  @for (cur of currencies; track cur) {
+                    <span class="money wcard__bal" [class.money--expense]="balanceFor(w, cur) < 0">
+                      <span class="wcard__currency">{{ cur }}</span>{{ fmtM(balanceFor(w, cur), cur) }}
+                    </span>
+                  }
+                </span>
               </span>
               <svg class="wcard__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
@@ -101,9 +102,11 @@ const WALLET_ICONS: Record<string, string> = {
     .wcard__open { flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-3); background:none; border:none; cursor:pointer; font-family:var(--font-app); text-align:left; padding:var(--space-3) var(--space-4); color:var(--text); }
     .wcard__open:active { background:var(--surface-2); }
     .wcard__ic { width:44px; height:44px; border-radius:13px; display:inline-flex; align-items:center; justify-content:center; background:var(--accent-soft); color:var(--accent); flex-shrink:0; }
-    .wcard__main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+    .wcard__main { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
     .wcard__name { font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .wcard__bal { font-size:16px; font-weight:700; text-align:left; font-variant-numeric:tabular-nums; }
+    .wcard__balances { display:flex; flex-wrap:wrap; gap:4px 12px; }
+    .wcard__bal { font-size:14px; font-weight:600; text-align:left; font-variant-numeric:tabular-nums; }
+    .wcard__currency { color:var(--text-muted); font-size:10px; margin-right:5px; font-weight:600; }
     .wcard__chev { color:var(--text-tertiary); flex-shrink:0; }
     /* Action buttons: 38px tap targets, clearly separated by a hairline. */
     .wcard__acts { display:flex; align-items:center; gap:2px; padding-left:var(--space-2); border-left:0.5px solid var(--hairline); flex-shrink:0; }
@@ -114,14 +117,10 @@ const WALLET_ICONS: Record<string, string> = {
 
     .transfer-btn { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:var(--space-4); }
 
-    .networth { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-4); margin-bottom:var(--space-3); }
-    .networth__top { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); margin-bottom:4px; }
-    .networth__label { font-size:12px; color:var(--text-muted); }
-    .networth__v { font-size:clamp(22px, 7vw, 28px); font-weight:700; font-variant-numeric:tabular-nums; text-align:left; overflow-wrap:anywhere; }
-    .networth__alt { font-size:12.5px; color:var(--text-muted); font-variant-numeric:tabular-nums; margin-top:3px; }
-    .nw-toggle { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:999px; padding:2px; gap:2px; }
-    .nw-tg { min-width:28px; padding:3px 9px; border:none; background:transparent; color:var(--text-muted); border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; font-family:var(--font-app); }
-    .nw-tg--on { background:var(--surface); color:var(--accent); box-shadow:var(--shadow-sm); }
+    .wallet-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin-bottom:var(--space-3); }
+    .wallet-total { min-width:0; background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-3); display:flex; flex-direction:column; gap:3px; }
+    .wallet-total__code { font-size:11px; font-weight:600; color:var(--text-muted); }
+    .wallet-total__value { font-size:clamp(17px,5vw,22px); font-weight:600; text-align:left; overflow-wrap:anywhere; }
     .wcard__main { cursor:pointer; }
     .wcard__ic { cursor:pointer; }
   `],
@@ -130,9 +129,7 @@ export class WalletsComponent implements OnInit {
   private api = inject(ApiService);
   private tg = inject(TelegramService);
   private sanitizer = inject(DomSanitizer);
-  private auth = inject(AuthService);
   private router = inject(Router);
-  protected prefs = inject(PrefsService);
 
   protected wallets = signal<WalletDto[]>([]);
   protected loading = signal(true);
@@ -148,26 +145,13 @@ export class WalletsComponent implements OnInit {
       .map(([currency, amountMinor]) => ({ amountMinor, currency } as Money));
   });
 
-  // Display currency (shared with Home) + USD→KHR rate, so every balance shows
-  // as ONE combined number instead of a confusing "497,200៛  $-20.95" pair.
-  protected currency = this.prefs.currency;
-  private rate = computed(() => this.auth.user()?.usdToKhrRate || 4100);
-  protected rateText = computed(() => Math.round(this.rate()).toLocaleString('en-US'));
-
-  /** Combine a set of per-currency balances into one currency's minor units. */
-  private combine(balances: Money[], cur: Currency): number {
-    const r = this.rate();
-    let total = 0;
-    for (const b of balances) {
-      if (b.currency === cur) total += b.amountMinor;
-      else if (cur === 'KHR' && b.currency === 'USD') total += Math.round((b.amountMinor * r) / 100);
-      else if (cur === 'USD' && b.currency === 'KHR') total += Math.round((b.amountMinor / r) * 100);
-    }
-    return Math.round(total);
+  protected readonly currencies: Currency[] = ['KHR', 'USD'];
+  protected totalFor(cur: Currency): number {
+    return this.netWorth().find((b) => b.currency === cur)?.amountMinor ?? 0;
   }
-  protected netWorthCombined = computed(() => this.combine(this.netWorth(), this.currency()));
-  protected netWorthAlt = computed(() => this.combine(this.netWorth(), this.currency() === 'KHR' ? 'USD' : 'KHR'));
-  protected walletTotal(w: WalletDto): number { return this.combine(w.balances, this.currency()); }
+  protected balanceFor(w: WalletDto, cur: Currency): number {
+    return w.balances.find((b) => b.currency === cur)?.amountMinor ?? 0;
+  }
   protected fmtM = (minor: number, cur: Currency) => formatMinor(minor, cur);
 
   ngOnInit(): void { this.load(); }
@@ -212,7 +196,7 @@ export class WalletsComponent implements OnInit {
     if (!(await this.tg.confirm(`លុបកាបូប "${w.name}"? ប្រតិបត្តិការនឹងលែងភ្ជាប់នឹងកាបូបនេះ។`))) return;
     this.api.deleteWallet(w.id).subscribe({
       next: () => this.load(),
-      error: () => { this.tg.alert('លុបមិនបាន'); },
+      error: (e) => { this.tg.alert(e?.error?.error || 'លុបមិនបាន'); },
     });
   }
 }
