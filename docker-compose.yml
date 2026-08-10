@@ -1,0 +1,72 @@
+name: luyknhom
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
+    volumes:
+      - sql_data:/var/opt/mssql
+    networks:
+      app:
+        ipv4_address: 172.28.0.2
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$${MSSQL_SA_PASSWORD}" -C -Q "SELECT 1" -b -o /dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5025
+      ConnectionStrings__Default: Server=sql,1433;Database=LuyKnhom;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};Encrypt=False;TrustServerCertificate=True
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
+      Telegram__BotUsername: ${TELEGRAM_BOT_USERNAME:-luykhnombot}
+      Telegram__MiniAppUrl: https://luyknhom.hannsovanvathana.com/
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
+      Bakong__ApiToken: ${BAKONG_API_TOKEN:-}
+      OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+      AI__Provider: ${AI_PROVIDER:-Gemini}
+      AI__Gemini__ApiKey: ${GEMINI_API_KEY:-}
+      ReverseProxy__KnownProxies__0: 172.28.0.4
+    depends_on:
+      sql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5025:5025"
+    networks:
+      app:
+        ipv4_address: 172.28.0.3
+
+  web:
+    build:
+      context: frontend/luy-knhom
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:80:80"
+    networks:
+      app:
+        ipv4_address: 172.28.0.4
+
+volumes:
+  sql_data:
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

@@ -1,6 +1,7 @@
 import { Injectable, signal, effect } from '@angular/core';
 import { Currency } from './models';
 import { safeStorage } from './safe-storage';
+import { readableAccentText } from './theme-color';
 
 @Injectable({
   providedIn: 'root'
@@ -37,6 +38,7 @@ export class PrefsService {
     effect(() => {
       const color = this.themeColor();
       document.documentElement.style.setProperty('--accent', color);
+      document.documentElement.style.setProperty('--accent-text', readableAccentText(color));
       if (color.startsWith('#') && color.length === 7) {
         const r = parseInt(color.slice(1, 3), 16);
         const g = parseInt(color.slice(3, 5), 16);

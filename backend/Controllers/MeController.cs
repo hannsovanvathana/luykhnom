@@ -1,6 +1,7 @@
 using LuyKnhom.Api.Auth;
 using LuyKnhom.Api.Data;
 using LuyKnhom.Api.Dtos;
+using LuyKnhom.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -37,9 +38,9 @@ public class MeController : ControllerBase
     {
         var user = await _db.Users.FindAsync(User.GetUserId());
         if (user is null) return NotFound();
-        if (string.IsNullOrWhiteSpace(dto.BakongAccountId))
-            return BadRequest(new { error = "BakongAccountId is required" });
-        user.BakongAccountId = dto.BakongAccountId.Trim();
+        if (!BakongAccountRules.TryNormalize(dto.BakongAccountId, out var accountId, out var error))
+            return BadRequest(new { error });
+        user.BakongAccountId = accountId;
         await _db.SaveChangesAsync();
         return Ok(ToDto(user));
     }

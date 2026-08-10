@@ -23,6 +23,10 @@ Telegram Mini App + Bot, sharing one backend with a PWA.
 - **Jobs:** Hangfire (SQL Server store).
 - **Files:** Cloudflare R2 (S3-compatible).
 
+## Production deployment
+
+The repository includes production Docker images for Angular/Nginx and ASP.NET Core, plus a Docker Compose stack with SQL Server. See [`deploy/README.md`](deploy/README.md) for first-time VPS setup, safe updates, and health checks. Runtime secrets belong only in the VPS `.env` file and must never be committed.
+
 ## Getting started
 Build one phase at a time per `claude-code-build-prompts.md`. After each phase: build, run,
 test the happy path, then commit.

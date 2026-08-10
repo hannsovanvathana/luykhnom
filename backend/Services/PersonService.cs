@@ -28,7 +28,7 @@ public class PersonService : IPersonService
             UserId = userId,
             Name = dto.Name.Trim(),
             Phone = dto.Phone,
-            BakongAccountId = dto.BakongAccountId,
+            BakongAccountId = BakongAccountRules.NormalizeOptional(dto.BakongAccountId),
             TelegramUserId = dto.TelegramUserId,
             TelegramUsername = NormalizeUsername(dto.TelegramUsername)
         };
@@ -57,7 +57,7 @@ public class PersonService : IPersonService
             throw new ArgumentException("Name is required");
         p.Name = dto.Name.Trim();
         p.Phone = dto.Phone;
-        p.BakongAccountId = dto.BakongAccountId;
+        p.BakongAccountId = BakongAccountRules.NormalizeOptional(dto.BakongAccountId);
         p.TelegramUserId = dto.TelegramUserId;
         p.TelegramUsername = NormalizeUsername(dto.TelegramUsername);
         await _db.SaveChangesAsync();
