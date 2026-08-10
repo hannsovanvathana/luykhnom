@@ -11,6 +11,13 @@ import { CategoryDto, Currency, Preset, TxType, WalletDto } from '../../core/mod
 import { toMinor, formatMinor } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
 import { financeMonthKey } from '../../core/finance-date';
+import {
+  expenseCurrencies,
+  OriginalWalletMovement,
+  spendableBalanceMinor,
+  SUPPORTED_CURRENCIES,
+  walletBalanceMinor,
+} from '../../core/wallet-spending';
 
 @Component({
   selector: 'app-add-transaction',
@@ -49,14 +56,122 @@ import { financeMonthKey } from '../../core/finance-date';
         <button class="seg__b" [class.seg__b--expense]="type() === 'Expense'" (click)="setType('Expense')">ចំណាយ</button>
         <button class="seg__b" [class.seg__b--income]="type() === 'Income'" (click)="setType('Income')">ចំណូល</button>
       </div>
+
+      <section class="source-card" aria-label="ជ្រើសកាបូប និងរូបិយប័ណ្ណ">
+        <div class="source-card__head">
+          <div>
+            <h2>កាបូប និងរូបិយប័ណ្ណ</h2>
+            <p>{{ type() === 'Expense' ? 'ជ្រើសកាបូបមុន ដើម្បីប្រើតែលុយដែលមានពិត' : 'ជ្រើសកាបូបដែលនឹងទទួលចំណូល' }}</p>
+          </div>
+          <span class="step-badge">១</span>
+        </div>
+
+        @if (wallets().length > 0) {
+          <div class="wallet-picker" role="radiogroup" aria-label="ជ្រើសកាបូប">
+            @for (wallet of wallets(); track wallet.id) {
+              <button class="wallet-option" type="button" role="radio"
+                [class.wallet-option--on]="walletId() === wallet.id"
+                [attr.aria-checked]="walletId() === wallet.id"
+                (click)="selectWallet(wallet.id)">
+                <span class="wallet-option__icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="21" height="21"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h16v-5"/><path d="M18 12a2 2 0 000 4h4v-4z"/></svg>
+                </span>
+                <span class="wallet-option__copy">
+                  <strong>{{ wallet.name }}</strong>
+                  <small>{{ walletBalanceSummary(wallet) }}</small>
+                </span>
+                <span class="wallet-option__check" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><polyline points="4 10 8 14 16 6"/></svg>
+                </span>
+              </button>
+            }
+            <button class="wallet-option wallet-option--outside" type="button" role="radio"
+              [class.wallet-option--on]="walletId() === null"
+              [attr.aria-checked]="walletId() === null"
+              (click)="selectWallet(null)">
+              <span class="wallet-option__icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="21" height="21"><path d="M4 7h16v12H4z"/><path d="M7 7V5h5l2 2"/><path d="M12 11v3"/><path d="M12 17h.01"/></svg>
+              </span>
+              <span class="wallet-option__copy">
+                <strong>ក្រៅកាបូប</strong>
+                <small>មិនគណនាសមតុល្យកាបូប</small>
+              </span>
+              <span class="wallet-option__check" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><polyline points="4 10 8 14 16 6"/></svg>
+              </span>
+            </button>
+          </div>
+        } @else {
+          <button class="no-wallet" type="button" (click)="createWallet()">
+            <span>មិនទាន់មានកាបូប</span>
+            <strong>បង្កើតកាបូបថ្មី</strong>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        }
+
+        <div class="source-card__divider"></div>
+        <div class="currency-head">
+          <span>រូបិយប័ណ្ណ</span>
+          @if (selectedWallet() && type() === 'Expense') {
+            <small>បង្ហាញតែរូបិយប័ណ្ណដែលមានលុយ</small>
+          }
+        </div>
+        <div class="currency-options" role="radiogroup" aria-label="ជ្រើសរូបិយប័ណ្ណ">
+          @for (cur of availableCurrencies(); track cur) {
+            <button class="currency-choice" type="button" role="radio"
+              [class.currency-choice--on]="currency() === cur"
+              [attr.aria-checked]="currency() === cur"
+              (click)="selectCurrency(cur)">
+              <span class="currency-choice__symbol">{{ cur === 'KHR' ? '៛' : '$' }}</span>
+              <span class="currency-choice__copy">
+                <strong>{{ cur }}</strong>
+                @if (selectedWallet()) {
+                  <small>{{ type() === 'Expense' ? 'អាចចំណាយ ' + fmtSpendable(cur) : 'សមតុល្យ ' + fmtWalletBalance(cur) }}</small>
+                } @else {
+                  <small>{{ cur === 'KHR' ? 'ប្រាក់រៀល' : 'ដុល្លារ' }}</small>
+                }
+              </span>
+              <span class="currency-choice__dot"></span>
+            </button>
+          } @empty {
+            <div class="no-funds" role="status">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 17h.01"/></svg>
+              <span><strong>កាបូបនេះមិនមានលុយសម្រាប់ចំណាយទេ</strong><small>ជ្រើសកាបូបផ្សេង ឬកត់ត្រាចំណូលចូលកាបូបនេះជាមុន។</small></span>
+            </div>
+          }
+        </div>
+
+        @if (type() === 'Expense' && selectedWallet() && availableCurrencies().includes(currency()) && amount > 0 && !insufficientBalance()) {
+          <div class="balance-feedback balance-feedback--ok">
+            <span>នៅសល់បន្ទាប់ពីចំណាយ</span>
+            <strong class="money">{{ fmtRemaining() }}</strong>
+          </div>
+        }
+        @if (insufficientBalance()) {
+          <div class="balance-feedback balance-feedback--error" role="alert">
+            <span>ចំនួននេះលើសសមតុល្យដែលអាចចំណាយបាន</span>
+            <strong class="money">មាន {{ fmtSpendable(currency()) }}</strong>
+          </div>
+        }
+      </section>
     }
 
     <div class="amount-card">
-      <div class="amount-card__cur-row">
-        <button class="cur-pill" (click)="toggleCurrency()">{{ currency() }}</button>
+      <div class="amount-card__top">
+        <span>ចំនួនទឹកប្រាក់</span>
+        @if (isOpeningBalance()) {
+          <div class="opening-currencies" role="radiogroup" aria-label="ជ្រើសរូបិយប័ណ្ណ">
+            @for (cur of supportedCurrencies; track cur) {
+              <button type="button" [class.opening-currencies__button--on]="currency() === cur" (click)="selectCurrency(cur)">{{ cur }}</button>
+            }
+          </div>
+        } @else {
+          <strong>{{ currency() }}</strong>
+        }
       </div>
-      <div class="amount__disp money" [class.amount__disp--empty]="amountStr() === '0'">
-        {{ amountStr() }}
+      <div class="amount__disp" [class.amount__disp--empty]="amountStr() === '0'">
+        <span class="amount__symbol">{{ currency() === 'KHR' ? '៛' : '$' }}</span>
+        <span class="money">{{ amountStr() }}</span>
       </div>
       @if (preview()) {
         <div class="amount__preview">= {{ preview() }}</div>
@@ -104,18 +219,10 @@ import { financeMonthKey } from '../../core/finance-date';
       <img class="receipt-img" [src]="receiptUrl()" alt="រូបវិក្កយបត្រ" />
     }
 
-    @if (wallets().length > 0 && !isOpeningBalance()) {
-      <h2 class="lbl">កាបូប</h2>
-      <div class="wallets">
-        <button class="wchip" [class.wchip--on]="walletId() === null" (click)="walletId.set(null)">គ្មាន</button>
-        @for (w of wallets(); track w.id) {
-          <button class="wchip" [class.wchip--on]="walletId() === w.id" (click)="walletId.set(w.id)">{{ w.name }}</button>
-        }
-      </div>
-    }
-
     @if (err()) { <p class="err">{{ err() }}</p> }
-    @else if (!isOpeningBalance() && amount > 0 && categoryId() === null) {
+    @else if (!isOpeningBalance() && type() === 'Expense' && availableCurrencies().length === 0) {
+      <p class="save-hint">ជ្រើសកាបូបដែលមានសមតុល្យសម្រាប់ចំណាយ</p>
+    } @else if (!isOpeningBalance() && amount > 0 && categoryId() === null) {
       <p class="save-hint">ជ្រើសរើសប្រភេទ​មុន​នឹង​រក្សាទុក</p>
     }
 
@@ -125,7 +232,7 @@ import { financeMonthKey } from '../../core/finance-date';
     </button>
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
+    :host { display:block; padding:var(--space-4) var(--space-4) calc(var(--space-6) + var(--safe-bottom)); max-width:600px; margin:0 auto; width:100%; }
 
     .source-note { display:flex; flex-direction:column; gap:3px; margin-bottom:var(--space-3); padding:12px 14px; border:0.5px solid rgba(0,122,255,.2); border-radius:var(--radius-md); background:rgba(0,122,255,.08); }
     .source-note strong { color:var(--text); font-size:14px; }
@@ -164,22 +271,72 @@ import { financeMonthKey } from '../../core/finance-date';
     .seg__b--expense { background:var(--danger-soft); color:var(--danger); }
     .seg__b--income { background:var(--success-soft); color:var(--success); }
 
+    /* Wallet-first money source */
+    .source-card { margin-bottom:var(--space-3); padding:var(--space-4); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); overflow:hidden; }
+    .source-card__head { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-3); margin-bottom:var(--space-3); }
+    .source-card__head h2 { font-size:15px; }
+    .source-card__head p { margin:2px 0 0; color:var(--text-muted); font-size:11.5px; line-height:1.55; }
+    .step-badge { width:26px; height:26px; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:600; }
+    .wallet-picker { display:flex; gap:var(--space-2); margin:0 calc(var(--space-4) * -1); padding:0 var(--space-4) 2px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+    .wallet-picker::-webkit-scrollbar { display:none; }
+    .wallet-option { position:relative; flex:0 0 min(300px, calc(100vw - 62px)); min-height:68px; display:flex; align-items:center; gap:var(--space-3); padding:11px 38px 11px 11px; border:0.5px solid var(--hairline); border-radius:14px; background:var(--surface-2); color:var(--text); text-align:left; font-family:var(--font-app); cursor:pointer; scroll-snap-align:start; transition:border-color .15s, background .15s, transform .1s; }
+    .wallet-option:active { transform:scale(.98); }
+    .wallet-option--on { border-color:var(--accent); background:var(--accent-soft); }
+    .wallet-option__icon { width:40px; height:40px; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:12px; background:var(--surface); color:var(--text-muted); }
+    .wallet-option--on .wallet-option__icon { color:var(--accent); }
+    .wallet-option__copy { min-width:0; display:flex; flex-direction:column; flex:1; }
+    .wallet-option__copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13.5px; font-weight:600; }
+    .wallet-option__copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:11px; line-height:1.5; }
+    .wallet-option__check { position:absolute; right:12px; top:50%; width:20px; height:20px; display:flex; align-items:center; justify-content:center; border:1px solid var(--text-tertiary); border-radius:50%; color:transparent; transform:translateY(-50%); }
+    .wallet-option--on .wallet-option__check { border-color:var(--accent); background:var(--accent); color:var(--accent-text); }
+    .wallet-option--outside { color:var(--text-muted); }
+    .no-wallet { width:100%; min-height:54px; display:flex; align-items:center; gap:var(--space-2); padding:0 var(--space-3); border:0.5px dashed var(--hairline); border-radius:var(--radius-md); background:var(--surface-2); color:var(--text-muted); font-family:var(--font-app); text-align:left; cursor:pointer; }
+    .no-wallet span { flex:1; font-size:12px; }
+    .no-wallet strong { color:var(--accent); font-size:12px; font-weight:600; }
+    .source-card__divider { height:.5px; margin:var(--space-4) 0 var(--space-3); background:var(--hairline); }
+    .currency-head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--space-2); margin-bottom:var(--space-2); }
+    .currency-head > span { font-size:12px; font-weight:600; }
+    .currency-head small { color:var(--text-muted); font-size:10.5px; text-align:right; }
+    .currency-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:var(--space-2); }
+    .currency-choice { min-width:0; min-height:58px; display:flex; align-items:center; gap:9px; padding:9px 11px; border:0.5px solid var(--hairline); border-radius:13px; background:var(--surface-2); color:var(--text); text-align:left; font-family:var(--font-app); cursor:pointer; }
+    .currency-choice--on { border-color:var(--accent); background:var(--accent-soft); }
+    .currency-choice__symbol { width:34px; height:34px; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:10px; background:var(--surface); color:var(--text); font-size:16px; font-weight:600; }
+    .currency-choice--on .currency-choice__symbol { color:var(--accent); }
+    .currency-choice__copy { flex:1; min-width:0; display:flex; flex-direction:column; }
+    .currency-choice__copy strong { font-size:13px; font-weight:600; }
+    .currency-choice__copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:10.5px; line-height:1.5; }
+    .currency-choice__dot { width:16px; height:16px; flex-shrink:0; border:1px solid var(--text-tertiary); border-radius:50%; }
+    .currency-choice--on .currency-choice__dot { border:5px solid var(--accent); background:var(--surface); }
+    .no-funds { grid-column:1 / -1; display:flex; align-items:flex-start; gap:10px; padding:12px; border-radius:var(--radius-md); background:var(--warning-soft); color:var(--warning); }
+    .no-funds > svg { flex-shrink:0; margin-top:2px; }
+    .no-funds > span { display:flex; flex-direction:column; }
+    .no-funds strong { color:var(--text); font-size:12px; }
+    .no-funds small { color:var(--text-muted); font-size:11px; line-height:1.55; }
+    .balance-feedback { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); margin-top:var(--space-3); padding-top:var(--space-3); border-top:0.5px solid var(--hairline); font-size:11.5px; }
+    .balance-feedback strong { font-size:12px; font-weight:600; }
+    .balance-feedback--ok { color:var(--text-muted); }
+    .balance-feedback--ok strong { color:var(--success); }
+    .balance-feedback--error { color:var(--danger); }
+    .balance-feedback--error strong { color:var(--danger); }
+
     /* Amount card */
     .amount-card {
       background:var(--surface); border:0.5px solid var(--hairline);
       border-radius:var(--radius-lg); padding:var(--space-5);
       margin-bottom:var(--space-4); display:flex; flex-direction:column; align-items:center; gap:var(--space-2);
     }
-    .amount-card__cur-row { align-self:flex-start; }
-    .cur-pill {
-      border:0.5px solid var(--hairline); background:transparent; color:var(--accent);
-      padding:4px 12px; border-radius:999px; font-size:13px; font-weight:600;
-      cursor:pointer; font-family:var(--font-app);
-    }
+    .amount-card__top { width:100%; display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); color:var(--text-muted); font-size:11.5px; }
+    .amount-card__top > strong { color:var(--accent); font-size:12px; }
+    .opening-currencies { display:flex; padding:2px; border-radius:999px; background:var(--surface-2); }
+    .opening-currencies button { min-height:30px; padding:0 10px; border:0; border-radius:999px; background:transparent; color:var(--text-muted); font:500 11px var(--font-app); cursor:pointer; }
+    .opening-currencies .opening-currencies__button--on { background:var(--surface); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.08); }
     .amount__disp {
-      font-size:44px; font-weight:600; text-align:center; color:var(--text); line-height:1.1;
-      min-height:50px; display:flex; align-items:center; justify-content:center; width:100%;
+      min-width:0; min-height:58px; display:flex; align-items:center; justify-content:center; gap:8px; width:100%;
+      color:var(--text); font-size:clamp(36px,11vw,48px); font-weight:600; line-height:1.1;
     }
+    .amount__disp .money { max-width:calc(100% - 42px); overflow-x:auto; text-align:center; scrollbar-width:none; }
+    .amount__disp .money::-webkit-scrollbar { display:none; }
+    .amount__symbol { color:var(--text-muted); font-size:.58em; }
     .amount__disp--empty { color:var(--text-muted); }
     .amount__preview { font-size:15px; font-weight:500; color:var(--text-muted); font-variant-numeric:tabular-nums; margin-top:2px; }
 
@@ -213,15 +370,6 @@ import { financeMonthKey } from '../../core/finance-date';
     .cat__ic svg { width:22px; height:22px; display:block; }
     .cat__n { font-size:12px; line-height:1.4; text-align:center; color:var(--text); font-weight:500; }
 
-    /* Wallet picker */
-    .wallets { display:flex; flex-wrap:wrap; gap:var(--space-2); }
-    .wchip {
-      padding:8px 14px; border-radius:999px; border:0.5px solid var(--hairline);
-      background:var(--surface); color:var(--text); font-family:var(--font-app);
-      font-size:13px; font-weight:500; cursor:pointer;
-    }
-    .wchip--on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
-
     /* Fields — 16px min to stop iOS focus-zoom */
     .field {
       width:100%; background:var(--surface); border:0.5px solid var(--hairline);
@@ -248,6 +396,14 @@ import { financeMonthKey } from '../../core/finance-date';
     .save--expense { background:var(--danger); }
     .save--income { background:var(--success); }
     .save:disabled { opacity:0.45; cursor:not-allowed; }
+
+    @media (max-width:380px) {
+      .source-card { padding:var(--space-3); }
+      .wallet-picker { margin-inline:calc(var(--space-3) * -1); padding-inline:var(--space-3); }
+      .wallet-option { flex-basis:calc(100vw - 50px); }
+      .currency-options { grid-template-columns:1fr; }
+      .amount-card { padding:var(--space-4); }
+    }
   `],
 })
 export class AddTransactionComponent implements OnInit, OnDestroy {
@@ -282,6 +438,8 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   protected allCats = signal<CategoryDto[]>([]);
   protected wallets = signal<WalletDto[]>([]);
   protected walletId = signal<number | null>(null);
+  protected readonly supportedCurrencies = SUPPORTED_CURRENCIES;
+  private originalMovement = signal<OriginalWalletMovement | null>(null);
   protected busy = signal(false);
   protected err = signal<string | null>(null);
   protected editId = signal<number | null>(null);
@@ -313,8 +471,29 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
   });
 
+  protected selectedWallet = computed(() =>
+    this.wallets().find((wallet) => wallet.id === this.walletId()) ?? null,
+  );
+
+  /** Income can add either currency. Expense can only use money held by the wallet. */
+  protected availableCurrencies = computed<Currency[]>(() => {
+    if (this.isOpeningBalance() || this.type() === 'Income') return [...SUPPORTED_CURRENCIES];
+    const wallet = this.selectedWallet();
+    return wallet ? expenseCurrencies(wallet, this.originalMovement()) : [...SUPPORTED_CURRENCIES];
+  });
+
+  protected insufficientBalance = computed(() => {
+    if (this.isOpeningBalance() || this.type() !== 'Expense' || this.amount <= 0) return false;
+    const wallet = this.selectedWallet();
+    if (!wallet) return false;
+    if (!this.availableCurrencies().includes(this.currency())) return false;
+    return toMinor(this.amount, this.currency()) > this.spendableFor(wallet, this.currency());
+  });
+
   protected canSave(): boolean {
-    return this.amount > 0 && (this.isOpeningBalance() || this.categoryId() !== null);
+    if (this.amount <= 0 || (!this.isOpeningBalance() && this.categoryId() === null)) return false;
+    if (this.isOpeningBalance() || this.type() === 'Income' || !this.selectedWallet()) return true;
+    return this.availableCurrencies().includes(this.currency()) && !this.insufficientBalance();
   }
 
   ngOnInit(): void {
@@ -337,6 +516,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
             this.walletId.set(ws[0].id);
           }
         }
+        this.reconcileCurrency();
       },
       error: () => {},
     });
@@ -379,6 +559,13 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
           this.date = (t.occurredAt || new Date().toISOString()).slice(0, 10);
           this.categoryId.set(t.categoryId ?? null);
           this.walletId.set(t.walletId ?? null);
+          this.originalMovement.set({
+            walletId: t.walletId ?? null,
+            currency: t.amount.currency,
+            amountMinor: t.amount.amountMinor,
+            type: t.type,
+          });
+          this.reconcileCurrency();
         },
         error: () => {},
       });
@@ -406,10 +593,52 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     this.tg.haptic();
     this.type.set(t);
     this.categoryId.set(null);
+    this.err.set(null);
+    this.reconcileCurrency();
   }
-  toggleCurrency(): void {
+
+  selectWallet(walletId: number | null): void {
     this.tg.haptic();
-    this.prefs.setCurrency(this.currency() === 'KHR' ? 'USD' : 'KHR');
+    this.walletId.set(walletId);
+    this.err.set(null);
+    this.reconcileCurrency();
+  }
+
+  selectCurrency(currency: Currency): void {
+    if (!this.isOpeningBalance() && !this.availableCurrencies().includes(currency)) return;
+    this.tg.haptic();
+    this.prefs.setCurrency(currency);
+    this.err.set(null);
+  }
+
+  createWallet(): void {
+    this.router.navigateByUrl('/wallets/new');
+  }
+
+  protected walletBalanceSummary(wallet: WalletDto): string {
+    const balances = SUPPORTED_CURRENCIES
+      .map((currency) => ({ currency, amountMinor: walletBalanceMinor(wallet, currency) }))
+      .filter((balance) => balance.amountMinor !== 0);
+    if (balances.length === 0) return 'មិនមានសមតុល្យ';
+    return balances.map((balance) => formatMinor(balance.amountMinor, balance.currency)).join(' · ');
+  }
+
+  protected fmtWalletBalance(currency: Currency): string {
+    const wallet = this.selectedWallet();
+    return formatMinor(wallet ? walletBalanceMinor(wallet, currency) : 0, currency);
+  }
+
+  protected fmtSpendable(currency: Currency): string {
+    const wallet = this.selectedWallet();
+    return formatMinor(wallet ? this.spendableFor(wallet, currency) : 0, currency);
+  }
+
+  protected fmtRemaining(): string {
+    const wallet = this.selectedWallet();
+    const currency = this.currency();
+    if (!wallet) return formatMinor(0, currency);
+    const remaining = this.spendableFor(wallet, currency) - toMinor(this.amount, currency);
+    return formatMinor(Math.max(remaining, 0), currency);
   }
   protected fmtPreset(p: Preset): string {
     return formatMinor(p.amountMinor, p.currency);
@@ -419,6 +648,12 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   applyPreset(p: Preset): void {
     this.tg.haptic();
     this.type.set('Expense');
+    this.reconcileCurrency();
+    if (!this.canUseExpenseCurrency(p.currency, p.amountMinor)) {
+      this.err.set(`កាបូបនេះមិនមានសមតុល្យ ${p.currency} គ្រប់គ្រាន់សម្រាប់គំរូនេះទេ`);
+      return;
+    }
+    this.err.set(null);
     this.prefs.setCurrency(p.currency);
     const display = p.currency === 'USD' ? p.amountMinor / 100 : p.amountMinor;
     this.amountStr.set(String(display));
@@ -447,11 +682,31 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     // Pre-fill the usual amount for this category when adding and nothing typed yet.
     if (!this.editId() && this.amountStr() === '0') {
       const usual = this.usualAmount.get(id);
-      if (usual && usual.minor > 0) {
+      if (usual && usual.minor > 0 && this.canUseExpenseCurrency(usual.currency, usual.minor)) {
         this.prefs.setCurrency(usual.currency);
         const display = usual.currency === 'USD' ? usual.minor / 100 : usual.minor;
         this.amountStr.set(String(display));
       }
+    }
+  }
+
+  private spendableFor(wallet: WalletDto, currency: Currency): number {
+    return spendableBalanceMinor(wallet, currency, this.originalMovement());
+  }
+
+  private canUseExpenseCurrency(currency: Currency, amountMinor: number): boolean {
+    if (this.type() !== 'Expense') return true;
+    const wallet = this.selectedWallet();
+    if (!wallet) return true;
+    return this.availableCurrencies().includes(currency)
+      && amountMinor <= this.spendableFor(wallet, currency);
+  }
+
+  /** Keep the amount currency valid whenever the type, wallet, or wallet data changes. */
+  private reconcileCurrency(): void {
+    const available = this.availableCurrencies();
+    if (!available.includes(this.currency()) && available.length > 0) {
+      this.prefs.setCurrency(available[0]);
     }
   }
 
