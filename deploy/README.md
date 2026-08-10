@@ -37,3 +37,15 @@ systemctl status cloudflared
 ```
 
 Back up the `sql_data` volume/database off the VPS before destructive maintenance or host replacement.
+
+## Existing live VPS layout
+
+The established Vultr server uses SQL Server in Docker, ASP.NET Core through
+`luyknhom-api.service`, and Angular through host Nginx. `deploy/update.sh` detects that layout and
+runs `deploy/update-live-vps.sh` automatically. The live updater:
+
+- requires a clean, fast-forwardable `main` checkout;
+- builds both applications before downtime;
+- creates API, frontend, and SQL Server backups under `~/deploy-backups`;
+- replaces only `/srv/luyknhom/api` and `/var/www/luyknhom`;
+- restores the prior release automatically if local health checks fail.

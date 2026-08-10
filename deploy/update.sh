@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The existing Vultr host uses systemd for the API and host Nginx for Angular.
+# Keep that proven layout and preserve its SQL volume when it is detected.
+if [[ -d /srv/luyknhom/api && -d /var/www/luyknhom ]] \
+  && systemctl list-unit-files luyknhom-api.service --no-legend 2>/dev/null | grep -q luyknhom-api; then
+  exec bash "$(dirname "$0")/update-live-vps.sh"
+fi
+
 app_dir="${LUYKNHOM_APP_DIR:-/opt/luyknhom}"
 cd "$app_dir"
 
