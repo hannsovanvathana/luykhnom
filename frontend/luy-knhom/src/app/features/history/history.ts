@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -12,6 +12,11 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
 
 type TypeFilter = 'All' | TxType;
 type DatePreset = 'month' | 'last7' | 'custom';
+interface PendingDeletion {
+  transaction: TransactionDto;
+  index: number;
+  month: string;
+}
 
 @Component({
   selector: 'app-history',
@@ -208,6 +213,20 @@ type DatePreset = 'month' | 'last7' | 'custom';
         </section>
       </div>
     }
+
+    @if (pendingDelete(); as pending) {
+      <div class="undo-toast" role="status" aria-live="polite">
+        <span class="undo-toast__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="19" height="19"><polyline points="9 14 4 9 9 4"/><path d="M4 9h9a7 7 0 0 1 7 7v1"/></svg>
+        </span>
+        <span class="undo-toast__copy">
+          <strong>បានលុបប្រតិបត្តិការ</strong>
+          <small>{{ transactionLabel(pending.transaction) }} · {{ formatMoney(pending.transaction.amount) }}</small>
+        </span>
+        <button type="button" (click)="undoDelete()">ត្រឡប់វិញ</button>
+        <span class="undo-toast__progress" aria-hidden="true"></span>
+      </div>
+    }
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
@@ -373,8 +392,24 @@ type DatePreset = 'month' | 'last7' | 'custom';
     }
     .delete-dialog__buttons .delete-dialog__confirm { background:var(--danger); color:#fff; }
     .delete-dialog__buttons button:disabled { opacity:.55; cursor:wait; }
+    .undo-toast {
+      position:fixed; z-index:115; left:50%; bottom:calc(104px + var(--safe-bottom));
+      width:min(calc(100% - 32px), 460px); min-height:60px; display:flex; align-items:center; gap:10px;
+      padding:9px 10px 9px 12px; border:0.5px solid var(--hairline); border-radius:16px;
+      background:var(--text); color:var(--surface); box-shadow:0 6px 20px rgba(0,0,0,.2);
+      transform:translateX(-50%); overflow:hidden; animation:toast-in .2s var(--ease-out) both;
+    }
+    .undo-toast__icon { width:34px; height:34px; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:10px; background:rgba(255,255,255,.12); color:#fff; }
+    .undo-toast__copy { min-width:0; display:flex; flex:1; flex-direction:column; }
+    .undo-toast__copy strong { font-size:12px; font-weight:600; }
+    .undo-toast__copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:rgba(255,255,255,.68); font-size:10.5px; line-height:1.5; }
+    .undo-toast > button { min-height:38px; padding:0 10px; flex-shrink:0; border:0; border-radius:10px; background:rgba(255,255,255,.14); color:#fff; font:600 11.5px var(--font-app); cursor:pointer; }
+    .undo-toast__progress { position:absolute; left:0; right:0; bottom:0; height:2px; background:var(--accent); transform-origin:left; animation:undo-countdown 5s linear forwards; }
     @keyframes sheet-up { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:none; } }
     @keyframes dialog-pop { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
+    @keyframes toast-in { from { opacity:0; transform:translate(-50%, 12px); } to { opacity:1; transform:translate(-50%, 0); } }
+    @keyframes undo-countdown { from { transform:scaleX(1); } to { transform:scaleX(0); } }
+    @media (min-width:768px) { .undo-toast { bottom:var(--space-5); } }
     @media (max-width:420px) {
       .row__open { gap:8px; padding-left:12px; }
       .row__chip { width:36px; height:36px; }
@@ -383,7 +418,7 @@ type DatePreset = 'month' | 'last7' | 'custom';
     }
   `],
 })
-export class HistoryComponent implements OnInit {
+export class HistoryComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
   private sanitizer = inject(DomSanitizer);
@@ -407,6 +442,7 @@ export class HistoryComponent implements OnInit {
   protected actionError = signal<string | null>(null);
   protected actionTarget = signal<TransactionDto | null>(null);
   protected deleteTarget = signal<TransactionDto | null>(null);
+  protected pendingDelete = signal<PendingDeletion | null>(null);
   protected revealedId = signal<number | null>(null);
   protected draggingId = signal<number | null>(null);
   private dragOffset = signal(0);
@@ -414,6 +450,7 @@ export class HistoryComponent implements OnInit {
   private swipeStartY = 0;
   private swipeBase = 0;
   private swipeHorizontal = false;
+  private deleteTimer: ReturnType<typeof setTimeout> | null = null;
 
   private monthStr = computed(() => financeMonthKey(this.monthDate()));
   protected monthMin = computed(() => `${this.monthStr()}-01`);
@@ -479,6 +516,10 @@ export class HistoryComponent implements OnInit {
     this.api.listWallets().subscribe({ next: (wallets) => this.wallets.set(wallets), error: () => {} });
   }
 
+  ngOnDestroy(): void {
+    this.commitPendingDelete();
+  }
+
   private load(): void {
     this.loading.set(true);
     this.api.listTransactions(this.monthStr()).subscribe({
@@ -492,6 +533,7 @@ export class HistoryComponent implements OnInit {
 
   shiftMonth(delta: number): void {
     if (delta > 0 && this.atCurrentMonth()) return;
+    this.commitPendingDelete();
     const d = new Date(this.monthDate());
     d.setMonth(d.getMonth() + delta);
     this.monthDate.set(d);
@@ -644,6 +686,7 @@ export class HistoryComponent implements OnInit {
 
   requestDelete(t: TransactionDto): void {
     if (!this.canDelete(t) || this.deletingId() !== null) return;
+    this.commitPendingDelete();
     this.actionTarget.set(null);
     this.revealedId.set(null);
     this.deleteTarget.set(t);
@@ -655,21 +698,56 @@ export class HistoryComponent implements OnInit {
 
   confirmDelete(t: TransactionDto): void {
     if (!this.canDelete(t) || this.deletingId() !== null || this.deleteTarget()?.id !== t.id) return;
-    this.deletingId.set(t.id);
     this.actionError.set(null);
-    this.api.deleteTransaction(t.id).subscribe({
+    const index = this.txs().findIndex((transaction) => transaction.id === t.id);
+    if (index < 0) return;
+
+    this.txs.update((transactions) => transactions.filter((item) => item.id !== t.id));
+    this.revealedId.set(null);
+    this.deleteTarget.set(null);
+    this.pendingDelete.set({ transaction: t, index, month: this.monthStr() });
+    this.tg.haptic();
+    this.deleteTimer = setTimeout(() => this.commitPendingDelete(), 5000);
+  }
+
+  protected undoDelete(): void {
+    const pending = this.pendingDelete();
+    if (!pending) return;
+    this.clearDeleteTimer();
+    this.pendingDelete.set(null);
+    if (pending.month === this.monthStr()) this.restorePendingRow(pending);
+    this.tg.haptic();
+  }
+
+  private commitPendingDelete(): void {
+    const pending = this.pendingDelete();
+    if (!pending) return;
+    this.clearDeleteTimer();
+    this.pendingDelete.set(null);
+    this.deletingId.set(pending.transaction.id);
+    this.api.deleteTransaction(pending.transaction.id).subscribe({
       next: () => {
-        this.txs.update((transactions) => transactions.filter((item) => item.id !== t.id));
-        this.revealedId.set(null);
-        this.deleteTarget.set(null);
         this.deletingId.set(null);
-        this.tg.haptic();
       },
       error: (error) => {
-        this.deleteTarget.set(null);
         this.deletingId.set(null);
+        if (pending.month === this.monthStr()) this.restorePendingRow(pending);
         this.actionError.set(error?.error?.error || `លុបមិនបាន (${error?.status ?? 0})`);
       },
     });
+  }
+
+  private restorePendingRow(pending: PendingDeletion): void {
+    this.txs.update((transactions) => {
+      if (transactions.some((item) => item.id === pending.transaction.id)) return transactions;
+      const restored = [...transactions];
+      restored.splice(Math.min(pending.index, restored.length), 0, pending.transaction);
+      return restored;
+    });
+  }
+
+  private clearDeleteTimer(): void {
+    if (this.deleteTimer !== null) clearTimeout(this.deleteTimer);
+    this.deleteTimer = null;
   }
 }

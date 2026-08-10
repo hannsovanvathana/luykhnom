@@ -18,6 +18,12 @@ import {
   SUPPORTED_CURRENCIES,
   walletBalanceMinor,
 } from '../../core/wallet-spending';
+import {
+  clearTransactionDraft,
+  loadTransactionDraft,
+  saveTransactionDraft,
+  TransactionDraft,
+} from '../../core/transaction-draft';
 
 @Component({
   selector: 'app-add-transaction',
@@ -43,6 +49,19 @@ import {
             {{ p.label }} · {{ fmtPreset(p) }}
           </button>
         }
+      </div>
+    }
+
+    @if (!editId() && draftRestored()) {
+      <div class="draft-banner" role="status">
+        <span class="draft-banner__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v6h8V4"/><path d="M8 20v-6h8v6"/></svg>
+        </span>
+        <span class="draft-banner__copy">
+          <strong>បានស្ដារព័ត៌មានដែលមិនទាន់រក្សាទុក</strong>
+          <small>ការកែថ្មីនឹងរក្សាទុកដោយស្វ័យប្រវត្តិលើឧបករណ៍នេះ។</small>
+        </span>
+        <button type="button" (click)="discardDraft()">សម្អាត</button>
       </div>
     }
 
@@ -206,18 +225,41 @@ import {
           </button>
         }
       </div>
-
-      <h2 class="lbl">កំណត់ចំណាំ</h2>
-      <input class="field" [(ngModel)]="note" (blur)="suggestFromNote()" placeholder="ចំណាំ (មិនបង្ខំ)" />
     }
 
-    <h2 class="lbl">កាលបរិច្ឆេទ</h2>
-    <input class="field" type="date" [(ngModel)]="date" />
+    <section class="details-card" [class.details-card--open]="detailsOpen()">
+      <button class="details-card__toggle" type="button" (click)="toggleDetails()" [attr.aria-expanded]="detailsOpen()">
+        <span class="details-card__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+        </span>
+        <span class="details-card__copy">
+          <strong>ព័ត៌មានបន្ថែម</strong>
+          <small>{{ detailsSummary() }}</small>
+        </span>
+        <svg class="details-card__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
 
-    @if (receiptUrl()) {
-      <h2 class="lbl">វិក្កយបត្រ</h2>
-      <img class="receipt-img" [src]="receiptUrl()" alt="រូបវិក្កយបត្រ" />
-    }
+      @if (detailsOpen()) {
+        <div class="details-card__body">
+          @if (!isOpeningBalance()) {
+            <label class="detail-field">
+              <span>កំណត់ចំណាំ</span>
+              <input class="field" [ngModel]="note" (ngModelChange)="updateNote($event)" (blur)="suggestFromNote()" placeholder="ចំណាំ (មិនបង្ខំ)" />
+            </label>
+          }
+          <label class="detail-field">
+            <span>កាលបរិច្ឆេទ</span>
+            <input class="field" type="date" [ngModel]="date" (ngModelChange)="updateDate($event)" />
+          </label>
+          @if (receiptUrl()) {
+            <div class="detail-field">
+              <span>វិក្កយបត្រ</span>
+              <img class="receipt-img" [src]="receiptUrl()" alt="រូបវិក្កយបត្រ" />
+            </div>
+          }
+        </div>
+      }
+    </section>
 
     @if (err()) { <p class="err">{{ err() }}</p> }
     @else if (!isOpeningBalance() && type() === 'Expense' && availableCurrencies().length === 0) {
@@ -260,6 +302,13 @@ import {
       white-space:nowrap; transition:transform .12s var(--ease-out);
     }
     .preset-chip:active { transform:scale(0.95); }
+
+    .draft-banner { display:flex; align-items:center; gap:10px; margin-bottom:var(--space-3); padding:11px 12px; border:0.5px solid rgba(52,199,89,.28); border-radius:var(--radius-md); background:var(--success-soft); }
+    .draft-banner__icon { width:34px; height:34px; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:10px; background:var(--surface); color:var(--success); }
+    .draft-banner__copy { min-width:0; display:flex; flex:1; flex-direction:column; }
+    .draft-banner__copy strong { font-size:11.5px; font-weight:600; }
+    .draft-banner__copy small { color:var(--text-muted); font-size:10.5px; line-height:1.45; }
+    .draft-banner > button { min-height:34px; padding:0 9px; border:0; border-radius:9px; background:var(--surface); color:var(--accent); font:600 11px var(--font-app); cursor:pointer; }
 
     /* Segment control */
     .seg { display:flex; background:var(--bg); border:0.5px solid var(--hairline); border-radius:12px; padding:4px; margin-bottom:var(--space-4); gap:4px; }
@@ -370,6 +419,20 @@ import {
     .cat__ic svg { width:22px; height:22px; display:block; }
     .cat__n { font-size:12px; line-height:1.4; text-align:center; color:var(--text); font-weight:500; }
 
+    /* Optional note/date details stay compact until needed. */
+    .details-card { margin-top:var(--space-4); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); overflow:hidden; }
+    .details-card__toggle { width:100%; min-height:64px; display:flex; align-items:center; gap:var(--space-3); padding:10px var(--space-3); border:0; background:transparent; color:var(--text); text-align:left; font-family:var(--font-app); cursor:pointer; }
+    .details-card__toggle:active { background:var(--surface-2); }
+    .details-card__icon { width:38px; height:38px; display:flex; align-items:center; justify-content:center; flex-shrink:0; border-radius:11px; background:var(--surface-2); color:var(--text-muted); }
+    .details-card--open .details-card__icon { background:var(--accent-soft); color:var(--accent); }
+    .details-card__copy { min-width:0; display:flex; flex:1; flex-direction:column; }
+    .details-card__copy strong { font-size:13px; font-weight:600; }
+    .details-card__copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:10.5px; line-height:1.5; }
+    .details-card__chevron { flex-shrink:0; color:var(--text-tertiary); transition:transform .18s ease; }
+    .details-card--open .details-card__chevron { transform:rotate(90deg); }
+    .details-card__body { display:flex; flex-direction:column; gap:var(--space-3); padding:var(--space-3); border-top:0.5px solid var(--hairline); }
+    .detail-field { display:flex; flex-direction:column; gap:5px; color:var(--text-muted); font-size:11.5px; }
+
     /* Fields — 16px min to stop iOS focus-zoom */
     .field {
       width:100%; background:var(--surface); border:0.5px solid var(--hairline);
@@ -434,6 +497,8 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   });
   protected note = '';
   protected date = new Date().toISOString().slice(0, 10);
+  protected detailsOpen = signal(false);
+  protected draftRestored = signal(false);
   protected categoryId = signal<number | null>(null);
   protected allCats = signal<CategoryDto[]>([]);
   protected wallets = signal<WalletDto[]>([]);
@@ -457,6 +522,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
    * sanitizer strips them from [src] otherwise. */
   protected receiptUrl = signal<SafeUrl | null>(null);
   private receiptObjectUrl: string | null = null;
+  private suppressDraft = false;
 
   // Frequency smarts (derived from recent history, no AI): how often each category
   // is used, and the most common amount per category for one-tap pre-fill.
@@ -497,15 +563,34 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    const requestedType = this.route.snapshot.queryParamMap.get('type');
-    if (requestedType === 'Income' || requestedType === 'Expense') this.type.set(requestedType);
+    const idParam = this.route.snapshot.paramMap.get('id');
+    if (!idParam) this.restoreDraft();
 
-    this.api.listCategories().subscribe({ next: (cs) => this.allCats.set(cs), error: () => {} });
+    const requestedType = this.route.snapshot.queryParamMap.get('type');
+    if (requestedType === 'Income' || requestedType === 'Expense') {
+      if (this.type() !== requestedType) this.categoryId.set(null);
+      this.type.set(requestedType);
+    }
+
+    this.api.listCategories().subscribe({
+      next: (cs) => {
+        this.allCats.set(cs);
+        const selected = this.categoryId();
+        if (selected !== null && !cs.some((category) => category.id === selected && category.type === this.type())) {
+          this.categoryId.set(null);
+        }
+        this.persistDraft();
+      },
+      error: () => {},
+    });
     this.api.listWallets().subscribe({
       next: (ws) => {
         this.wallets.set(ws);
         // Pre-select the last-used wallet (if it still exists) so money keeps getting
         // assigned — otherwise wallet balances look empty. Only when not editing.
+        if (this.editId() === null && this.walletId() !== null && !ws.some((wallet) => wallet.id === this.walletId())) {
+          this.walletId.set(null);
+        }
         if (this.editId() === null && this.walletId() === null) {
           const last = this.prefs.lastWalletId();
           if (last != null && ws.some((w) => w.id === last)) {
@@ -517,13 +602,14 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
           }
         }
         this.reconcileCurrency();
+        this.persistDraft();
       },
       error: () => {},
     });
     this.loadUsageStats();
 
     // Preset chips only make sense for a fresh entry, not while editing.
-    if (!this.route.snapshot.paramMap.get('id')) {
+    if (!idParam) {
       this.api.getPresets().subscribe({
         next: (ps) => this.presetsList.set(ps),
         error: () => { /* non-fatal — just no chips */ },
@@ -543,10 +629,10 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       );
     }
 
-    const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       const id = Number(idParam);
       this.editId.set(id);
+      this.detailsOpen.set(true);
       this.api.getTransaction(id).subscribe({
         next: (t) => {
           this.sourceKind.set(t.sourceKind ?? (t.isTransfer && t.note === 'សមតុល្យដើម' ? 'OpeningBalance' : (t.isTransfer ? 'ProtectedTransfer' : null)));
@@ -580,6 +666,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.persistDraft();
     if (this.receiptObjectUrl) URL.revokeObjectURL(this.receiptObjectUrl);
   }
 
@@ -595,6 +682,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     this.categoryId.set(null);
     this.err.set(null);
     this.reconcileCurrency();
+    this.persistDraft();
   }
 
   selectWallet(walletId: number | null): void {
@@ -602,6 +690,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     this.walletId.set(walletId);
     this.err.set(null);
     this.reconcileCurrency();
+    this.persistDraft();
   }
 
   selectCurrency(currency: Currency): void {
@@ -609,10 +698,47 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     this.tg.haptic();
     this.prefs.setCurrency(currency);
     this.err.set(null);
+    this.persistDraft();
   }
 
   createWallet(): void {
+    this.persistDraft();
     this.router.navigateByUrl('/wallets/new');
+  }
+
+  protected toggleDetails(): void {
+    this.detailsOpen.update((open) => !open);
+    this.tg.haptic();
+  }
+
+  protected detailsSummary(): string {
+    const parts: string[] = [];
+    if (this.note.trim()) parts.push(this.note.trim());
+    parts.push(this.date === new Date().toISOString().slice(0, 10) ? 'ថ្ងៃនេះ' : this.date);
+    if (this.receiptUrl()) parts.push('មានវិក្កយបត្រ');
+    return parts.join(' · ');
+  }
+
+  protected updateNote(value: string): void {
+    this.note = value;
+    this.persistDraft();
+  }
+
+  protected updateDate(value: string): void {
+    this.date = value;
+    this.persistDraft();
+  }
+
+  protected discardDraft(): void {
+    clearTransactionDraft();
+    this.amountStr.set('0');
+    this.categoryId.set(null);
+    this.note = '';
+    this.date = new Date().toISOString().slice(0, 10);
+    this.detailsOpen.set(false);
+    this.draftRestored.set(false);
+    this.err.set(null);
+    this.tg.haptic();
   }
 
   protected walletBalanceSummary(wallet: WalletDto): string {
@@ -651,6 +777,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     this.reconcileCurrency();
     if (!this.canUseExpenseCurrency(p.currency, p.amountMinor)) {
       this.err.set(`កាបូបនេះមិនមានសមតុល្យ ${p.currency} គ្រប់គ្រាន់សម្រាប់គំរូនេះទេ`);
+      this.persistDraft();
       return;
     }
     this.err.set(null);
@@ -658,6 +785,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     const display = p.currency === 'USD' ? p.amountMinor / 100 : p.amountMinor;
     this.amountStr.set(String(display));
     this.note = p.label;
+    this.persistDraft();
     this.suggestFromNote();
   }
 
@@ -670,6 +798,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       next: (r) => {
         if (r.category && this.categoryId() === null && this.allCats().some((c) => c.id === r.category!.id)) {
           this.categoryId.set(r.category.id);
+          this.persistDraft();
         }
       },
       error: () => { /* suggestion is best-effort */ },
@@ -688,6 +817,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
         this.amountStr.set(String(display));
       }
     }
+    this.persistDraft();
   }
 
   private spendableFor(wallet: WalletDto, currency: Currency): number {
@@ -708,6 +838,42 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
     if (!available.includes(this.currency()) && available.length > 0) {
       this.prefs.setCurrency(available[0]);
     }
+  }
+
+  private restoreDraft(): void {
+    const draft = loadTransactionDraft();
+    const ownerId = this.auth.user()?.id ?? null;
+    if (!draft || (draft.ownerId !== null && ownerId !== null && draft.ownerId !== ownerId)) {
+      if (draft) clearTransactionDraft();
+      return;
+    }
+
+    this.type.set(draft.type);
+    this.amountStr.set(draft.amountStr);
+    this.prefs.setCurrency(draft.currency);
+    this.categoryId.set(draft.categoryId);
+    this.walletId.set(draft.walletId);
+    this.note = draft.note;
+    this.date = draft.date;
+    this.detailsOpen.set(!!draft.note.trim() || draft.date !== new Date().toISOString().slice(0, 10));
+    this.draftRestored.set(true);
+  }
+
+  private persistDraft(): void {
+    if (this.suppressDraft || this.editId() !== null) return;
+    const draft: TransactionDraft = {
+      version: 1,
+      ownerId: this.auth.user()?.id ?? null,
+      type: this.type(),
+      amountStr: this.amountStr(),
+      currency: this.currency(),
+      categoryId: this.categoryId(),
+      walletId: this.walletId(),
+      note: this.note,
+      date: this.date,
+      savedAt: Date.now(),
+    };
+    saveTransactionDraft(draft);
   }
 
   /** Build usage counts + most-common amount per category from the last two months. */
@@ -781,6 +947,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       curr = curr === '0' ? val : curr + val;
     }
     this.amountStr.set(curr);
+    this.persistDraft();
   }
 
   /** Parse a typed amount expression ("20+15", "5k", "1.2m") into a number. CSP-safe (no eval). */
@@ -861,6 +1028,8 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       next: () => {
         // Remember the wallet so it's pre-selected next time.
         this.prefs.setLastWallet(this.walletId());
+        this.suppressDraft = true;
+        clearTransactionDraft();
         this.tg.haptic();
         this.router.navigateByUrl('/home');
       },

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 
 import { HistoryComponent } from './history';
 import { TransactionDto } from '../../core/models';
@@ -40,9 +41,13 @@ describe('HistoryComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
 
-  it('offers an obvious action menu and deletes an orphaned opening balance', () => {
+  it('offers an action menu, hides the row, then commits deletion after the undo window', () => {
+    vi.useFakeTimers();
     const more: HTMLButtonElement = fixture.nativeElement.querySelector('.row__more');
     expect(more).toBeTruthy();
     more.click();
@@ -56,11 +61,59 @@ describe('HistoryComponent', () => {
     const confirm: HTMLButtonElement = fixture.nativeElement.querySelector('.delete-dialog__confirm');
     expect(confirm).toBeTruthy();
     confirm.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.row')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.undo-toast')).toBeTruthy();
+    http.expectNone('/api/transactions/41');
+
+    vi.advanceTimersByTime(5000);
 
     http.expectOne('/api/transactions/41').flush(null, { status: 204, statusText: 'No Content' });
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.row')).toBeNull();
+  });
+
+  it('restores the transaction when Undo is tapped', () => {
+    vi.useFakeTimers();
+    const more: HTMLButtonElement = fixture.nativeElement.querySelector('.row__more');
+    more.click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.action-sheet__delete') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.delete-dialog__confirm') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const undo: HTMLButtonElement = fixture.nativeElement.querySelector('.undo-toast button');
+    expect(undo.textContent).toContain('ត្រឡប់វិញ');
+    undo.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.row')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.undo-toast')).toBeNull();
+    vi.advanceTimersByTime(5000);
+    http.expectNone('/api/transactions/41');
+  });
+
+  it('restores the row when the server rejects deletion', () => {
+    vi.useFakeTimers();
+    (fixture.nativeElement.querySelector('.row__more') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.action-sheet__delete') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.delete-dialog__confirm') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    vi.advanceTimersByTime(5000);
+    http.expectOne('/api/transactions/41').flush(
+      { error: 'Delete failed' },
+      { status: 500, statusText: 'Server Error' },
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.row')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.action-error').textContent).toContain('Delete failed');
   });
 
   it('keeps custom date fields hidden until the user chooses them', () => {

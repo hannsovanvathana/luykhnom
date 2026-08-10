@@ -5,6 +5,7 @@ import { environment } from '../../environments/environment';
 import { AuthResponse, UserDto } from './models';
 import { TelegramService } from './telegram.service';
 import { safeStorage } from './safe-storage';
+import { clearTransactionDraft } from './transaction-draft';
 
 const TOKEN_KEY = 'luy_knhom_token';
 
@@ -66,5 +67,6 @@ export class AuthService {
     this._token.set(null);
     this._user.set(null);
     safeStorage.removeItem(TOKEN_KEY);
+    clearTransactionDraft();
   }
 }
