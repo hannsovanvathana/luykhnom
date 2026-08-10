@@ -257,10 +257,10 @@ public class TransactionService : ITransactionService
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
                 t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName,
                 t.IsTransfer
-                    ? (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
+                    ? (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
                     : null,
-                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote)),
-                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote))))
+                t.UserId == userId && (!t.IsTransfer || (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote)),
+                t.UserId == userId && (!t.IsTransfer || (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote))))
             .ToListAsync();
     }
 
@@ -284,10 +284,10 @@ public class TransactionService : ITransactionService
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
                 t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName,
                 t.IsTransfer
-                    ? (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
+                    ? (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
                     : null,
-                !t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote),
-                !t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote)))
+                !t.IsTransfer || (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote),
+                !t.IsTransfer || (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote)))
             .ToListAsync();
     }
 
@@ -389,17 +389,16 @@ public class TransactionService : ITransactionService
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
                 t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName,
                 t.IsTransfer
-                    ? (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
+                    ? (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
                     : null,
-                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote)),
-                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote))))
+                t.UserId == userId && (!t.IsTransfer || (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote)),
+                t.UserId == userId && (!t.IsTransfer || (t.Type == TransactionType.Income && t.Note == WalletService.OpeningBalanceNote))))
             .FirstOrDefaultAsync();
     }
 
     private static bool IsOpeningBalance(Transaction transaction) =>
         transaction.IsTransfer
         && transaction.Type == TransactionType.Income
-        && transaction.WalletId != null
         && transaction.Note == WalletService.OpeningBalanceNote;
 
     /// <summary>Ensures a wallet belongs to the user (when one is specified).</summary>

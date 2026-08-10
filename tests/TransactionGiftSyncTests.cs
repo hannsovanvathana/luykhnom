@@ -145,6 +145,23 @@ public class OpeningBalanceTransactionTests
     }
 
     [Fact]
+    public async Task Opening_balance_stays_manageable_after_its_wallet_is_deleted()
+    {
+        await using var fixture = await OpeningBalanceFixture.CreateAsync();
+        var row = await fixture.Db.Transactions.SingleAsync(t => t.Id == fixture.TransactionId);
+        row.WalletId = null;
+        await fixture.Db.SaveChangesAsync();
+
+        var listed = Assert.Single(await fixture.Service.ListAsync(fixture.UserId, "2026-07"));
+        Assert.Equal("OpeningBalance", listed.SourceKind);
+        Assert.True(listed.CanEdit);
+        Assert.True(listed.CanDelete);
+
+        Assert.True(await fixture.Service.DeleteAsync(fixture.UserId, fixture.TransactionId));
+        Assert.False(await fixture.Db.Transactions.AnyAsync(t => t.Id == fixture.TransactionId));
+    }
+
+    [Fact]
     public async Task Editing_opening_balance_preserves_its_ledger_semantics_and_wallet()
     {
         await using var fixture = await OpeningBalanceFixture.CreateAsync();

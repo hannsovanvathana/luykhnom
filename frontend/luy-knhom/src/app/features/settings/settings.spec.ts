@@ -47,6 +47,19 @@ describe('SettingsComponent', () => {
     expect(text).toContain('អំណោយ');
   });
 
+  it('keeps advanced forms in simple collapsed disclosure rows', () => {
+    const disclosures: HTMLDetailsElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.disclosure-list details'),
+    );
+
+    expect(disclosures).toHaveLength(3);
+    expect(disclosures.every((item) => !item.open)).toBe(true);
+
+    (disclosures[0].querySelector('summary') as HTMLElement).click();
+    fixture.detectChanges();
+    expect(disclosures[0].open).toBe(true);
+  });
+
   it('rejects an invalid Bakong account before calling the API', async () => {
     const input: HTMLInputElement = fixture.nativeElement.querySelector('.account-form .field');
     input.value = 'invalid account';

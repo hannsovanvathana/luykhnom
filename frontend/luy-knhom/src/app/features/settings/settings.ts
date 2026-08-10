@@ -97,7 +97,7 @@ interface PresetRow {
           <span></span>
         </button>
       </div>
-      <div class="setting-row">
+      <div class="setting-row hairline-b">
         <div class="setting-copy">
           <strong>ទីតាំង</strong>
           <span>រក្សាទុកទីកន្លែងជាមួយប្រតិបត្តិការ</span>
@@ -106,129 +106,98 @@ interface PresetRow {
           <span></span>
         </button>
       </div>
+      <div class="setting-row theme-setting">
+        <div class="setting-copy">
+          <strong>ពណ៌កម្មវិធី</strong>
+          <span>ជ្រើសពណ៌ដែលងាយមើលសម្រាប់អ្នក</span>
+        </div>
+        <div class="theme-options" role="group" aria-label="ជ្រើសពណ៌កម្មវិធី">
+          <button class="theme-btn" type="button" aria-label="ពណ៌បៃតង" [attr.aria-pressed]="prefs.themeColor() === '#34C759'" [class.theme-btn--on]="prefs.themeColor() === '#34C759'" style="background:#34C759" (click)="setTheme('#34C759')"></button>
+          <button class="theme-btn" type="button" aria-label="ពណ៌ខៀវ" [attr.aria-pressed]="prefs.themeColor() === '#007aff'" [class.theme-btn--on]="prefs.themeColor() === '#007aff'" style="background:#007aff" (click)="setTheme('#007aff')"></button>
+          <button class="theme-btn" type="button" aria-label="ពណ៌ផ្កាឈូក" [attr.aria-pressed]="prefs.themeColor() === '#ff2d55'" [class.theme-btn--on]="prefs.themeColor() === '#ff2d55'" style="background:#ff2d55" (click)="setTheme('#ff2d55')"></button>
+          <button class="theme-btn" type="button" aria-label="ពណ៌ស្វាយ" [attr.aria-pressed]="prefs.themeColor() === '#5856d6'" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background:#5856d6" (click)="setTheme('#5856d6')"></button>
+        </div>
+      </div>
     </section>
     @if (coachErr()) {
       <p class="form-error" role="alert">{{ coachErr() }}</p>
     }
 
-    <h2 class="lbl">ប្រើប្រាស់ប្រចាំថ្ងៃ</h2>
-    <section class="daily">
-      <div class="daily__sub">ប៊ូតុងកត់ត្រារហ័ស — បង្ហាញក្នុងទំព័របន្ថែម និង Bot (/quick)</div>
-      @if (preferencesLoading()) {
-        <p class="loading-copy" role="status">កំពុងទាញយកការកំណត់…</p>
-      }
-      @for (row of presetRows; track $index; let i = $index) {
-        <div class="preset-row">
-          <input class="pfield pfield--label" [(ngModel)]="row.label" [attr.aria-label]="'ឈ្មោះប៊ូតុងទី ' + (i + 1)" maxlength="30" autocomplete="off" placeholder="ឈ្មោះ ឧ. កាហ្វេ" />
-          <input class="pfield pfield--amt" type="number" inputmode="decimal" [(ngModel)]="row.amount" [attr.aria-label]="'ចំនួនទឹកប្រាក់ប៊ូតុងទី ' + (i + 1)" min="0" [step]="row.currency === 'KHR' ? 100 : 0.01" placeholder="4000" />
-          <button class="pcur" type="button" (click)="togglePresetCurrency(i)" [attr.aria-label]="'ប្ដូររូបិយប័ណ្ណប៊ូតុងទី ' + (i + 1)">
-            {{ row.currency === 'KHR' ? '៛' : '$' }}
-          </button>
-          <button class="pdel" type="button" (click)="removePreset(i)" [attr.aria-label]="'លុបប៊ូតុងទី ' + (i + 1)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+    <h2 class="lbl">ការកំណត់បន្ថែម</h2>
+    <section class="disclosure-list">
+      <details class="disclosure">
+        <summary>
+          <span class="disclosure__icon disclosure__icon--blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 15h8"/></svg>
+          </span>
+          <span class="disclosure__copy"><strong>ប្រើប្រាស់ប្រចាំថ្ងៃ</strong><small>ប៊ូតុងរហ័ស ដែនកំណត់ និងសង្ខេប Bot</small></span>
+          <svg class="disclosure__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </summary>
+        <div class="disclosure__body daily">
+          <div class="daily__sub">ប៊ូតុងកត់ត្រារហ័ស — បង្ហាញក្នុងទំព័របន្ថែម និង Bot (/quick)</div>
+          @if (preferencesLoading()) { <p class="loading-copy" role="status">កំពុងទាញយកការកំណត់…</p> }
+          @for (row of presetRows; track $index; let i = $index) {
+            <div class="preset-row">
+              <input class="pfield pfield--label" [(ngModel)]="row.label" [attr.aria-label]="'ឈ្មោះប៊ូតុងទី ' + (i + 1)" maxlength="30" autocomplete="off" placeholder="ឈ្មោះ ឧ. កាហ្វេ" />
+              <input class="pfield pfield--amt" type="number" inputmode="decimal" [(ngModel)]="row.amount" [attr.aria-label]="'ចំនួនទឹកប្រាក់ប៊ូតុងទី ' + (i + 1)" min="0" [step]="row.currency === 'KHR' ? 100 : 0.01" placeholder="4000" />
+              <button class="pcur" type="button" (click)="togglePresetCurrency(i)" [attr.aria-label]="'ប្ដូររូបិយប័ណ្ណប៊ូតុងទី ' + (i + 1)">{{ row.currency === 'KHR' ? '៛' : '$' }}</button>
+              <button class="pdel" type="button" (click)="removePreset(i)" [attr.aria-label]="'លុបប៊ូតុងទី ' + (i + 1)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          }
+          @if (presetRows.length < 8) { <button class="padd" type="button" (click)="addPreset()">+ បន្ថែមប៊ូតុង</button> }
+          <div class="daily__row hairline-b daily__row--separated">
+            <div><div class="daily__k">ដែនកំណត់ចំណាយប្រចាំថ្ងៃ (រៀល)</div><div class="daily__hint">ទុកទទេ = បិទ · Bot នឹងព្រមានពេលចាយលើស</div></div>
+            <input class="pfield pfield--limit" type="number" inputmode="numeric" [(ngModel)]="dailyLimit" min="1" step="100" aria-label="ដែនកំណត់ចំណាយប្រចាំថ្ងៃជារៀល" placeholder="—" />
+          </div>
+          <div class="daily__row">
+            <div><div class="daily__k">សង្ខេបប្រចាំថ្ងៃពី Bot</div><div class="daily__hint">សង្ខេបព្រឹក និងរំលឹកល្ងាច</div></div>
+            <button class="toggle" [class.toggle--on]="digestOn" type="button" (click)="digestOn = !digestOn" [attr.aria-pressed]="digestOn" aria-label="បើក ឬបិទសេចក្ដីសង្ខេបប្រចាំថ្ងៃពី Bot"><span></span></button>
+          </div>
+          <button class="daily__save" type="button" (click)="saveDaily()" [disabled]="dailySaving() || !preferencesReady()">{{ dailySaving() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុកការកំណត់ប្រចាំថ្ងៃ' }}</button>
+          @if (dailySaved()) { <p class="ok" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>បានរក្សាទុក</p> }
+          @if (dailyErr()) { <p class="form-error" role="alert">{{ dailyErr() }}</p> }
         </div>
-      }
-      @if (presetRows.length < 8) {
-        <button class="padd" type="button" (click)="addPreset()">+ បន្ថែមប៊ូតុង</button>
-      }
+      </details>
 
-      <div class="daily__row hairline-b" style="border-top:0.5px solid var(--hairline); margin-top:var(--space-3); padding-top:var(--space-3);">
-        <div>
-          <div class="daily__k">ដែនកំណត់ចំណាយប្រចាំថ្ងៃ (រៀល)</div>
-          <div class="daily__hint">ទុកទទេ = បិទ · Bot នឹងព្រមានពេលចាយលើស</div>
+      <details class="disclosure">
+        <summary>
+          <span class="disclosure__icon disclosure__icon--green" aria-hidden="true">$</span>
+          <span class="disclosure__copy"><strong>អត្រាប្ដូរប្រាក់</strong><small>1 USD = {{ rate || 4100 }} KHR</small></span>
+          <svg class="disclosure__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </summary>
+        <div class="disclosure__body rate">
+          <div class="rate__row">
+            <span class="rate__lead">1 ដុល្លារ</span><span class="rate__eq">=</span>
+            <input class="rate__in" type="number" inputmode="numeric" [(ngModel)]="rate" min="1000" max="100000" step="1" aria-label="អត្រាប្ដូរប្រាក់មួយដុល្លារជារៀល" placeholder="4100" />
+            <span class="rate__unit">រៀល</span>
+          </div>
+          <p class="hint">ប្រើសម្រាប់បម្លែង USD និង KHR ក្នុងរបាយការណ៍។</p>
+          <button class="rate__save" type="button" (click)="saveRate()" [disabled]="rateSaving()">{{ rateSaving() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុក' }}</button>
+          @if (rateSaved()) { <p class="ok rate__msg" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>បានរក្សាទុក</p> }
+          @if (rateErr()) { <p class="form-error rate__msg" role="alert">{{ rateErr() }}</p> }
         </div>
-        <input class="pfield pfield--limit" type="number" inputmode="numeric" [(ngModel)]="dailyLimit" min="1" step="100" aria-label="ដែនកំណត់ចំណាយប្រចាំថ្ងៃជារៀល" placeholder="—" />
-      </div>
+      </details>
 
-      <div class="daily__row">
-        <div>
-          <div class="daily__k">សង្ខេបប្រចាំថ្ងៃពី Bot</div>
-          <div class="daily__hint">សង្ខេបព្រឹក និងរំលឹកល្ងាច</div>
+      <details class="disclosure">
+        <summary>
+          <span class="disclosure__icon disclosure__icon--red" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M4 7h16v10H4z"/><path d="M7 11h5"/><circle cx="17" cy="14" r="1"/></svg>
+          </span>
+          <span class="disclosure__copy"><strong>Bakong និង KHQR</strong><small>{{ bakong || 'មិនទាន់ភ្ជាប់គណនី' }}</small></span>
+          <svg class="disclosure__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </summary>
+        <div class="disclosure__body account-form">
+          <div class="field-row">
+            <input class="field" [(ngModel)]="bakong" (ngModelChange)="bakongErr.set(null)" aria-label="លេខសម្គាល់គណនី Bakong" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@bank" />
+            <button class="save" type="button" (click)="saveBakong()" [disabled]="bakongSaving()">{{ bakongSaving() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុក' }}</button>
+          </div>
+          <p class="hint">ប្រើសម្រាប់បង្កើត KHQR ទារប្រាក់។ ឧ. name&#64;bank</p>
+          @if (saved()) { <p class="ok" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>បានរក្សាទុក</p> }
+          @if (bakongErr()) { <p class="form-error" role="alert">{{ bakongErr() }}</p> }
         </div>
-        <button class="toggle" [class.toggle--on]="digestOn" type="button" (click)="digestOn = !digestOn" [attr.aria-pressed]="digestOn" aria-label="បើក ឬបិទសេចក្ដីសង្ខេបប្រចាំថ្ងៃពី Bot">
-          <span></span>
-        </button>
-      </div>
-
-      <button class="daily__save" type="button" (click)="saveDaily()" [disabled]="dailySaving() || !preferencesReady()">
-        {{ dailySaving() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុកការកំណត់ប្រចាំថ្ងៃ' }}
-      </button>
-      @if (dailySaved()) {
-        <p class="ok" role="status" style="margin-top:var(--space-2);">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          បានរក្សាទុក
-        </p>
-      }
-      @if (dailyErr()) {
-        <p class="form-error" role="alert" style="margin-top:var(--space-2);">{{ dailyErr() }}</p>
-      }
-    </section>
-
-    <h2 class="lbl">រូបរាង</h2>
-    <section class="theme-card">
-      <div>
-        <strong>ពណ៌កម្មវិធី</strong>
-        <span>ជ្រើសពណ៌ដែលងាយមើលសម្រាប់អ្នក</span>
-      </div>
-      <div class="theme-options" role="group" aria-label="ជ្រើសពណ៌កម្មវិធី">
-        <button class="theme-btn" type="button" aria-label="ពណ៌បៃតង" [attr.aria-pressed]="prefs.themeColor() === '#34C759'" [class.theme-btn--on]="prefs.themeColor() === '#34C759'" style="background:#34C759" (click)="setTheme('#34C759')"></button>
-        <button class="theme-btn" type="button" aria-label="ពណ៌ខៀវ" [attr.aria-pressed]="prefs.themeColor() === '#007aff'" [class.theme-btn--on]="prefs.themeColor() === '#007aff'" style="background:#007aff" (click)="setTheme('#007aff')"></button>
-        <button class="theme-btn" type="button" aria-label="ពណ៌ផ្កាឈូក" [attr.aria-pressed]="prefs.themeColor() === '#ff2d55'" [class.theme-btn--on]="prefs.themeColor() === '#ff2d55'" style="background:#ff2d55" (click)="setTheme('#ff2d55')"></button>
-        <button class="theme-btn" type="button" aria-label="ពណ៌ស្វាយ" [attr.aria-pressed]="prefs.themeColor() === '#5856d6'" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background:#5856d6" (click)="setTheme('#5856d6')"></button>
-      </div>
-    </section>
-
-    <h2 class="lbl">អត្រាប្ដូរប្រាក់</h2>
-    <section class="rate">
-      <div class="rate__row">
-        <span class="rate__lead">1 ដុល្លារ</span>
-        <span class="rate__eq">=</span>
-        <input class="rate__in" type="number" inputmode="numeric" [(ngModel)]="rate" min="1000" max="100000" step="1" aria-label="អត្រាប្ដូរប្រាក់មួយដុល្លារជារៀល" placeholder="4100" />
-        <span class="rate__unit">រៀល</span>
-      </div>
-      <button class="rate__save" type="button" (click)="saveRate()" [disabled]="rateSaving()">
-        {{ rateSaving() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុក' }}
-      </button>
-      @if (rateSaved()) {
-        <p class="ok rate__msg" role="status">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          បានរក្សាទុក
-        </p>
-      }
-      @if (rateErr()) {
-        <p class="form-error rate__msg" role="alert">{{ rateErr() }}</p>
-      }
-    </section>
-    <p class="hint">ប្រើសម្រាប់បម្លែង USD និង KHR ក្នុងរបាយការណ៍ និងប្រតិបត្តិការ USD។</p>
-
-    <h2 class="lbl">គណនី Bakong និង KHQR</h2>
-    <section class="account-form">
-      <div class="field-row">
-        <input class="field" [(ngModel)]="bakong" (ngModelChange)="bakongErr.set(null)" aria-label="លេខសម្គាល់គណនី Bakong" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@bank" />
-        <button class="save" type="button" (click)="saveBakong()" [disabled]="bakongSaving()">
-          {{ bakongSaving() ? 'កំពុងរក្សាទុក…' : 'រក្សាទុក' }}
-        </button>
-      </div>
-      <p class="hint">ប្រើសម្រាប់បង្កើត KHQR ទារប្រាក់។ ឧ. name&#64;bank</p>
-      @if (saved()) {
-        <p class="ok" role="status">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          បានរក្សាទុក
-        </p>
-      }
-      @if (bakongErr()) {
-        <p class="form-error" role="alert">{{ bakongErr() }}</p>
-      }
+      </details>
     </section>
 
     <h2 class="lbl">ទិន្នន័យ និងគណនី</h2>
@@ -262,7 +231,7 @@ interface PresetRow {
         width: 100%;
       }
       .settings-head {
-        margin-bottom: var(--space-4);
+        margin: 2px 2px var(--space-4);
       }
       .settings-head span {
         display: block;
@@ -271,7 +240,8 @@ interface PresetRow {
       }
       .settings-head h1 {
         margin-top: 2px;
-        font-size: 25px;
+        font-size: 28px;
+        letter-spacing: -0.4px;
       }
       .notice {
         display: flex;
@@ -433,6 +403,9 @@ interface PresetRow {
         font-size: 11.5px;
         line-height: 1.5;
       }
+      .theme-setting {
+        align-items: center;
+      }
       .toggle {
         width: 51px;
         height: 31px;
@@ -509,13 +482,85 @@ interface PresetRow {
         font-size: 12.5px;
       }
 
-      /* Daily-use card: preset editor + daily limit + digest toggle */
-      .daily {
-        background: var(--surface);
+      .disclosure-list {
+        margin-bottom: var(--space-5);
+        overflow: hidden;
         border: 0.5px solid var(--hairline);
         border-radius: var(--radius-lg);
+        background: var(--surface);
+      }
+      .disclosure {
+        border-bottom: 0.5px solid var(--hairline);
+      }
+      .disclosure:last-child {
+        border-bottom: 0;
+      }
+      .disclosure summary {
+        min-height: 66px;
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: 10px var(--space-4);
+        list-style: none;
+        cursor: pointer;
+      }
+      .disclosure summary::-webkit-details-marker {
+        display: none;
+      }
+      .disclosure[open] summary {
+        border-bottom: 0.5px solid var(--hairline);
+      }
+      .disclosure__icon {
+        width: 34px;
+        height: 34px;
+        flex: 0 0 34px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 9px;
+        color: #fff;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .disclosure__icon--blue { background: #007aff; }
+      .disclosure__icon--green { background: #34c759; }
+      .disclosure__icon--red { background: #ff3b30; }
+      .disclosure__copy {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .disclosure__copy strong {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .disclosure__copy small {
+        overflow: hidden;
+        color: var(--text-muted);
+        font-size: 11.5px;
+        line-height: 1.5;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .disclosure__chev {
+        flex: 0 0 auto;
+        color: var(--text-tertiary);
+        transition: transform 0.18s ease;
+      }
+      .disclosure[open] .disclosure__chev {
+        transform: rotate(90deg);
+      }
+      .disclosure__body {
         padding: var(--space-4);
-        margin-bottom: var(--space-5);
+        background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+      }
+
+      /* Daily-use editor inside a collapsed disclosure row. */
+      .daily {
+        border: 0;
+        border-radius: 0;
+        margin: 0;
       }
       .daily__sub {
         font-size: 12.5px;
@@ -603,6 +648,11 @@ interface PresetRow {
         gap: var(--space-3);
         padding: var(--space-3) 0;
       }
+      .daily__row--separated {
+        margin-top: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 0.5px solid var(--hairline);
+      }
       .daily__k {
         font-size: 14px;
         font-weight: 500;
@@ -634,13 +684,11 @@ interface PresetRow {
         cursor: not-allowed;
       }
 
-      /* Exchange-rate card: "1 ដុល្លារ = [ 4100 ] រៀល" + full-width save */
+      /* Exchange-rate editor inside a collapsed disclosure row. */
       .rate {
-        background: var(--surface);
-        border: 0.5px solid var(--hairline);
-        border-radius: var(--radius-lg);
-        padding: var(--space-4);
-        margin-bottom: var(--space-2);
+        border: 0;
+        border-radius: 0;
+        margin: 0;
       }
       .rate__row {
         display: flex;
@@ -715,38 +763,16 @@ interface PresetRow {
         gap: 5px;
         font-size: 13px;
       }
-      .theme-card {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--space-3);
-        padding: var(--space-4);
-        margin-bottom: var(--space-5);
-        border: 0.5px solid var(--hairline);
-        border-radius: var(--radius-lg);
-        background: var(--surface);
-      }
-      .theme-card > div:first-child {
-        display: flex;
-        flex-direction: column;
-      }
-      .theme-card strong {
-        font-size: 14px;
-        font-weight: 500;
-      }
-      .theme-card span {
-        color: var(--text-muted);
-        font-size: 11.5px;
-      }
       .theme-options {
         display: flex;
-        gap: 9px;
+        flex: 0 0 auto;
+        gap: 7px;
       }
       .theme-btn {
-        width: 44px;
-        height: 44px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
-        border: 7px solid var(--surface);
+        border: 5px solid var(--surface);
         cursor: pointer;
         opacity: 0.55;
         box-shadow: 0 0 0 1px var(--hairline);
@@ -759,11 +785,9 @@ interface PresetRow {
         box-shadow: 0 0 0 2px var(--text);
       }
       .account-form {
-        padding: var(--space-4);
-        margin-bottom: var(--space-5);
-        border: 0.5px solid var(--hairline);
-        border-radius: var(--radius-lg);
-        background: var(--surface);
+        margin: 0;
+        border: 0;
+        border-radius: 0;
       }
       .account-form .hint {
         margin-bottom: 0;
@@ -787,10 +811,6 @@ interface PresetRow {
         .profile-card__level {
           display: none;
         }
-        .theme-card {
-          align-items: flex-start;
-          flex-direction: column;
-        }
         .field-row {
           flex-direction: column;
         }
@@ -808,6 +828,8 @@ interface PresetRow {
         .pfield--limit {
           width: 100%;
         }
+        .theme-options { gap: 5px; }
+        .theme-btn { width: 30px; height: 30px; }
       }
     `,
   ],
