@@ -1,4 +1,4 @@
-import { Component, inject, signal, OnInit, ChangeDetectionStrategy, computed } from '@angular/core';
+import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { ReceiptParsedResult, PersonDto, CreateTransaction, Currency } from '../../core/models';
@@ -208,12 +208,12 @@ export class ScanComponent implements OnInit {
           this.parsed.set(dto);
           this.loading.set(false);
         },
-        error: (e) => {
+        error: () => {
           this.error.set('មិនអាចអានវិក្កយបត្របានទេ។');
           this.loading.set(false);
         }
       });
-    } catch (e) {
+    } catch {
       this.error.set('មានបញ្ហាក្នុងការដំណើរការរូបភាព។');
       this.loading.set(false);
     }

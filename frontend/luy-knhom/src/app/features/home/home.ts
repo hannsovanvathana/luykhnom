@@ -90,7 +90,7 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
       }
     </section>
 
-    @if (projectedExpense() > 0) {
+    @if (prefs.featureVisible('cashflow') && projectedExpense() > 0) {
       <button class="forecast" type="button" (click)="go('/cashflow')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>
         <span>បើបន្តដូចសព្វថ្ងៃ ខែនេះអាចចាយប្រហែល <strong class="money money--expense">{{ fmt(projectedExpense()) }}</strong></span>
@@ -107,28 +107,40 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
         <span class="primary-action__icon">↓</span>
         <span><strong>កត់ចំណូល</strong><small>ប្រាក់ចូល</small></span>
       </button>
+      @if (prefs.featureVisible('khqr')) {
       <button class="qa" type="button" (click)="openKhqr()">
         <span class="qa__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="21" height="21"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01M21 21v.01M17 21h4v-4"/></svg>
         </span>
         <span class="qa__label">ទទួលប្រាក់ QR</span>
       </button>
+      }
+      @if (prefs.featureVisible('scan')) {
       <button class="qa" type="button" (click)="go('/scan')">
         <span class="qa__icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="21" height="21"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
         </span>
         <span class="qa__label">ស្កេនវិក្កយបត្រ</span>
       </button>
+      }
     </section>
 
+    @if (prefs.featureVisible('products') || prefs.featureVisible('goals') || prefs.featureVisible('budgets')) {
     <nav class="more-tools" aria-label="ឧបករណ៍ហិរញ្ញវត្ថុ">
+      @if (prefs.featureVisible('products')) {
       <button type="button" (click)="go('/products')">ទំនិញ</button>
+      }
+      @if (prefs.featureVisible('goals')) {
       <button type="button" (click)="go('/goals')">គោលដៅ</button>
+      }
+      @if (prefs.featureVisible('budgets')) {
       <button type="button" (click)="go('/budgets')">ថវិកា</button>
+      }
     </nav>
+    }
 
     <!-- One-tap saved products: tap a tile to log the expense at its taught price -->
-    @if (products().length > 0) {
+    @if (prefs.featureVisible('products') && products().length > 0) {
       <section class="prods">
         <div class="prods__head">
           <h2 class="prods__title">កត់ត្រារហ័ស</h2>
@@ -353,6 +365,7 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
     .forecast .money--expense { font-size: 12px; }
 
     .quick { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin-bottom:var(--space-3); }
+    .quick > :last-child:nth-child(odd) { grid-column:1 / -1; }
     .primary-action { min-height:64px; display:flex; align-items:center; gap:10px; padding:11px 13px; border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); color:var(--text); text-align:left; font-family:var(--font-app); cursor:pointer; }
     .primary-action__icon { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border-radius:12px; flex-shrink:0; font-size:20px; }
     .primary-action--expense .primary-action__icon { background:var(--danger-soft); color:var(--danger); }
@@ -719,19 +732,21 @@ export class HomeComponent implements OnInit {
       error: () => { /* non-fatal — just no limit bar */ },
     });
 
-    // Saved products for the one-tap strip (hidden when the user has none)
-    this.api.listProducts().subscribe({
-      next: (ps) => {
-        this.products.set(ps);
-        for (const p of ps.filter((x) => x.hasImage)) {
-          this.api.getProductImage(p.id).subscribe({
-            next: (blob) => this.thumbs.update((t) => ({ ...t, [p.id]: URL.createObjectURL(blob) })),
-            error: () => { /* tile falls back to the placeholder icon */ },
-          });
-        }
-      },
-      error: () => { /* non-fatal — strip stays hidden */ },
-    });
+    // Do not fetch optional product data when the shortcut is disabled on this device.
+    if (this.prefs.featureVisible('products')) {
+      this.api.listProducts().subscribe({
+        next: (ps) => {
+          this.products.set(ps);
+          for (const p of ps.filter((x) => x.hasImage)) {
+            this.api.getProductImage(p.id).subscribe({
+              next: (blob) => this.thumbs.update((t) => ({ ...t, [p.id]: URL.createObjectURL(blob) })),
+              error: () => { /* tile falls back to the placeholder icon */ },
+            });
+          }
+        },
+        error: () => { /* non-fatal — strip stays hidden */ },
+      });
+    }
   }
 
   protected loadFinancialReport(): void {

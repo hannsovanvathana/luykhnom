@@ -78,10 +78,6 @@ export class ApiService {
   deleteTransaction(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/transactions/${id}`);
   }
-  scanReceipt(base64Image: string): Observable<CreateTransaction> {
-    return this.http.post<CreateTransaction>(`${this.base}/transactions/scan`, { base64Image });
-  }
-
   scanReceiptItems(base64Image: string): Observable<ReceiptParsedResult> {
     return this.http.post<ReceiptParsedResult>(`${this.base}/transactions/scan-items`, { base64Image });
   }
@@ -185,10 +181,6 @@ export class ApiService {
   createInstallments(debtId: number, dto: { count: number; intervalDays: number }): Observable<import('./models').DebtDto[]> {
     return this.http.post<import('./models').DebtDto[]>(`${this.base}/debts/${debtId}/installments`, dto);
   }
-  writeOffDebt(debtId: number): Observable<DebtDetail> {
-    return this.http.post<DebtDetail>(`${this.base}/debts/${debtId}/write-off`, {});
-  }
-
   // ---- KHQR ----
   generateKhqr(debtId: number): Observable<KhqrResult> {
     return this.http.post<KhqrResult>(`${this.base}/debts/${debtId}/khqr`, {});
@@ -208,10 +200,7 @@ export class ApiService {
       `${this.base}/khqr/${invoiceId}/confirm`, {});
   }
 
-  // ---- AI insights ----
-  aiSummary(): Observable<{ summary: string | null; aiEnabled: boolean }> {
-    return this.http.get<{ summary: string | null; aiEnabled: boolean }>(`${this.base}/insights/ai-summary`);
-  }
+  // ---- Insights ----
   listSubscriptions(): Observable<SubscriptionDto[]> {
     return this.http.get<SubscriptionDto[]>(`${this.base}/insights/subscriptions`);
   }

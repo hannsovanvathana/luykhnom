@@ -138,13 +138,13 @@ import { PaymentSuccessComponent } from '../../core/payment-success.component';
                 
                 @if (p.verificationStatus === 'Pending') {
                   <div class="prow__verify">
-                    <button class="v-btn v-btn--appr" (click)="verify(det, p.id, 'Approved')">ទទួលយក</button>
-                    <button class="v-btn v-btn--rej" (click)="verify(det, p.id, 'Rejected')">បដិសេធ</button>
+                    <button class="v-btn v-btn--appr" (click)="verify(p.id, 'Approved')">ទទួលយក</button>
+                    <button class="v-btn v-btn--rej" (click)="verify(p.id, 'Rejected')">បដិសេធ</button>
                   </div>
                 }
               </div>
               @if (!p.khqrMd5 && p.verificationStatus !== 'Approved') {
-                <button class="prow__del" (click)="deletePay(det, p.id)" [disabled]="busy()" aria-label="delete payment">
+                <button class="prow__del" (click)="deletePay(p.id)" [disabled]="busy()" aria-label="delete payment">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                 </button>
               } @else {
@@ -426,7 +426,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  verify(det: DebtDetail, paymentId: number, status: import('../../core/models').PaymentVerificationStatus): void {
+  verify(paymentId: number, status: import('../../core/models').PaymentVerificationStatus): void {
     if (this.busy()) return;
     this.busy.set(true);
     this.err.set(null);
@@ -443,7 +443,7 @@ export class DebtDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  async deletePay(det: DebtDetail, paymentId: number): Promise<void> {
+  async deletePay(paymentId: number): Promise<void> {
     if (this.busy()) return;
     if (!(await this.tg.confirm('លុបការកត់ត្រាសងប្រាក់នេះ? ទឹកប្រាក់ដែលនៅសល់នឹងត្រូវបានគណនាឡើងវិញ។'))) return;
     this.busy.set(true);

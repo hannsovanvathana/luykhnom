@@ -9,6 +9,7 @@ import { PinLockComponent } from '../shell/pin-lock';
 import { Currency, Preset } from '../../core/models';
 import { financeMonthKey } from '../../core/finance-date';
 import { toMinor } from '../../core/money';
+import type { OptionalFeatureKey } from '../../core/feature-visibility';
 
 /** Editable preset row — amount in display units (riel / dollars), not minor. */
 interface PresetRow {
@@ -16,6 +17,23 @@ interface PresetRow {
   amount: number | null;
   currency: Currency;
 }
+
+interface FeatureOption {
+  key: OptionalFeatureKey;
+  title: string;
+  description: string;
+}
+
+const FEATURE_OPTIONS: readonly FeatureOption[] = [
+  { key: 'products', title: 'កត់ត្រាទំនិញរហ័ស', description: 'រក្សាទុកទំនិញ និងកត់ចំណាយដោយចុចម្ដង' },
+  { key: 'goals', title: 'គោលដៅសន្សំ', description: 'តាមដានប្រាក់សម្រាប់គោលដៅនីមួយៗ' },
+  { key: 'budgets', title: 'ថវិកាតាមប្រភេទ', description: 'កំណត់ដែនចំណាយតាមប្រភេទ' },
+  { key: 'cashflow', title: 'ការព្យាករណ៍ចំណាយ', description: 'មើលទិសដៅចំណាយរហូតដល់ចុងខែ' },
+  { key: 'khqr', title: 'ទទួលប្រាក់ KHQR', description: 'បង្កើត QR សម្រាប់ទទួលប្រាក់' },
+  { key: 'scan', title: 'ស្កេនវិក្កយបត្រ', description: 'អានទំនិញពីរូបថតវិក្កយបត្រ' },
+  { key: 'gifts', title: 'កំណត់ត្រាអំណោយ', description: 'ចងចាំអំណោយដែលបានឱ្យ និងបានទទួល' },
+  { key: 'tontine', title: 'តុងទីន', description: 'គ្រប់គ្រងវគ្គ និងសមាជិកតុងទីន' },
+];
 
 @Component({
   selector: 'app-settings',
@@ -50,7 +68,7 @@ interface PresetRow {
 
     <h2 class="lbl">គ្រប់គ្រងលុយ</h2>
     <section class="card quick-links">
-      <button class="nav-row hairline-b" type="button" (click)="go('/wallets')">
+      <button class="nav-row" [class.hairline-b]="prefs.featureVisible('gifts') || prefs.featureVisible('tontine')" type="button" (click)="go('/wallets')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
           <path d="M21 12V7H5a2 2 0 010-4h14v4" />
           <path d="M3 5v14a2 2 0 002 2h16v-5" />
@@ -62,7 +80,8 @@ interface PresetRow {
         </svg>
       </button>
 
-      <button class="nav-row" type="button" (click)="go('/gifts')">
+      @if (prefs.featureVisible('gifts')) {
+      <button class="nav-row" [class.hairline-b]="prefs.featureVisible('tontine')" type="button" (click)="go('/gifts')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
           <polyline points="20 12 20 22 4 22 4 12" />
           <rect x="2" y="7" width="20" height="5" />
@@ -75,6 +94,21 @@ interface PresetRow {
           <polyline points="9 18 15 12 9 6" />
         </svg>
       </button>
+      }
+
+      @if (prefs.featureVisible('tontine')) {
+      <button class="nav-row" type="button" (click)="go('/tontine')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+          <path d="M8 3.9 5.5 2.5M16 3.9l2.5-1.4" />
+        </svg>
+        <span class="nav-row__l">តុងទីន</span>
+        <svg class="nav-row__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+      }
     </section>
 
     <h2 class="lbl">សុវត្ថិភាព និង Bot</h2>
@@ -125,6 +159,35 @@ interface PresetRow {
 
     <h2 class="lbl">ការកំណត់បន្ថែម</h2>
     <section class="disclosure-list">
+      <details class="disclosure feature-manager">
+        <summary>
+          <span class="disclosure__icon disclosure__icon--purple" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          </span>
+          <span class="disclosure__copy"><strong>មុខងារប្រើប្រាស់</strong><small>បានបើក {{ enabledFeatureCount() }} ក្នុងចំណោម {{ featureOptions.length }}</small></span>
+          <svg class="disclosure__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </summary>
+        <div class="disclosure__body feature-list">
+          <p class="feature-list__intro">លាក់តែប៊ូតុងដែលអ្នកមិនប្រើ។ ប្រតិបត្តិការ និងទិន្នន័យរបស់អ្នកមិនត្រូវបានលុបទេ។</p>
+          <div class="feature-actions" role="group" aria-label="ជម្រើសមុខងាររហ័ស">
+            <button class="feature-actions__simple" type="button" (click)="useSimpleFeatures()">របៀបសាមញ្ញ</button>
+            <button type="button" (click)="showAllFeatures()">បង្ហាញទាំងអស់</button>
+          </div>
+          <div class="feature-options">
+            @for (option of featureOptions; track option.key) {
+              <div class="feature-row">
+                <div class="setting-copy">
+                  <strong>{{ option.title }}</strong>
+                  <span>{{ option.description }}</span>
+                </div>
+                <button class="toggle feature-toggle" [class.toggle--on]="prefs.featureVisible(option.key)" type="button" (click)="toggleFeature(option.key)" [attr.aria-pressed]="prefs.featureVisible(option.key)" [attr.aria-label]="'បើក ឬបិទ ' + option.title"><span></span></button>
+              </div>
+            }
+          </div>
+          <p class="feature-list__note">ការកំណត់នេះអនុវត្តលើឧបករណ៍នេះប៉ុណ្ណោះ។</p>
+        </div>
+      </details>
+
       <details class="disclosure">
         <summary>
           <span class="disclosure__icon disclosure__icon--blue" aria-hidden="true">
@@ -525,6 +588,7 @@ interface PresetRow {
       .disclosure__icon--blue { background: #007aff; }
       .disclosure__icon--green { background: #34c759; }
       .disclosure__icon--red { background: #ff3b30; }
+      .disclosure__icon--purple { background: #5856d6; }
       .disclosure__copy {
         flex: 1;
         min-width: 0;
@@ -555,6 +619,49 @@ interface PresetRow {
         padding: var(--space-4);
         background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
       }
+
+      .feature-list__intro,
+      .feature-list__note {
+        color: var(--text-muted);
+        font-size: 12px;
+        line-height: 1.7;
+      }
+      .feature-list__intro { margin-bottom: var(--space-3); }
+      .feature-list__note { margin-top: var(--space-3); }
+      .feature-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2);
+        margin-bottom: var(--space-3);
+      }
+      .feature-actions button {
+        min-height: 42px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--surface);
+        color: var(--accent);
+        font: 600 12px var(--font-app);
+        cursor: pointer;
+      }
+      .feature-actions__simple {
+        background: var(--accent-soft) !important;
+      }
+      .feature-options {
+        overflow: hidden;
+        border: 0.5px solid var(--hairline);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+      .feature-row {
+        min-height: 64px;
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        padding: 9px var(--space-3);
+        border-bottom: 0.5px solid var(--hairline);
+      }
+      .feature-row:last-child { border-bottom: 0; }
+      .feature-toggle { flex-shrink: 0; }
 
       /* Daily-use editor inside a collapsed disclosure row. */
       .daily {
@@ -840,6 +947,7 @@ export class SettingsComponent implements OnInit {
   protected prefs = inject(PrefsService);
   private tg = inject(TelegramService);
   private router = inject(Router);
+  protected readonly featureOptions = FEATURE_OPTIONS;
 
   protected bakong = '';
   protected rate = 4100;
@@ -1070,6 +1178,25 @@ export class SettingsComponent implements OnInit {
 
   toggleLocation(): void {
     this.prefs.setLocationEnabled(!this.prefs.locationEnabled());
+    this.tg.haptic();
+  }
+
+  protected enabledFeatureCount(): number {
+    return this.featureOptions.filter((option) => this.prefs.featureVisible(option.key)).length;
+  }
+
+  protected toggleFeature(feature: OptionalFeatureKey): void {
+    this.prefs.setFeatureVisible(feature, !this.prefs.featureVisible(feature));
+    this.tg.haptic();
+  }
+
+  protected useSimpleFeatures(): void {
+    this.prefs.useSimpleFeatures();
+    this.tg.haptic();
+  }
+
+  protected showAllFeatures(): void {
+    this.prefs.showAllFeatures();
     this.tg.haptic();
   }
 

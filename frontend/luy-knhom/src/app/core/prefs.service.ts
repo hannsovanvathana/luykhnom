@@ -2,6 +2,12 @@ import { Injectable, signal, effect } from '@angular/core';
 import { Currency } from './models';
 import { safeStorage } from './safe-storage';
 import { readableAccentText } from './theme-color';
+import {
+  OPTIONAL_FEATURE_KEYS,
+  type OptionalFeatureKey,
+  parseHiddenFeatures,
+  serializeHiddenFeatures,
+} from './feature-visibility';
 
 @Injectable({
   providedIn: 'root'
@@ -12,6 +18,7 @@ export class PrefsService {
 
   private readonly WALLET_KEY = 'lk_last_wallet';
   private readonly LOCATION_KEY = 'lk_location_enabled';
+  private readonly HIDDEN_FEATURES_KEY = 'lk_hidden_features_v1';
 
   private _currency = signal<Currency>((safeStorage.getItem('prefs_currency') as Currency) || 'KHR');
   public readonly currency = this._currency.asReadonly();
@@ -22,6 +29,11 @@ export class PrefsService {
 
   /** Whether to capture location on new transactions. Defaults ON (opt-out). */
   readonly locationEnabled = signal<boolean>(safeStorage.getItem(this.LOCATION_KEY) !== '0');
+
+  /** Optional shortcuts hidden on this device. Feature data and routes stay intact. */
+  readonly hiddenFeatures = signal<readonly OptionalFeatureKey[]>(
+    parseHiddenFeatures(safeStorage.getItem(this.HIDDEN_FEATURES_KEY)),
+  );
 
   // Default accent = the Apple-clean muted green (matches --accent in styles.scss).
   readonly themeColor = signal<string>(safeStorage.getItem(this.THEME_KEY) || '#34C759');
@@ -73,6 +85,32 @@ export class PrefsService {
   setLocationEnabled(on: boolean): void {
     this.locationEnabled.set(on);
     safeStorage.setItem(this.LOCATION_KEY, on ? '1' : '0');
+  }
+
+  featureVisible(feature: OptionalFeatureKey): boolean {
+    return !this.hiddenFeatures().includes(feature);
+  }
+
+  setFeatureVisible(feature: OptionalFeatureKey, visible: boolean): void {
+    const hidden = new Set(this.hiddenFeatures());
+    if (visible) hidden.delete(feature);
+    else hidden.add(feature);
+
+    const next = OPTIONAL_FEATURE_KEYS.filter((key) => hidden.has(key));
+    this.hiddenFeatures.set(next);
+    safeStorage.setItem(this.HIDDEN_FEATURES_KEY, serializeHiddenFeatures(next));
+  }
+
+  /** Hide every optional shortcut while keeping the core money flow unchanged. */
+  useSimpleFeatures(): void {
+    const hidden = [...OPTIONAL_FEATURE_KEYS];
+    this.hiddenFeatures.set(hidden);
+    safeStorage.setItem(this.HIDDEN_FEATURES_KEY, serializeHiddenFeatures(hidden));
+  }
+
+  showAllFeatures(): void {
+    this.hiddenFeatures.set([]);
+    safeStorage.removeItem(this.HIDDEN_FEATURES_KEY);
   }
 
   // NOTE: this is a *soft lock* — a client-side convenience gate to deter casual

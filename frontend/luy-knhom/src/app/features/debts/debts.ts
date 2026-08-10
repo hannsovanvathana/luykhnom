@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { PrefsService } from '../../core/prefs.service';
-import { DebtDirection, DebtDto, DebtDashboardDto, Currency, Money } from '../../core/models';
+import { DebtDirection, DebtDto, DebtDashboardDto, Money } from '../../core/models';
 import { formatMoney } from '../../core/money';
 import { TelegramService } from '../../core/telegram.service';
 
@@ -130,12 +130,6 @@ import { TelegramService } from '../../core/telegram.service';
 
     .dh { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
     .dh__t { font-size:22px; font-weight:600; }
-    .dh__tontine {
-      display:inline-flex; align-items:center; gap:5px; font-family:var(--font-app);
-      font-size:13px; font-weight:500; color:var(--accent); cursor:pointer;
-      background:var(--accent-soft); border:none; border-radius:99px; padding:7px 13px;
-    }
-    .dh__tontine:active { transform:scale(0.96); }
     .empty__cta { width:auto; padding:11px 18px; margin-top:var(--space-2); }
 
     .dash { margin-bottom:var(--space-4); }
@@ -393,7 +387,4 @@ export class DebtsComponent implements OnInit {
     }
   }
 
-  goTontine(): void {
-    this.router.navigateByUrl('/tontine');
-  }
 }

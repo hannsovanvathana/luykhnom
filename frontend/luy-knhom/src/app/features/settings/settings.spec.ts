@@ -10,6 +10,7 @@ describe('SettingsComponent', () => {
   let http: HttpTestingController;
 
   beforeEach(async () => {
+    window.localStorage.removeItem('lk_hidden_features_v1');
     await TestBed.configureTestingModule({
       imports: [SettingsComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -38,7 +39,10 @@ describe('SettingsComponent', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    window.localStorage.removeItem('lk_hidden_features_v1');
+  });
 
   it('renders the Khmer-first settings navigation', () => {
     const text = fixture.nativeElement.textContent;
@@ -52,12 +56,37 @@ describe('SettingsComponent', () => {
       fixture.nativeElement.querySelectorAll('.disclosure-list details'),
     );
 
-    expect(disclosures).toHaveLength(3);
+    expect(disclosures).toHaveLength(4);
     expect(disclosures.every((item) => !item.open)).toBe(true);
 
     (disclosures[0].querySelector('summary') as HTMLElement).click();
     fixture.detectChanges();
     expect(disclosures[0].open).toBe(true);
+  });
+
+  it('can switch between a simple interface and all optional features', () => {
+    const manager: HTMLDetailsElement = fixture.nativeElement.querySelector('.feature-manager');
+    manager.open = true;
+    fixture.detectChanges();
+
+    const switches = (): HTMLButtonElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('.feature-toggle'));
+    expect(switches()).toHaveLength(8);
+    expect(switches().every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true);
+
+    (fixture.nativeElement.querySelector('.feature-actions__simple') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(switches().every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(
+      true,
+    );
+    expect(manager.querySelector('summary')?.textContent).toContain('បានបើក 0');
+
+    const actions: HTMLButtonElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.feature-actions button'),
+    );
+    actions[1].click();
+    fixture.detectChanges();
+    expect(switches().every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true);
   });
 
   it('rejects an invalid Bakong account before calling the API', async () => {
