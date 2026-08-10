@@ -23,4 +23,21 @@ public static class MoneyMath
         string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase)
             ? UsdCentsToKhr(amountMinor, usdToKhrRate)
             : amountMinor;
+
+    /// <summary>Exact cash balance from positive minor-unit movements.</summary>
+    public static long CashBalance(IEnumerable<(bool IsIncome, long AmountMinor)> movements)
+    {
+        long balance = 0;
+        foreach (var (isIncome, amountMinor) in movements)
+        {
+            if (amountMinor < 0)
+                throw new ArgumentOutOfRangeException(nameof(movements), "Movement amounts must be non-negative");
+            balance = checked(balance + (isIncome ? amountMinor : -amountMinor));
+        }
+        return balance;
+    }
+
+    /// <summary>Accounting identity: cash + receivables − payables.</summary>
+    public static long NetWorth(long cashMinor, long receivableMinor, long payableMinor) =>
+        checked(cashMinor + receivableMinor - payableMinor);
 }

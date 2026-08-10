@@ -143,6 +143,9 @@ public class AppDbContext : DbContext
             e.Property(x => x.Direction).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Currency).HasColumnType("char(3)").IsRequired();
+            // Matches the existing migration/schema and prevents provider-default
+            // precision from silently changing or truncating weekly penalty rates.
+            e.Property(x => x.PenaltyRate).HasColumnType("decimal(18,2)");
             e.Property(x => x.Note).HasMaxLength(500);
             e.HasIndex(x => x.UserId);
             e.HasIndex(x => x.PersonId);

@@ -114,6 +114,15 @@ export interface WalletDto {
   name: string;
   icon: string;
   balances: Money[];
+  isShared?: boolean;
+}
+
+export interface WalletOverviewDto {
+  wallets: WalletDto[];
+  /** Real cash total; matches the cash figure on the home screen. */
+  cashBalances: Money[];
+  /** Cash movements that have not been linked to a wallet. */
+  unassignedBalances: Money[];
 }
 
 export type WalletActivityKind = 'Deposit' | 'Withdrawal' | 'TransferIn' | 'TransferOut';

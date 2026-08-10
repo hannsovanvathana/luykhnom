@@ -98,9 +98,13 @@ export class WalletTransferComponent implements OnInit {
   ngOnInit(): void {
     this.api.listWallets().subscribe({
       next: (ws) => {
-        this.wallets.set(ws);
-        this.tFrom = ws[0]?.id ?? null;
-        this.tTo = ws[1]?.id ?? null;
+        // Transfers can only move between wallets owned by the signed-in user.
+        // Shared wallets remain visible on the overview/detail screens but must not
+        // appear here because the API correctly rejects them as transfer targets.
+        const owned = ws.filter((w) => !w.isShared);
+        this.wallets.set(owned);
+        this.tFrom = owned[0]?.id ?? null;
+        this.tTo = owned[1]?.id ?? null;
       },
       error: () => {},
     });

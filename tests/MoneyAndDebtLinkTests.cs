@@ -28,6 +28,32 @@ public class MoneyMathTests
     {
         Assert.Equal(12_345, MoneyMath.ConvertToKhr(12_345, "KHR", 4100));
     }
+
+    [Fact]
+    public void CashBalance_adds_income_and_subtracts_expense_without_currency_conversion()
+    {
+        var balance = MoneyMath.CashBalance(new[]
+        {
+            (true, 20_000L),
+            (false, 3_500L),
+            (true, 500L)
+        });
+
+        Assert.Equal(17_000, balance);
+    }
+
+    [Fact]
+    public void NetWorth_keeps_a_loan_handover_value_neutral()
+    {
+        // Lending 100 reduces cash by 100 and creates a 100 receivable.
+        Assert.Equal(0, MoneyMath.NetWorth(-100, 100, 0));
+    }
+
+    [Fact]
+    public void NetWorth_subtracts_payables()
+    {
+        Assert.Equal(75_000, MoneyMath.NetWorth(100_000, 25_000, 50_000));
+    }
 }
 
 public class DebtLinkTokenTests

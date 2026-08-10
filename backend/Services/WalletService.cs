@@ -10,6 +10,7 @@ public interface IWalletService
 {
     Task<WalletDto> CreateAsync(long userId, CreateWalletDto dto);
     Task<IReadOnlyList<WalletDto>> ListAsync(long userId);
+    Task<WalletOverviewDto> GetOverviewAsync(long userId);
     Task<WalletDto?> UpdateAsync(long userId, long id, UpdateWalletDto dto);
     Task<bool> DeleteAsync(long userId, long id);
     Task<TransferDto> CreateTransferAsync(long userId, CreateTransferDto dto);
@@ -21,6 +22,7 @@ public class WalletService : IWalletService
 {
     private readonly AppDbContext _db;
     public WalletService(AppDbContext db) => _db = db;
+    private sealed record WalletBalanceRow(string Currency, bool IsUnassigned, TransactionType Type, long AmountMinor);
 
     public async Task<WalletDto> CreateAsync(long userId, CreateWalletDto dto)
     {
@@ -117,9 +119,51 @@ public class WalletService : IWalletService
 
             var balances = bal.OrderBy(kv => kv.Key).Select(kv => new Money(kv.Value, kv.Key)).ToList();
             if (balances.Count == 0) balances.Add(new Money(0, "KHR"));
-            result.Add(new WalletDto(w.Id, w.Name, w.Icon, balances));
+            result.Add(new WalletDto(w.Id, w.Name, w.Icon, balances, w.UserId != userId));
         }
         return result;
+    }
+
+    public async Task<WalletOverviewDto> GetOverviewAsync(long userId)
+    {
+        var wallets = await ListAsync(userId);
+
+        // These totals intentionally use only the current user's transactions. A shared
+        // wallet can contain another person's activity, but that activity must not inflate
+        // the signed-in user's home cash balance.
+        var rows = await _db.Transactions
+            .Where(t => t.UserId == userId)
+            .GroupBy(t => new { t.Currency, IsUnassigned = t.WalletId == null, t.Type })
+            .Select(g => new WalletBalanceRow(
+                g.Key.Currency,
+                g.Key.IsUnassigned,
+                g.Key.Type,
+                g.Sum(t => t.AmountMinor)))
+            .ToListAsync();
+
+        static List<Money> SumByCurrency(IEnumerable<WalletBalanceRow> source) => source
+            .GroupBy(r => r.Currency, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new Money(
+                MoneyMath.CashBalance(g.Select(r => (r.Type == TransactionType.Income, r.AmountMinor))),
+                g.Key.ToUpperInvariant()))
+            .OrderBy(m => m.Currency, StringComparer.Ordinal)
+            .ToList();
+
+        var cashBalances = SumByCurrency(rows);
+        var unassignedBalances = SumByCurrency(rows.Where(r => r.IsUnassigned));
+
+        // A stable two-currency response prevents the UI from changing shape when one
+        // currency has no activity yet.
+        foreach (var currency in new[] { "KHR", "USD" })
+        {
+            if (cashBalances.All(m => m.Currency != currency)) cashBalances.Add(new Money(0, currency));
+            if (unassignedBalances.All(m => m.Currency != currency)) unassignedBalances.Add(new Money(0, currency));
+        }
+
+        return new WalletOverviewDto(
+            wallets,
+            cashBalances.OrderBy(m => m.Currency, StringComparer.Ordinal).ToList(),
+            unassignedBalances.OrderBy(m => m.Currency, StringComparer.Ordinal).ToList());
     }
 
     public async Task<WalletDto?> UpdateAsync(long userId, long id, UpdateWalletDto dto)

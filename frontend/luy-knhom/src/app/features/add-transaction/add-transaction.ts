@@ -300,6 +300,9 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   protected canSave(): boolean { return this.amount > 0 && this.categoryId() !== null; }
 
   ngOnInit(): void {
+    const requestedType = this.route.snapshot.queryParamMap.get('type');
+    if (requestedType === 'Income' || requestedType === 'Expense') this.type.set(requestedType);
+
     this.api.listCategories().subscribe({ next: (cs) => this.allCats.set(cs), error: () => {} });
     this.api.listWallets().subscribe({
       next: (ws) => {
@@ -308,7 +311,13 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
         // assigned — otherwise wallet balances look empty. Only when not editing.
         if (this.editId() === null && this.walletId() === null) {
           const last = this.prefs.lastWalletId();
-          if (last != null && ws.some((w) => w.id === last)) this.walletId.set(last);
+          if (last != null && ws.some((w) => w.id === last)) {
+            this.walletId.set(last);
+          } else if (ws.length > 0) {
+            // Put new records in a real wallet by default. Users can still choose
+            // "គ្មាន", but the common path no longer creates unexplained cash.
+            this.walletId.set(ws[0].id);
+          }
         }
       },
       error: () => {},

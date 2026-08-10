@@ -40,94 +40,92 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
 
     <section class="bal card">
       <div class="bal__top">
-        <span class="bal__label">សមតុល្យសរុប</span>
-        <button class="bal__wallet-link" type="button" (click)="go('/wallets')">កាបូប</button>
-      </div>
-      <div class="bal__currencies">
-        @for (cur of currencies; track cur) {
-          <div class="bal__currency">
-            <div class="bal__currency-code">{{ cur }}</div>
-            <div class="money bal__total" [class.money--expense]="cashFor(cur) < 0">{{ fmtCur(cashFor(cur), cur) }}</div>
-            <div class="bal__flow">
-              <span class="money money--income">+{{ fmtCur(summaryFor(cur).incomeMinor, cur) }}</span>
-              <span class="money money--expense">−{{ fmtCur(summaryFor(cur).expenseMinor, cur) }}</span>
-            </div>
-          </div>
-        }
-      </div>
-    </section>
-
-    @if (safeToSpend() > 0) {
-      <div class="safe-banner">
-        <div class="safe-banner__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M9.94 14.06A2 2 0 008.5 12.63l-6.14-1.58a.5.5 0 010-.96L8.5 8.5a2 2 0 001.44-1.44l1.58-6.13a.5.5 0 01.96 0L14.06 7.06A2 2 0 0015.5 8.5l6.13 1.58a.5.5 0 010 .96L15.5 12.63a2 2 0 00-1.44 1.43l-1.58 6.14a.5.5 0 01-.96 0z"/></svg>
+        <div>
+          <div class="bal__label">សាច់ប្រាក់សរុប</div>
+          <div class="bal__caption">ចំណូល − ចំណាយ ទាំងអស់</div>
         </div>
-        <div class="safe-banner__text">
-          អ្នកអាចចាយបាន <strong class="money money--income">{{ fmt(safeToSpend()) }}</strong> ក្នុងមួយថ្ងៃ
+        <div class="currency-tabs" role="group" aria-label="ជ្រើសរើសរូបិយប័ណ្ណ">
+          @for (cur of currencies; track cur) {
+            <button type="button" [class.currency-tabs__button--active]="overviewCurrency() === cur" (click)="selectOverviewCurrency(cur)">
+              {{ cur === 'KHR' ? '៛ KHR' : '$ USD' }}
+            </button>
+          }
         </div>
       </div>
-    }
-
-    @if (projectedExpense() > 0) {
-      <!-- Tappable: opens the cash-flow projection page this line summarizes. -->
-      <button class="forecast" type="button" (click)="go('/cashflow')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>
-        <span>តាមនិន្នាការ ខែនេះអ្នកនឹងចាយ ~<strong class="money money--expense">{{ fmt(projectedExpense()) }}</strong></span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="14" height="14" class="forecast__chev"><polyline points="9 18 15 12 9 6"/></svg>
-      </button>
-    }
-      @if (netWorth() !== null) {
-        <button class="networth card" type="button" (click)="go('/report')">
-          <div class="networth__left">
-            <div class="networth__label">ទ្រព្យសម្បត្តិសុទ្ធ (រួមបញ្ចូលបំណុល)</div>
-            <div class="networth__values">
-              @for (cur of currencies; track cur) {
-                <span class="money networth__val" [class.money--expense]="netWorthFor(cur) < 0">{{ fmtCur(netWorthFor(cur), cur) }}</span>
-              }
-            </div>
+      @if (balanceLoading()) {
+        <div class="bal__loading">
+          <div class="skeleton bal__skeleton-amount"></div>
+          <div class="skeleton bal__skeleton-flow"></div>
+        </div>
+      } @else if (balanceError()) {
+        <div class="bal__error" role="alert">
+          <span>មិនអាចទាញយកសមតុល្យបាន</span>
+          <button type="button" (click)="loadFinancialReport()">ព្យាយាមម្ដងទៀត</button>
+        </div>
+      } @else {
+        <div class="money bal__total" [class.money--expense]="cashFor(overviewCurrency()) < 0">
+          {{ fmtCur(cashFor(overviewCurrency()), overviewCurrency()) }}
+        </div>
+        <div class="bal__flow" aria-label="ចំណូល និងចំណាយខែនេះ">
+          <div>
+            <span class="bal__flow-icon bal__flow-icon--income">↓</span>
+            <span class="bal__flow-main"><small>ចំណូលខែនេះ</small><strong class="money money--income">+{{ fmtCur(summaryFor(overviewCurrency()).incomeMinor, overviewCurrency()) }}</strong></span>
           </div>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" class="networth__chevron"><polyline points="9 18 15 12 9 6"/></svg>
+          <div>
+            <span class="bal__flow-icon bal__flow-icon--expense">↑</span>
+            <span class="bal__flow-main"><small>ចំណាយខែនេះ</small><strong class="money money--expense">−{{ fmtCur(summaryFor(overviewCurrency()).expenseMinor, overviewCurrency()) }}</strong></span>
+          </div>
+        </div>
+        <button class="bal__networth" type="button" (click)="go('/report')">
+          <span>
+            <small>ទ្រព្យសម្បត្តិសុទ្ធ · រួមបញ្ចូលបំណុល</small>
+            <strong class="money" [class.money--expense]="netWorthFor(overviewCurrency()) < 0">{{ fmtCur(netWorthFor(overviewCurrency()), overviewCurrency()) }}</strong>
+          </span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="15" height="15"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button class="bal__wallet-link" type="button" (click)="go('/wallets')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" width="17" height="17"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h18v-5"/><path d="M18 12a2 2 0 000 4h4v-4z"/></svg>
+          មើលទីតាំងលុយក្នុងកាបូប
         </button>
       }
+    </section>
 
-    <section class="quick">
-      <button class="qa" type="button" (click)="go('/add')">
-        <span class="qa__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        </span>
-        <span class="qa__label">បន្ថែម</span>
+    @if (projectedExpense() > 0) {
+      <button class="forecast" type="button" (click)="go('/cashflow')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>
+        <span>បើបន្តដូចសព្វថ្ងៃ ខែនេះអាចចាយប្រហែល <strong class="money money--expense">{{ fmt(projectedExpense()) }}</strong></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" width="14" height="14" class="forecast__chev"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    }
+
+    <section class="quick" aria-label="សកម្មភាពរហ័ស">
+      <button class="primary-action primary-action--expense" type="button" (click)="goAdd('Expense')">
+        <span class="primary-action__icon">↑</span>
+        <span><strong>កត់ចំណាយ</strong><small>ប្រាក់ចេញ</small></span>
+      </button>
+      <button class="primary-action primary-action--income" type="button" (click)="goAdd('Income')">
+        <span class="primary-action__icon">↓</span>
+        <span><strong>កត់ចំណូល</strong><small>ប្រាក់ចូល</small></span>
       </button>
       <button class="qa" type="button" (click)="openKhqr()">
         <span class="qa__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01M21 21v.01M17 21h4v-4"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="21" height="21"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01M21 21v.01M17 21h4v-4"/></svg>
         </span>
-        <span class="qa__label">ទទួលប្រាក់</span>
+        <span class="qa__label">ទទួលប្រាក់ QR</span>
       </button>
       <button class="qa" type="button" (click)="go('/scan')">
         <span class="qa__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="21" height="21"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
         </span>
-        <span class="qa__label">ស្កេន AI</span>
-      </button>
-      <button class="qa" type="button" (click)="go('/products')">
-        <span class="qa__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
-        </span>
-        <span class="qa__label">ទំនិញ</span>
-      </button>
-      <button class="qa" type="button" (click)="go('/goals')">
-        <span class="qa__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-        </span>
-        <span class="qa__label">គោលដៅ</span>
-      </button>
-      <button class="qa" type="button" (click)="go('/budgets')">
-        <span class="qa__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-        </span>
-        <span class="qa__label">កញ្ចប់លុយ</span>
+        <span class="qa__label">ស្កេនវិក្កយបត្រ</span>
       </button>
     </section>
+
+    <nav class="more-tools" aria-label="ឧបករណ៍ហិរញ្ញវត្ថុ">
+      <button type="button" (click)="go('/products')">ទំនិញ</button>
+      <button type="button" (click)="go('/goals')">គោលដៅ</button>
+      <button type="button" (click)="go('/budgets')">ថវិកា</button>
+    </nav>
 
     <!-- One-tap saved products: tap a tile to log the expense at its taught price -->
     @if (products().length > 0) {
@@ -283,7 +281,7 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
         max-width: 900px;
         margin: 0 auto;
       }
-      .head, .bal, .networth, .quick, .prods, .today {
+      .head, .bal, .forecast, .quick, .more-tools, .prods, .today {
         grid-column: 1;
       }
       .recent {
@@ -309,87 +307,79 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
     .streak { display:inline-flex; align-items:center; gap:4px; margin-top:5px; font-size:12px; font-weight:500; color:var(--warning); background:var(--warning-soft); padding:3px 9px; border-radius:99px; }
     .lvl-badge { font-size:11px; font-weight:500; color:var(--accent); background:var(--accent-soft); padding:2px 7px; border-radius:99px; margin-left:6px; }
 
-    .networth { display:flex; align-items:center; justify-content:space-between; width:100%; gap:var(--space-3);
-      padding:var(--space-4); margin-bottom:var(--space-4); border:0.5px solid var(--hairline);
-      background:var(--surface); box-shadow:var(--shadow-sm);
-      border-radius:var(--radius-lg); cursor:pointer; text-align:left; font-family:var(--font-app);
-      transition:transform .12s var(--ease-out), background .15s var(--ease-out); }
-    .networth:active { transform:scale(0.98); background:var(--bg); }
-    .networth__label { font-size:12.5px; color:var(--text-muted); }
-    .networth__values { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:2px; }
-    .networth__val { font-size:17px; font-weight:600; text-align:left; font-variant-numeric:tabular-nums; }
-    .networth__chevron { color:var(--text-muted); opacity:0.5; flex-shrink:0; }
     .head__bell { width:40px; height:40px; }
 
-    /* Balance card: currencies remain separate so cents and riel are never silently combined. */
+    /* One selected currency at a time prevents accidental KHR/USD mixing. */
     .bal { padding: var(--space-5); margin-bottom: var(--space-4); }
-    .bal__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
-    .bal__label { font-size: 13px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.01em; }
-    .bal__wallet-link { border:0; background:transparent; color:var(--accent); font:600 13px var(--font-app); cursor:pointer; padding:4px; }
-    .bal__currencies { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-3); }
-    .bal__currency { min-width:0; }
-    .bal__currency + .bal__currency { border-left:0.5px solid var(--hairline); padding-left:var(--space-3); }
-    .bal__currency-code { font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:3px; }
-    .bal__total { font-size:clamp(20px,6vw,28px); font-weight:600; color:var(--text); line-height:1.2; letter-spacing:0; text-align:left; overflow-wrap:anywhere; }
-    .bal__flow { display:flex; flex-direction:column; gap:1px; margin-top:8px; font-size:11px; }
-
-    /* Safe to Spend Banner */
-    .safe-banner {
-      margin-top:var(--space-4);
-      background: var(--accent-soft);
-      border-radius: var(--radius-md);
-      padding: var(--space-3);
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-    }
-    .safe-banner__icon {
-      display: flex; align-items: center; justify-content: center;
-      color: var(--success); flex-shrink: 0;
-    }
-    .safe-banner__text {
-      font-size: 13px;
-      color: var(--text);
-    }
-    .safe-banner .money--income {
-      font-size: 14.5px;
-    }
+    .bal__top { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-3); }
+    .bal__label { font-size:13px; color:var(--text); font-weight:600; }
+    .bal__caption { margin-top:1px; font-size:11px; color:var(--text-muted); }
+    .currency-tabs { display:flex; padding:3px; border-radius:999px; background:var(--surface-2); flex-shrink:0; }
+    .currency-tabs button { min-height:34px; padding:0 10px; border:0; border-radius:999px; background:transparent; color:var(--text-muted); font:500 11px var(--font-app); cursor:pointer; }
+    .currency-tabs .currency-tabs__button--active { background:var(--surface); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.08); }
+    .bal__total { margin-top:var(--space-5); font-size:clamp(32px,10vw,43px); font-weight:600; color:var(--text); line-height:1.15; text-align:left; overflow-wrap:anywhere; white-space:normal; }
+    .bal__flow { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin-top:var(--space-5); }
+    .bal__flow > div { min-width:0; display:flex; align-items:center; gap:8px; }
+    .bal__flow-icon { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:10px; flex-shrink:0; font-size:17px; }
+    .bal__flow-icon--income { background:var(--success-soft); color:var(--success); }
+    .bal__flow-icon--expense { background:var(--danger-soft); color:var(--danger); }
+    .bal__flow-main { min-width:0; display:flex; flex-direction:column; }
+    .bal__flow-main small { color:var(--text-muted); font-size:10.5px; line-height:1.4; }
+    .bal__flow-main strong { overflow:hidden; text-overflow:ellipsis; font-size:12px; text-align:left; }
+    .bal__networth { width:100%; display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); margin-top:var(--space-4); padding:12px 0; border:0; border-top:0.5px solid var(--hairline); border-bottom:0.5px solid var(--hairline); background:transparent; color:var(--text); text-align:left; font-family:var(--font-app); cursor:pointer; }
+    .bal__networth > span { min-width:0; display:flex; flex-direction:column; }
+    .bal__networth small { color:var(--text-muted); font-size:10.5px; line-height:1.5; }
+    .bal__networth strong { font-size:15px; text-align:left; }
+    .bal__networth svg { color:var(--text-tertiary); flex-shrink:0; }
+    .bal__wallet-link { width:100%; min-height:42px; display:flex; align-items:center; justify-content:center; gap:7px; margin-top:var(--space-3); border:0; border-radius:var(--radius-md); background:var(--accent-soft); color:var(--accent); font:600 12.5px var(--font-app); cursor:pointer; }
+    .bal__loading { padding:var(--space-5) 0 var(--space-2); }
+    .bal__skeleton-amount { width:58%; height:44px; }
+    .bal__skeleton-flow { height:56px; margin-top:var(--space-5); }
+    .bal__error { min-height:150px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-2); color:var(--text-muted); font-size:12.5px; }
+    .bal__error button { border:0; background:transparent; color:var(--accent); font:600 12.5px var(--font-app); cursor:pointer; }
 
     /* Run-rate forecast line */
     .forecast {
-      margin-top: var(--space-3);
+      margin: calc(var(--space-2) * -1) 0 var(--space-4);
       display: flex; align-items: center; gap: var(--space-2);
-      font-size: 12.5px; color: var(--text-muted); line-height: 1.6;
-      width: 100%; background: none; border: none; padding: 0; text-align: left;
+      font-size: 11.5px; color: var(--text-muted); line-height: 1.6;
+      width: 100%; background: none; border: none; padding: 0 var(--space-2); text-align: left;
       cursor: pointer; font-family: var(--font-app);
     }
     .forecast:active { opacity: 0.7; }
     .forecast svg { color: var(--danger); flex-shrink: 0; }
     .forecast span { flex: 1; min-width: 0; }
     .forecast__chev { color: var(--text-muted) !important; }
-    .forecast .money--expense { font-size: 13px; }
+    .forecast .money--expense { font-size: 12px; }
 
-    /* Quick-action tiles — 3 columns so the 6 tiles form 2 even rows
-       (4 columns left an awkward half-empty last row and cramped Khmer labels). */
-    .quick { display:grid; grid-template-columns:repeat(3, 1fr); gap:var(--space-3); margin-bottom:var(--space-5); }
+    .quick { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin-bottom:var(--space-3); }
+    .primary-action { min-height:64px; display:flex; align-items:center; gap:10px; padding:11px 13px; border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); color:var(--text); text-align:left; font-family:var(--font-app); cursor:pointer; }
+    .primary-action__icon { width:36px; height:36px; display:flex; align-items:center; justify-content:center; border-radius:12px; flex-shrink:0; font-size:20px; }
+    .primary-action--expense .primary-action__icon { background:var(--danger-soft); color:var(--danger); }
+    .primary-action--income .primary-action__icon { background:var(--success-soft); color:var(--success); }
+    .primary-action > span:last-child { min-width:0; display:flex; flex-direction:column; }
+    .primary-action strong { font-size:13px; font-weight:600; }
+    .primary-action small { color:var(--text-muted); font-size:10.5px; }
     .qa {
-      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--space-2);
+      display:flex; align-items:center; justify-content:flex-start; gap:10px;
       background: var(--surface);
       border: 0.5px solid var(--hairline);
       border-radius: var(--radius-lg);
-      padding: var(--space-4) var(--space-2); min-height:88px; cursor:pointer;
+      padding:11px 13px; min-height:58px; cursor:pointer;
       font-family:var(--font-app); color:var(--text);
       box-shadow: var(--shadow-sm);
       transition: transform .12s var(--ease-out), background .15s var(--ease-out);
     }
     .qa:active { transform:scale(0.96); background:var(--surface-2); }
     .qa__icon {
-      width:44px; height:44px; border-radius: 12px;
+      width:36px; height:36px; border-radius:12px;
       display:flex; align-items:center; justify-content:center;
       background: var(--accent-soft);
       color: var(--accent);
     }
-    .qa__label { font-size:12px; font-weight:500; line-height:1.4; color: var(--text); }
+    .qa__label { font-size:12px; font-weight:500; line-height:1.4; color:var(--text); text-align:left; }
+    .more-tools { display:flex; align-items:center; justify-content:center; gap:6px; margin-bottom:var(--space-5); }
+    .more-tools button { min-height:38px; padding:0 14px; border:0; border-radius:999px; background:var(--surface-2); color:var(--text-muted); font:500 11.5px var(--font-app); cursor:pointer; }
 
     /* One-tap product tiles — horizontal scroll strip */
     .prods { margin-bottom: var(--space-5); }
@@ -528,28 +518,20 @@ export class HomeComponent implements OnInit {
   protected prefs = inject(PrefsService);
 
   protected currencies: Currency[] = ['KHR', 'USD'];
-  protected currency = this.prefs.currency;
+  protected overviewCurrency = signal<Currency>(this.prefs.currency());
   protected month = financeMonthKey();
 
   protected loading = signal(true);
+  protected balanceLoading = signal(true);
+  protected balanceError = signal(false);
   protected txs = signal<TransactionDto[]>([]);
   private sum = signal<MonthlySummary | null>(null);
   private report = signal<FinancialReportDto | null>(null);
 
-  /** Net worth for the preferred currency (used only to decide whether the section is loaded). */
-  protected netWorth = computed<number | null>(() => {
-    const r = this.report();
-    if (!r) return null;
-    const block = r.currencies?.find((c) => c.currency === this.currency());
-    return block?.netWorthMinor ?? 0;
-  });
-
-  /** Cash on hand per currency (all income − all expenses incl. debt transfers).
-   *  Falls back to this-month balance until the report loads. */
+  /** Cash on hand per currency (all income − all expenses incl. debt transfers). */
   protected cashFor(cur: Currency): number {
     const block = this.report()?.currencies?.find((c) => c.currency === cur);
-    if (block) return block.cashMinor;
-    return (this.sum()?.currencies?.find((c) => c.currency === cur)?.balanceMinor) ?? 0;
+    return block?.cashMinor ?? 0;
   }
 
   protected netWorthFor(cur: Currency): number {
@@ -582,7 +564,7 @@ export class HomeComponent implements OnInit {
   protected loggedId = signal<number | null>(null);
 
   protected formatMoney = formatMoney;
-  protected fmt = (minor: number) => formatMinor(minor, this.currency());
+  protected fmt = (minor: number) => formatMinor(minor, this.overviewCurrency());
   protected fmtCur = (minor: number, cur: Currency) => formatMinor(minor, cur);
 
   protected khr = computed<CurrencySummary>(() => {
@@ -595,33 +577,11 @@ export class HomeComponent implements OnInit {
       ?? { currency: 'USD', incomeMinor: 0, expenseMinor: 0, balanceMinor: 0 };
   });
 
-  protected active = computed<CurrencySummary>(() => {
-    const cur = this.currency();
-    return this.sum()?.currencies?.find((c) => c.currency === cur)
-      ?? { currency: cur, incomeMinor: 0, expenseMinor: 0, balanceMinor: 0 };
-  });
-
-  protected safeToSpend = computed<number>(() => {
-    const balance = this.active().balanceMinor;
-    if (balance <= 0) return 0;
-
-    const now = new Date();
-    const isCurrentMonth = this.month === financeMonthKey(now);
-    let remainingDays = 1;
-    
-    if (isCurrentMonth) {
-      const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      remainingDays = lastDayOfMonth - now.getDate() + 1;
-    }
-
-    return Math.floor(balance / remainingDays);
-  });
-
   /** Run-rate projection: spend-so-far ÷ days-elapsed × days-in-month. Current month only. No AI — just a ratio. */
   protected projectedExpense = computed<number>(() => {
     const now = new Date();
     if (this.month !== financeMonthKey(now)) return 0;
-    const expense = this.active().expenseMinor;
+    const expense = this.summaryFor(this.overviewCurrency()).expenseMinor;
     const dayOfMonth = now.getDate();
     if (expense <= 0 || dayOfMonth < 3) return 0; // too early in the month to be meaningful
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -636,6 +596,16 @@ export class HomeComponent implements OnInit {
 
   go(path: string): void {
     this.router.navigateByUrl(path);
+  }
+
+  goAdd(type: 'Expense' | 'Income'): void {
+    this.router.navigate(['/add'], { queryParams: { type } });
+  }
+
+  selectOverviewCurrency(currency: Currency): void {
+    this.overviewCurrency.set(currency);
+    this.prefs.setCurrency(currency);
+    this.tg.haptic();
   }
 
   openKhqr(): void {
@@ -725,10 +695,7 @@ export class HomeComponent implements OnInit {
       }
     });
     this.loadNotifications();
-    this.api.financialReport().subscribe({
-      next: (r) => this.report.set(r),
-      error: () => { /* non-fatal */ },
-    });
+    this.loadFinancialReport();
 
     // Load today's spending summary for the widget
     this.api.getTodaySummary().subscribe({
@@ -754,6 +721,15 @@ export class HomeComponent implements OnInit {
         }
       },
       error: () => { /* non-fatal — strip stays hidden */ },
+    });
+  }
+
+  protected loadFinancialReport(): void {
+    this.balanceLoading.set(true);
+    this.balanceError.set(false);
+    this.api.financialReport().subscribe({
+      next: (r) => { this.report.set(r); this.balanceLoading.set(false); },
+      error: () => { this.balanceError.set(true); this.balanceLoading.set(false); },
     });
   }
 

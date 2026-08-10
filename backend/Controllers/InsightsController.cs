@@ -188,8 +188,8 @@ public class InsightsController : ControllerBase
             var overdueReceivable = ar[1] + ar[2] + ar[3] + ar[4];
 
             // Real cash balance (transfers already reflect debt hand-overs/repayments).
-            var cash = cashIn - cashOut;
-            var netWorth = cash + receivable - payable;
+            var cash = MoneyMath.CashBalance(new[] { (true, cashIn), (false, cashOut) });
+            var netWorth = MoneyMath.NetWorth(cash, receivable, payable);
             netWorthByCurrency.Add((cur, netWorth));
 
             // Month operating expense by category, joined with this month's budgets.

@@ -7,12 +7,15 @@ export function formatMoney(m: Money | null | undefined): string {
 }
 
 export function formatMinor(amountMinor: number, currency: Currency): string {
+  const negative = amountMinor < 0;
+  const absoluteMinor = Math.abs(amountMinor);
+  const sign = negative ? '−' : '';
   if (currency === 'USD') {
-    const dollars = amountMinor / 100;
-    return '$' + dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dollars = absoluteMinor / 100;
+    return sign + '$' + dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
   // KHR — whole riel, grouped, with the ៛ symbol.
-  return amountMinor.toLocaleString('en-US') + '៛';
+  return sign + absoluteMinor.toLocaleString('en-US') + '៛';
 }
 
 /** Convert a user-typed major amount into integer minor units. */

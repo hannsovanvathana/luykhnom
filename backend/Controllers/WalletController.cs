@@ -18,6 +18,10 @@ public class WalletController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<WalletDto>>> List()
         => Ok(await _service.ListAsync(User.GetUserId()));
 
+    [HttpGet("overview")]
+    public async Task<ActionResult<WalletOverviewDto>> Overview()
+        => Ok(await _service.GetOverviewAsync(User.GetUserId()));
+
     [HttpPost]
     public async Task<ActionResult<WalletDto>> Create([FromBody] CreateWalletDto dto)
     {

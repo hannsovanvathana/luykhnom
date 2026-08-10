@@ -98,7 +98,7 @@ public class ReportService : IReportService
         }
 
         long totalAssets = totalWalletAssets + totalReceivables;
-        long netWorth = totalAssets - totalPayables;
+        long netWorth = MoneyMath.NetWorth(totalWalletAssets, totalReceivables, totalPayables);
 
         return new BalanceSheetDto(
             new Money(totalAssets, normCurrency),

@@ -44,7 +44,12 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
     /* Webview-safe height: --app-height is driven from Telegram's
        viewportStableHeight (TelegramService), falling back to 100dvh. Never 100vh. */
     .shell {
-      min-height: var(--app-height);
+      /* Telegram Desktop often keeps the Mini App narrow (<768px), so this
+         constraint must apply at every width. It creates the real scrollport
+         used by both mouse wheels and mobile touch gestures. */
+      height: var(--app-height);
+      min-height: 0;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       max-width: 500px;
@@ -55,10 +60,13 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
     
     .shell__content {
       flex:1;
+      min-height: 0;
       padding-top:var(--safe-top);
       padding-bottom:calc(64px + var(--space-5) + var(--safe-bottom));
       width: 100%;
       overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
     }
         .tabbar {
@@ -106,6 +114,12 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
     @media (min-width: 768px) {
       .shell {
         max-width: 1200px;
+        /* A nested overflow area only receives mouse-wheel scrolling when its
+           height is constrained. min-height alone let the content grow forever,
+           so Telegram Desktop had no actual scroll container. */
+        height: var(--app-height);
+        min-height: 0;
+        overflow: hidden;
         flex-direction: row;
         align-items: flex-start;
         border-left: 0.5px solid var(--hairline);
@@ -114,13 +128,27 @@ const ICON_SETTINGS = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
         background: var(--surface);
       }
       .shell__content {
+        height: 100%;
+        min-height: 0;
         padding-bottom: var(--space-5);
         padding-top: var(--space-5);
         padding-left: 0; width: auto; flex: 1;
         background: var(--surface);
-        min-height: 100dvh;
         overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+        scrollbar-gutter: stable;
+        scrollbar-width: thin;
+        scrollbar-color: var(--text-tertiary) transparent;
         -webkit-overflow-scrolling: touch;
+      }
+      .shell__content::-webkit-scrollbar { width: 7px; }
+      .shell__content::-webkit-scrollbar-track { background: transparent; }
+      .shell__content::-webkit-scrollbar-thumb {
+        background: var(--text-tertiary);
+        border-radius: 999px;
+        border: 2px solid transparent;
+        background-clip: padding-box;
       }
       .tabbar {
         position: sticky;

@@ -15,4 +15,9 @@ describe('money helpers', () => {
     expect(formatMinor(1234, 'USD')).toBe('$12.34');
     expect(formatMinor(12_345, 'KHR')).toContain('12,345');
   });
+
+  it('places a real minus sign before the currency symbol', () => {
+    expect(formatMinor(-1234, 'USD')).toBe('−$12.34');
+    expect(formatMinor(-12_345, 'KHR')).toBe('−12,345៛');
+  });
 });
