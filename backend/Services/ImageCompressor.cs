@@ -19,6 +19,7 @@ public static class ImageCompressor
     public static async Task<byte[]> CompressAsync(byte[] input, CancellationToken ct)
     {
         using var image = SixLabors.ImageSharp.Image.Load(input);
+        image.Mutate(x => x.AutoOrient());
         if (image.Width > MaxDimension || image.Height > MaxDimension)
         {
             image.Mutate(x => x.Resize(new ResizeOptions

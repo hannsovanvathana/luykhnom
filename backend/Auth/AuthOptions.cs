@@ -19,6 +19,13 @@ public class TelegramOptions
     /// <summary>USD→KHR rate snapshot stored on bot quick-add USD entries.
     /// Matches the frontend default; override in appsettings if needed.</summary>
     public decimal UsdToKhrRate { get; set; } = 4100m;
+
+    /// <summary>
+    /// Whether short-lived bot conversations should be deleted automatically.
+    /// Disabled by default so confirmations, receipt results, and the user's own
+    /// messages remain available as an audit trail.
+    /// </summary>
+    public bool AutoDeleteMessages { get; set; } = false;
 }
 
 public class JwtOptions

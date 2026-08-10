@@ -196,6 +196,24 @@ public class TransactionService : ITransactionService
         entity.Longitude = dto.Longitude ?? entity.Longitude;
         entity.PlaceName = dto.PlaceName ?? entity.PlaceName;
         if (dto.OccurredAt is { } occurred) entity.OccurredAt = occurred;
+
+        // Gifts post a normal income/expense transaction. When that transaction is
+        // edited from History, keep the gift ledger in sync so its amount and the
+        // dashboard totals cannot disagree.
+        var linkedGift = await _db.Gifts.FirstOrDefaultAsync(g =>
+            g.UserId == userId && g.TransactionId == entity.Id);
+        if (linkedGift is not null)
+        {
+            linkedGift.Direction = entity.Type == TransactionType.Income
+                ? GiftDirection.Received
+                : GiftDirection.Given;
+            linkedGift.AmountMinor = entity.AmountMinor;
+            linkedGift.Currency = entity.Currency;
+            linkedGift.RateSnapshot = entity.RateSnapshot;
+            linkedGift.Date = entity.OccurredAt;
+            linkedGift.Note = entity.Note;
+        }
+
         await _db.SaveChangesAsync();
 
         if (entity.CategoryId is { } learnedCat)
@@ -288,6 +306,13 @@ public class TransactionService : ITransactionService
         if (t == null) return false;
         if (t.IsTransfer)
             throw new ArgumentException("This transfer is managed by its source record and cannot be deleted here");
+
+        // A social gift owns the normal transaction it posted. History is also a
+        // supported deletion entry point, so remove the source record here instead
+        // of leaving an orphan gift that can reappear in reciprocity reports.
+        var linkedGift = await _db.Gifts.FirstOrDefaultAsync(g =>
+            g.UserId == userId && g.TransactionId == t.Id);
+        if (linkedGift is not null) _db.Gifts.Remove(linkedGift);
 
         _db.Transactions.Remove(t);
         await _db.SaveChangesAsync();

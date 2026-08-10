@@ -254,22 +254,56 @@ public partial class TelegramBotHostedService : BackgroundService
             }
         }
 
-        // Photo Message handling (Receipt OCR)
-        if (msg.Photo is not null && msg.Photo.Length > 0)
+        // Receipt OCR accepts both a normal Telegram photo and an image sent as a
+        // document/file. Previously image documents fell into the PDF branch and
+        // returned silently, which made the scanner look broken.
+        var receiptImageFileId = msg.Photo?.LastOrDefault()?.FileId;
+        if (receiptImageFileId is null
+            && msg.Document is { } imageDocument
+            && (imageDocument.MimeType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
+                || imageDocument.FileName?.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) == true
+                || imageDocument.FileName?.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) == true
+                || imageDocument.FileName?.EndsWith(".png", StringComparison.OrdinalIgnoreCase) == true
+                || imageDocument.FileName?.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            receiptImageFileId = imageDocument.FileId;
+        }
+
+        if (receiptImageFileId is not null)
         {
             if (_sender.Client is null) return;
             try
             {
-                var photo = msg.Photo.Last();
-                var file = await _sender.Client.GetFile(photo.FileId, ct);
+                var file = await _sender.Client.GetFile(receiptImageFileId, ct);
                 using var ms = new MemoryStream();
                 await _sender.Client.DownloadFile(file.FilePath!, ms, ct);
-                var imageBytes = ms.ToArray();
+                var downloadedBytes = ms.ToArray();
+                if (downloadedBytes.Length == 0 || downloadedBytes.Length > ImageCompressor.MaxInputBytes)
+                {
+                    await _sender.Client.SendMessage(msg.Chat.Id,
+                        "រូបភាពធំពេក ឬទទេ។ សូមផ្ញើ JPG/PNG ដែលមានទំហំតិចជាង 15 MB។",
+                        cancellationToken: ct);
+                    return;
+                }
+
+                // Normalize every supported image to a reasonably-sized JPEG before
+                // vision OCR. This fixes rotated phone photos and avoids provider timeouts
+                // caused by full-resolution document uploads.
+                var imageBytes = await ImageCompressor.CompressAsync(downloadedBytes, ct);
                 var base64Image = Convert.ToBase64String(imageBytes);
 
                 using var scope = _scopes.CreateScope();
                 var ai = scope.ServiceProvider.GetRequiredService<IAiService>();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                if (!ai.IsEnabled)
+                {
+                    _log.LogError("Receipt scan requested by {Uid}, but no AI vision provider is configured", fromId);
+                    await _sender.Client.SendMessage(msg.Chat.Id,
+                        "មុខងារស្កែនវិក្កយបត្រមិនទាន់បានភ្ជាប់ AI នៅម៉ាស៊ីនមេទេ។ សូមកត់ត្រាដោយអក្សរ ឬបើក Mini App ជាបណ្ដោះអាសន្ន។",
+                        cancellationToken: ct);
+                    return;
+                }
 
                 // Show typing indicator
                 await _sender.Client.SendChatAction(msg.Chat.Id, ChatAction.Typing, cancellationToken: ct);
@@ -353,7 +387,13 @@ public partial class TelegramBotHostedService : BackgroundService
                     return;
                 }
 
-                if (user == null) return;
+                if (user == null)
+                {
+                    await SendWithAppButtonAsync(msg.Chat.Id,
+                        "ខ្ញុំអានវិក្កយបត្របានហើយ ប៉ុន្តែគណនី Telegram មិនទាន់ភ្ជាប់ទេ។ សូមបើក Mini App ម្ដង រួចផ្ញើរូបនេះឡើងវិញ។",
+                        Telegram.Bot.Types.Enums.ParseMode.None, ct);
+                    return;
+                }
                 var friends = await db.Persons.Where(p => p.UserId == user.Id).ToListAsync(ct);
 
                 var splitSession = new ReceiptSplitSession
@@ -375,6 +415,13 @@ public partial class TelegramBotHostedService : BackgroundService
             catch (Exception ex)
             {
                 _log.LogError(ex, "Failed to process photo message");
+                try
+                {
+                    await _sender.Client.SendMessage(msg.Chat.Id,
+                        "ស្កែនវិក្កយបត្រមិនបានទេ។ សូមសាករូបច្បាស់ជាងនេះ ឬផ្ញើជា JPG/PNG ម្ដងទៀត។",
+                        cancellationToken: ct);
+                }
+                catch { }
             }
             return;
         }
@@ -1160,6 +1207,11 @@ public partial class TelegramBotHostedService : BackgroundService
 
     private void ScheduleMessagesDeletion(long chatId, IEnumerable<int> messageIds, int delaySeconds)
     {
+        if (!_options.AutoDeleteMessages) return;
+
+        var ids = messageIds.Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0) return;
+
         _ = Task.Run(async () =>
         {
             try
@@ -1167,8 +1219,8 @@ public partial class TelegramBotHostedService : BackgroundService
                 await Task.Delay(TimeSpan.FromSeconds(delaySeconds));
                 if (_sender.Client is not null)
                 {
-                    try { await _sender.Client.DeleteMessages(chatId, messageIds); }
-                    catch { }
+                    try { await _sender.Client.DeleteMessages(chatId, ids); }
+                    catch (Exception ex) { _log.LogDebug(ex, "Automatic message cleanup failed for chat {ChatId}", chatId); }
                 }
             }
             catch

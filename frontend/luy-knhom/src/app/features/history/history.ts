@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ApiService } from '../../core/api.service';
+import { TelegramService } from '../../core/telegram.service';
 import { CategoryDto, Currency, TransactionDto, TxType, WalletDto } from '../../core/models';
 import { formatMinor, formatMoney } from '../../core/money';
 import { categoryIconSvg } from '../../core/category-icon';
-import { financeMonthKey } from '../../core/finance-date';
+import { financeDateKey, financeMonthKey } from '../../core/finance-date';
 
 type TypeFilter = 'All' | TxType;
 
@@ -29,6 +30,23 @@ type TypeFilter = 'All' | TxType;
       <button class="month__nav" (click)="shiftMonth(1)" [disabled]="atCurrentMonth()" aria-label="next">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
+    </div>
+
+    <div class="date-range card" aria-label="Filter transactions by date">
+      <label>
+        <span>ពីថ្ងៃ</span>
+        <input type="date" [ngModel]="dateFrom()" (ngModelChange)="setDateFrom($event)"
+          [min]="monthMin()" [max]="dateTo() || monthMax()" />
+      </label>
+      <span class="date-range__arrow" aria-hidden="true">→</span>
+      <label>
+        <span>ដល់ថ្ងៃ</span>
+        <input type="date" [ngModel]="dateTo()" (ngModelChange)="setDateTo($event)"
+          [min]="dateFrom() || monthMin()" [max]="monthMax()" />
+      </label>
+      @if (dateFrom() || dateTo()) {
+        <button class="date-range__clear" type="button" (click)="clearDates()" aria-label="Clear date filter">សម្អាត</button>
+      }
     </div>
 
     <!-- type filter -->
@@ -62,6 +80,10 @@ type TypeFilter = 'All' | TxType;
       </div>
     }
 
+    @if (actionError()) {
+      <div class="action-error" role="alert">{{ actionError() }}</div>
+    }
+
     @if (loading()) {
       <p class="muted">កំពុងផ្ទុក…</p>
     } @else if (filtered().length === 0) {
@@ -80,19 +102,31 @@ type TypeFilter = 'All' | TxType;
       </div>
       <div class="list">
         @for (t of filtered(); track t.id) {
-          <button class="row hairline-b" (click)="edit(t)" [disabled]="t.isTransfer">
-            <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
-            <div class="row__main">
-              <div class="row__cat">{{ t.isTransfer ? 'ផ្ទេរប្រាក់' : (t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ')) }}</div>
-              <div class="row__sub">
-                <span>{{ t.occurredAt | date:'d MMM' }}</span>
-                @if (t.note) { <span class="dot">·</span><span class="row__note">{{ t.note }}</span> }
+          <article class="row hairline-b">
+            <button class="row__open" type="button" (click)="edit(t)" [disabled]="t.isTransfer">
+              <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
+              <div class="row__main">
+                <div class="row__cat">{{ t.isTransfer ? 'ផ្ទេរប្រាក់' : (t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ')) }}</div>
+                <div class="row__sub">
+                  <span>{{ t.occurredAt | date:'d MMM' }}</span>
+                  @if (t.note) { <span class="dot">·</span><span class="row__note">{{ t.note }}</span> }
+                </div>
               </div>
-            </div>
-            <div class="money" [class.money--income]="t.type === 'Income'" [class.money--expense]="t.type === 'Expense'">
-              {{ t.type === 'Income' ? '+' : '−' }}{{ formatMoney(t.amount) }}
-            </div>
-          </button>
+              <div class="money" [class.money--income]="t.type === 'Income'" [class.money--expense]="t.type === 'Expense'">
+                {{ t.type === 'Income' ? '+' : '−' }}{{ formatMoney(t.amount) }}
+              </div>
+            </button>
+            @if (!t.isTransfer) {
+              <div class="row__actions">
+                <button type="button" (click)="edit(t)" aria-label="Edit transaction">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                </button>
+                <button class="row__delete" type="button" (click)="remove(t)" [disabled]="deletingId() === t.id" aria-label="Delete transaction">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+            }
+          </article>
         }
       </div>
     }
@@ -108,6 +142,21 @@ type TypeFilter = 'All' | TxType;
     }
     .month__nav:disabled { opacity:.3; cursor:not-allowed; }
 
+    .date-range {
+      display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;
+      align-items:end; gap:8px; padding:12px; margin-bottom:var(--space-3);
+    }
+    .date-range label { min-width:0; display:flex; flex-direction:column; gap:4px; color:var(--text-muted); font-size:11px; }
+    .date-range input {
+      width:100%; min-height:42px; padding:7px 9px; border:0.5px solid var(--hairline);
+      border-radius:10px; background:var(--surface-2); color:var(--text); font-size:14px;
+    }
+    .date-range__arrow { align-self:center; color:var(--text-muted); }
+    .date-range__clear {
+      min-height:42px; padding:0 10px; border:0; border-radius:10px;
+      background:var(--danger-soft); color:var(--danger); font-size:12px; cursor:pointer;
+    }
+
     .search { margin:var(--space-3) 0; }
     .currency-filter { margin-top:var(--space-2); }
 
@@ -120,19 +169,34 @@ type TypeFilter = 'All' | TxType;
     }
     .chip--on { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
 
+    .action-error { margin-bottom:var(--space-3); padding:10px 12px; border-radius:var(--radius-md); background:var(--danger-soft); color:var(--danger); font-size:12px; }
     .muted { color:var(--text-muted); font-size:14px; padding:var(--space-4) 0; text-align:center; }
     .sumbar { color:var(--text-muted); font-size:12px; margin:var(--space-2) 0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; }
     .sumbar__totals { display:flex; flex-wrap:wrap; gap:4px 12px; }
 
     .list { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); overflow:hidden; }
     .row {
-      display:flex; align-items:center; gap:var(--space-3); padding:13px var(--space-4);
-      width:100%; border:none; border-bottom:0.5px solid var(--hairline); background:transparent;
-      text-align:left; cursor:pointer; font-family:var(--font-app); transition:background .1s;
+      display:flex; align-items:stretch; width:100%; border-bottom:0.5px solid var(--hairline); background:transparent;
     }
     .row:last-child { border-bottom:none; }
-    .row:disabled { cursor:default; opacity:1; }
-    .row:active { background:var(--bg); }
+    .row__open {
+      flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-3);
+      padding:13px 8px 13px var(--space-4); border:0; background:transparent;
+      color:var(--text); text-align:left; cursor:pointer; font-family:var(--font-app); transition:background .1s;
+    }
+    .row__open:disabled { cursor:default; opacity:1; }
+    .row__open:active { background:var(--bg); }
+    .row__actions {
+      width:48px; flex:0 0 48px; display:flex; flex-direction:column; justify-content:center;
+      border-left:0.5px solid var(--hairline); background:var(--surface-2);
+    }
+    .row__actions button {
+      flex:1; min-height:44px; display:flex; align-items:center; justify-content:center;
+      border:0; background:transparent; color:var(--accent); cursor:pointer;
+    }
+    .row__actions button + button { border-top:0.5px solid var(--hairline); }
+    .row__actions .row__delete { color:var(--danger); }
+    .row__actions button:disabled { opacity:.35; cursor:wait; }
     .row__chip {
       width:40px; height:40px; border-radius:12px; flex-shrink:0;
       display:inline-flex; align-items:center; justify-content:center;
@@ -145,12 +209,19 @@ type TypeFilter = 'All' | TxType;
     .row__sub { color:var(--text-muted); font-size:12px; display:flex; align-items:center; gap:4px; }
     .row__note { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .dot { opacity:.4; }
+    @media (max-width:420px) {
+      .date-range { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+      .date-range__clear { grid-column:1 / -1; min-height:44px; }
+      .row__open { gap:8px; padding-left:12px; }
+      .row__chip { width:36px; height:36px; }
+    }
   `],
 })
 export class HistoryComponent implements OnInit {
   private api = inject(ApiService);
   private router = inject(Router);
   private sanitizer = inject(DomSanitizer);
+  private tg = inject(TelegramService);
   protected formatMoney = formatMoney;
 
   protected monthDate = signal<Date>(new Date());
@@ -162,8 +233,18 @@ export class HistoryComponent implements OnInit {
   protected txs = signal<TransactionDto[]>([]);
   protected wallets = signal<WalletDto[]>([]);
   protected walletId = signal<number | null>(null);
+  protected dateFrom = signal('');
+  protected dateTo = signal('');
+  protected deletingId = signal<number | null>(null);
+  protected actionError = signal<string | null>(null);
 
   private monthStr = computed(() => financeMonthKey(this.monthDate()));
+  protected monthMin = computed(() => `${this.monthStr()}-01`);
+  protected monthMax = computed(() => {
+    const [year, month] = this.monthStr().split('-').map(Number);
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return `${this.monthStr()}-${String(lastDay).padStart(2, '0')}`;
+  });
 
   protected atCurrentMonth = computed(() => this.monthStr() >= financeMonthKey());
 
@@ -184,13 +265,21 @@ export class HistoryComponent implements OnInit {
     const cat = this.categoryId();
     const cur = this.currencyFilter();
     const walletId = this.walletId();
+    const dateFrom = this.dateFrom();
+    const dateTo = this.dateTo();
     const q = this.query().trim().toLowerCase();
     return this.txs().filter((t) => {
       if (tf !== 'All' && t.type !== tf) return false;
       if (cat !== null && t.categoryId !== cat) return false;
       if (cur !== 'ALL' && t.amount.currency !== cur) return false;
       if (walletId !== null && t.walletId !== walletId) return false;
-      if (q && !(t.note || '').toLowerCase().includes(q) && !(t.categoryNameKh || '').toLowerCase().includes(q)) return false;
+      const transactionDate = financeDateKey(new Date(t.occurredAt));
+      if (dateFrom && transactionDate < dateFrom) return false;
+      if (dateTo && transactionDate > dateTo) return false;
+      if (q
+          && !(t.note || '').toLowerCase().includes(q)
+          && !(t.categoryNameKh || '').toLowerCase().includes(q)
+          && !(t.categoryNameEn || '').toLowerCase().includes(q)) return false;
       return true;
     });
   });
@@ -224,7 +313,23 @@ export class HistoryComponent implements OnInit {
     d.setMonth(d.getMonth() + delta);
     this.monthDate.set(d);
     this.categoryId.set(null);
+    this.clearDates();
     this.load();
+  }
+
+  setDateFrom(value: string): void {
+    this.dateFrom.set(value || '');
+    if (value && this.dateTo() && value > this.dateTo()) this.dateTo.set(value);
+  }
+
+  setDateTo(value: string): void {
+    this.dateTo.set(value || '');
+    if (value && this.dateFrom() && value < this.dateFrom()) this.dateFrom.set(value);
+  }
+
+  clearDates(): void {
+    this.dateFrom.set('');
+    this.dateTo.set('');
   }
 
   // bypassSecurityTrustHtml so Angular doesn't strip the inline SVG. Source is
@@ -234,4 +339,25 @@ export class HistoryComponent implements OnInit {
   }
 
   edit(t: TransactionDto): void { this.router.navigate(['/edit', t.id]); }
+
+  async remove(t: TransactionDto): Promise<void> {
+    if (t.isTransfer || this.deletingId() !== null) return;
+    const label = t.categoryNameKh || t.categoryNameEn || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ');
+    const confirmed = await this.tg.confirm(`លុប ${label} ${formatMoney(t.amount)} នៅថ្ងៃទី ${financeDateKey(new Date(t.occurredAt))}?`);
+    if (!confirmed) return;
+
+    this.deletingId.set(t.id);
+    this.actionError.set(null);
+    this.api.deleteTransaction(t.id).subscribe({
+      next: () => {
+        this.txs.update((transactions) => transactions.filter((item) => item.id !== t.id));
+        this.deletingId.set(null);
+        this.tg.haptic();
+      },
+      error: (error) => {
+        this.deletingId.set(null);
+        this.actionError.set(error?.error?.error || `លុបមិនបាន (${error?.status ?? 0})`);
+      },
+    });
+  }
 }
