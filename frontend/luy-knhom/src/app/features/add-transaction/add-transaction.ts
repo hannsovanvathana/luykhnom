@@ -21,8 +21,8 @@ import { financeMonthKey } from '../../core/finance-date';
       <button class="ah__back" (click)="back()" aria-label="ត្រឡប់">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="15 18 9 12 15 6"/></svg>
       </button>
-      <h1 class="ah__title">{{ editId() ? 'កែប្រតិបត្តិការ' : 'បន្ថែមប្រតិបត្តិការ' }}</h1>
-      @if (editId()) {
+      <h1 class="ah__title">{{ isOpeningBalance() ? 'កែសមតុល្យដើម' : (editId() ? 'កែប្រតិបត្តិការ' : 'បន្ថែមប្រតិបត្តិការ') }}</h1>
+      @if (editId() && canDelete()) {
         <button class="ah__del" (click)="remove()" [disabled]="busy()" aria-label="delete">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
         </button>
@@ -39,10 +39,17 @@ import { financeMonthKey } from '../../core/finance-date';
       </div>
     }
 
-    <div class="seg">
-      <button class="seg__b" [class.seg__b--expense]="type() === 'Expense'" (click)="setType('Expense')">ចំណាយ</button>
-      <button class="seg__b" [class.seg__b--income]="type() === 'Income'" (click)="setType('Income')">ចំណូល</button>
-    </div>
+    @if (isOpeningBalance()) {
+      <div class="source-note">
+        <strong>សមតុល្យដើមរបស់កាបូប</strong>
+        <span>អ្នកអាចកែចំនួន រូបិយប័ណ្ណ និងកាលបរិច្ឆេទ ឬលុបវាចេញ។ វាមិនរាប់ជាចំណូលទេ។</span>
+      </div>
+    } @else {
+      <div class="seg">
+        <button class="seg__b" [class.seg__b--expense]="type() === 'Expense'" (click)="setType('Expense')">ចំណាយ</button>
+        <button class="seg__b" [class.seg__b--income]="type() === 'Income'" (click)="setType('Income')">ចំណូល</button>
+      </div>
+    }
 
     <div class="amount-card">
       <div class="amount-card__cur-row">
@@ -74,18 +81,20 @@ import { financeMonthKey } from '../../core/finance-date';
       }
     </div>
 
-    <h2 class="lbl">ប្រភេទ</h2>
-    <div class="cats">
-      @for (c of categories(); track c.id) {
-        <button class="cat" [class.cat--on]="categoryId() === c.id" (click)="selectCategory(c.id)">
-          <span class="cat__ic" [innerHTML]="getIcon(c)"></span>
-          <span class="cat__n">{{ c.nameKh }}</span>
-        </button>
-      }
-    </div>
+    @if (!isOpeningBalance()) {
+      <h2 class="lbl">ប្រភេទ</h2>
+      <div class="cats">
+        @for (c of categories(); track c.id) {
+          <button class="cat" [class.cat--on]="categoryId() === c.id" (click)="selectCategory(c.id)">
+            <span class="cat__ic" [innerHTML]="getIcon(c)"></span>
+            <span class="cat__n">{{ c.nameKh }}</span>
+          </button>
+        }
+      </div>
 
-    <h2 class="lbl">កំណត់ចំណាំ</h2>
-    <input class="field" [(ngModel)]="note" (blur)="suggestFromNote()" placeholder="ចំណាំ (មិនបង្ខំ)" />
+      <h2 class="lbl">កំណត់ចំណាំ</h2>
+      <input class="field" [(ngModel)]="note" (blur)="suggestFromNote()" placeholder="ចំណាំ (មិនបង្ខំ)" />
+    }
 
     <h2 class="lbl">កាលបរិច្ឆេទ</h2>
     <input class="field" type="date" [(ngModel)]="date" />
@@ -95,7 +104,7 @@ import { financeMonthKey } from '../../core/finance-date';
       <img class="receipt-img" [src]="receiptUrl()" alt="រូបវិក្កយបត្រ" />
     }
 
-    @if (wallets().length > 0) {
+    @if (wallets().length > 0 && !isOpeningBalance()) {
       <h2 class="lbl">កាបូប</h2>
       <div class="wallets">
         <button class="wchip" [class.wchip--on]="walletId() === null" (click)="walletId.set(null)">គ្មាន</button>
@@ -106,7 +115,7 @@ import { financeMonthKey } from '../../core/finance-date';
     }
 
     @if (err()) { <p class="err">{{ err() }}</p> }
-    @else if (amount > 0 && categoryId() === null) {
+    @else if (!isOpeningBalance() && amount > 0 && categoryId() === null) {
       <p class="save-hint">ជ្រើសរើសប្រភេទ​មុន​នឹង​រក្សាទុក</p>
     }
 
@@ -117,6 +126,10 @@ import { financeMonthKey } from '../../core/finance-date';
   `,
   styles: [`
     :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
+
+    .source-note { display:flex; flex-direction:column; gap:3px; margin-bottom:var(--space-3); padding:12px 14px; border:0.5px solid rgba(0,122,255,.2); border-radius:var(--radius-md); background:rgba(0,122,255,.08); }
+    .source-note strong { color:var(--text); font-size:14px; }
+    .source-note span { color:var(--text-muted); font-size:12px; line-height:1.6; }
 
     /* Header */
     .ah { display:flex; align-items:center; justify-content:space-between; margin-bottom:var(--space-4); }
@@ -272,6 +285,9 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
   protected busy = signal(false);
   protected err = signal<string | null>(null);
   protected editId = signal<number | null>(null);
+  protected sourceKind = signal<'OpeningBalance' | 'ProtectedTransfer' | null>(null);
+  protected canDelete = signal(true);
+  protected isOpeningBalance = computed(() => this.sourceKind() === 'OpeningBalance');
   protected latitude = signal<number | null>(null);
   protected longitude = signal<number | null>(null);
   protected placeName = signal<string | null>(null);
@@ -297,7 +313,9 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
   });
 
-  protected canSave(): boolean { return this.amount > 0 && this.categoryId() !== null; }
+  protected canSave(): boolean {
+    return this.amount > 0 && (this.isOpeningBalance() || this.categoryId() !== null);
+  }
 
   ngOnInit(): void {
     const requestedType = this.route.snapshot.queryParamMap.get('type');
@@ -351,6 +369,8 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
       this.editId.set(id);
       this.api.getTransaction(id).subscribe({
         next: (t) => {
+          this.sourceKind.set(t.sourceKind ?? (t.isTransfer && t.note === 'សមតុល្យដើម' ? 'OpeningBalance' : (t.isTransfer ? 'ProtectedTransfer' : null)));
+          this.canDelete.set(t.canDelete ?? (!t.isTransfer || t.note === 'សមតុល្យដើម'));
           this.type.set(t.type);
           this.prefs.setCurrency(t.amount.currency);
           const amountNum = t.amount.currency === 'USD' ? t.amount.amountMinor / 100 : t.amount.amountMinor;
@@ -598,7 +618,7 @@ export class AddTransactionComponent implements OnInit, OnDestroy {
 
   async remove(): Promise<void> {
     const id = this.editId();
-    if (!id || this.busy()) return;
+    if (!id || !this.canDelete() || this.busy()) return;
     if (!(await this.tg.confirm('លុបប្រតិបត្តិការនេះ?'))) return;
     this.busy.set(true);
     this.api.deleteTransaction(id).subscribe({

@@ -127,3 +127,124 @@ public class TransactionGiftSyncTests
         public ValueTask DisposeAsync() => Db.DisposeAsync();
     }
 }
+
+public class OpeningBalanceTransactionTests
+{
+    [Fact]
+    public async Task Opening_balance_is_manageable_and_can_be_deleted_from_history()
+    {
+        await using var fixture = await OpeningBalanceFixture.CreateAsync();
+
+        var listed = Assert.Single(await fixture.Service.ListAsync(fixture.UserId, "2026-07"));
+        Assert.Equal("OpeningBalance", listed.SourceKind);
+        Assert.True(listed.CanEdit);
+        Assert.True(listed.CanDelete);
+
+        Assert.True(await fixture.Service.DeleteAsync(fixture.UserId, fixture.TransactionId));
+        Assert.False(await fixture.Db.Transactions.AnyAsync(t => t.Id == fixture.TransactionId));
+    }
+
+    [Fact]
+    public async Task Editing_opening_balance_preserves_its_ledger_semantics_and_wallet()
+    {
+        await using var fixture = await OpeningBalanceFixture.CreateAsync();
+        var changedAt = new DateTime(2026, 7, 30, 20, 0, 0, DateTimeKind.Utc);
+
+        var result = await fixture.Service.UpdateAsync(
+            fixture.UserId,
+            fixture.TransactionId,
+            new UpdateTransactionDto(
+                TransactionType.Expense,
+                650,
+                "USD",
+                null,
+                "attempted overwrite",
+                changedAt,
+                4000m,
+                fixture.WalletId));
+
+        Assert.NotNull(result);
+        var row = await fixture.Db.Transactions.SingleAsync(t => t.Id == fixture.TransactionId);
+        Assert.True(row.IsTransfer);
+        Assert.Equal(TransactionType.Income, row.Type);
+        Assert.Equal(650, row.AmountMinor);
+        Assert.Equal(WalletService.OpeningBalanceNote, row.Note);
+        Assert.Equal(fixture.WalletId, row.WalletId);
+    }
+
+    [Fact]
+    public async Task Debt_style_transfer_remains_protected()
+    {
+        await using var fixture = await OpeningBalanceFixture.CreateAsync();
+        var row = await fixture.Db.Transactions.SingleAsync(t => t.Id == fixture.TransactionId);
+        row.WalletId = null;
+        row.Note = "loan principal";
+        await fixture.Db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Service.DeleteAsync(fixture.UserId, fixture.TransactionId));
+    }
+
+    private sealed class OpeningBalanceFixture : IAsyncDisposable
+    {
+        private OpeningBalanceFixture(AppDbContext db, TransactionService service, long userId, long walletId, long transactionId)
+        {
+            Db = db;
+            Service = service;
+            UserId = userId;
+            WalletId = walletId;
+            TransactionId = transactionId;
+        }
+
+        public AppDbContext Db { get; }
+        public TransactionService Service { get; }
+        public long UserId { get; }
+        public long WalletId { get; }
+        public long TransactionId { get; }
+
+        public static async Task<OpeningBalanceFixture> CreateAsync()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                .Options;
+            var db = new AppDbContext(options);
+            var user = new User { DisplayName = "Test user", UsdToKhrRate = 4100m };
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+
+            var wallet = new Wallet { UserId = user.Id, Name = "From Family", Icon = "cash" };
+            db.Wallets.Add(wallet);
+            await db.SaveChangesAsync();
+
+            var transaction = new Transaction
+            {
+                UserId = user.Id,
+                WalletId = wallet.Id,
+                Type = TransactionType.Income,
+                AmountMinor = 500,
+                Currency = "USD",
+                RateSnapshot = 4100m,
+                IsTransfer = true,
+                Note = WalletService.OpeningBalanceNote,
+                OccurredAt = new DateTime(2026, 7, 31, 2, 0, 0, DateTimeKind.Utc),
+                CreatedAt = DateTime.UtcNow,
+            };
+            db.Transactions.Add(transaction);
+            await db.SaveChangesAsync();
+
+            var sender = new TelegramSender(
+                Options.Create(new TelegramOptions()),
+                NullLogger<TelegramSender>.Instance);
+            var service = new TransactionService(
+                db,
+                new NotificationService(db),
+                sender,
+                new WalletService(db),
+                new CategoryMemoryService(db, NullLogger<CategoryMemoryService>.Instance),
+                NullLogger<TransactionService>.Instance);
+            return new OpeningBalanceFixture(db, service, user.Id, wallet.Id, transaction.Id);
+        }
+
+        public ValueTask DisposeAsync() => Db.DisposeAsync();
+    }
+}

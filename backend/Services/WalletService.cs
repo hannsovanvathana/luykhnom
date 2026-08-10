@@ -20,6 +20,8 @@ public interface IWalletService
 
 public class WalletService : IWalletService
 {
+    public const string OpeningBalanceNote = "សមតុល្យដើម";
+
     private readonly AppDbContext _db;
     public WalletService(AppDbContext db) => _db = db;
     private sealed record WalletBalanceRow(string Currency, bool IsUnassigned, TransactionType Type, long AmountMinor);
@@ -62,7 +64,7 @@ public class WalletService : IWalletService
                 Currency = openingCurrency,
                 RateSnapshot = rate,
                 IsTransfer = true,
-                Note = "សមតុល្យដើម",
+                Note = OpeningBalanceNote,
                 OccurredAt = DateTime.UtcNow,
                 CreatedAt = DateTime.UtcNow
             });

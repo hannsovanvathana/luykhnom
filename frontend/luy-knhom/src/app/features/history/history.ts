@@ -102,31 +102,41 @@ type TypeFilter = 'All' | TxType;
       </div>
       <div class="list">
         @for (t of filtered(); track t.id) {
-          <article class="row hairline-b">
-            <button class="row__open" type="button" (click)="edit(t)" [disabled]="t.isTransfer">
-              <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
-              <div class="row__main">
-                <div class="row__cat">{{ t.isTransfer ? 'ផ្ទេរប្រាក់' : (t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ')) }}</div>
-                <div class="row__sub">
-                  <span>{{ t.occurredAt | date:'d MMM' }}</span>
-                  @if (t.note) { <span class="dot">·</span><span class="row__note">{{ t.note }}</span> }
-                </div>
-              </div>
-              <div class="money" [class.money--income]="t.type === 'Income'" [class.money--expense]="t.type === 'Expense'">
-                {{ t.type === 'Income' ? '+' : '−' }}{{ formatMoney(t.amount) }}
-              </div>
-            </button>
-            @if (!t.isTransfer) {
-              <div class="row__actions">
-                <button type="button" (click)="edit(t)" aria-label="Edit transaction">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                </button>
-                <button class="row__delete" type="button" (click)="remove(t)" [disabled]="deletingId() === t.id" aria-label="Delete transaction">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                </button>
-              </div>
+          <div class="swipe-row hairline-b">
+            @if (canDelete(t)) {
+              <button class="swipe-delete" type="button" (click)="remove(t)" [disabled]="deletingId() === t.id">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="20" height="20"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                <span>លុប</span>
+              </button>
             }
-          </article>
+            <article class="row" [class.row--dragging]="draggingId() === t.id" [style.transform]="rowTransform(t)"
+              (pointerdown)="swipeStart($event, t)" (pointermove)="swipeMove($event, t)"
+              (pointerup)="swipeEnd(t)" (pointercancel)="swipeCancel()">
+              <button class="row__open" type="button" (click)="edit(t)" [disabled]="!canEdit(t)">
+                <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
+                <div class="row__main">
+                  <div class="row__cat">{{ transactionLabel(t) }}</div>
+                  <div class="row__sub">
+                    <span>{{ t.occurredAt | date:'d MMM' }}</span>
+                    @if (t.note) { <span class="dot">·</span><span class="row__note">{{ t.note }}</span> }
+                  </div>
+                </div>
+                <div class="money" [class.money--income]="t.type === 'Income'" [class.money--expense]="t.type === 'Expense'">
+                  {{ t.type === 'Income' ? '+' : '−' }}{{ formatMoney(t.amount) }}
+                </div>
+              </button>
+              @if (canManage(t)) {
+                <div class="row__actions">
+                  <button type="button" (click)="edit(t)" [disabled]="!canEdit(t)" aria-label="Edit transaction">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                  <button class="row__delete" type="button" (click)="remove(t)" [disabled]="!canDelete(t) || deletingId() === t.id" aria-label="Delete transaction">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
+                </div>
+              }
+            </article>
+          </div>
         }
       </div>
     }
@@ -175,10 +185,19 @@ type TypeFilter = 'All' | TxType;
     .sumbar__totals { display:flex; flex-wrap:wrap; gap:4px 12px; }
 
     .list { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); overflow:hidden; }
-    .row {
-      display:flex; align-items:stretch; width:100%; border-bottom:0.5px solid var(--hairline); background:transparent;
+    .swipe-row { position:relative; overflow:hidden; background:var(--danger); }
+    .swipe-row:last-child { border-bottom:0; }
+    .swipe-delete {
+      position:absolute; inset:0 0 0 auto; width:88px; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:3px; border:0; background:var(--danger);
+      color:#fff; font:500 12px var(--font-app); cursor:pointer;
     }
-    .row:last-child { border-bottom:none; }
+    .swipe-delete:disabled { opacity:.55; }
+    .row {
+      position:relative; z-index:1; display:flex; align-items:stretch; width:100%;
+      background:var(--surface); touch-action:pan-y; transition:transform .18s ease;
+    }
+    .row--dragging { transition:none; }
     .row__open {
       flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-3);
       padding:13px 8px 13px var(--space-4); border:0; background:transparent;
@@ -237,6 +256,13 @@ export class HistoryComponent implements OnInit {
   protected dateTo = signal('');
   protected deletingId = signal<number | null>(null);
   protected actionError = signal<string | null>(null);
+  protected revealedId = signal<number | null>(null);
+  protected draggingId = signal<number | null>(null);
+  private dragOffset = signal(0);
+  private swipeStartX = 0;
+  private swipeStartY = 0;
+  private swipeBase = 0;
+  private swipeHorizontal = false;
 
   private monthStr = computed(() => financeMonthKey(this.monthDate()));
   protected monthMin = computed(() => `${this.monthStr()}-01`);
@@ -338,10 +364,75 @@ export class HistoryComponent implements OnInit {
     return this.sanitizer.bypassSecurityTrustHtml(categoryIconSvg(t.categoryNameKh, t.type));
   }
 
-  edit(t: TransactionDto): void { this.router.navigate(['/edit', t.id]); }
+  protected canEdit(t: TransactionDto): boolean {
+    return t.canEdit ?? (!t.isTransfer || t.sourceKind === 'OpeningBalance' || t.note === 'សមតុល្យដើម');
+  }
+
+  protected canDelete(t: TransactionDto): boolean {
+    return t.canDelete ?? (!t.isTransfer || t.sourceKind === 'OpeningBalance' || t.note === 'សមតុល្យដើម');
+  }
+
+  protected canManage(t: TransactionDto): boolean { return this.canEdit(t) || this.canDelete(t); }
+
+  protected transactionLabel(t: TransactionDto): string {
+    if (t.sourceKind === 'OpeningBalance' || (t.isTransfer && t.note === 'សមតុល្យដើម')) return 'សមតុល្យដើម';
+    if (t.isTransfer) return 'ផ្ទេរប្រាក់';
+    return t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ');
+  }
+
+  protected rowTransform(t: TransactionDto): string {
+    if (this.draggingId() === t.id) return `translateX(${this.dragOffset()}px)`;
+    return this.revealedId() === t.id ? 'translateX(-88px)' : 'translateX(0)';
+  }
+
+  protected swipeStart(event: PointerEvent, t: TransactionDto): void {
+    if (!this.canManage(t) || event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('.row__actions')) return;
+    this.draggingId.set(t.id);
+    this.swipeStartX = event.clientX;
+    this.swipeStartY = event.clientY;
+    this.swipeBase = this.revealedId() === t.id ? -88 : 0;
+    this.dragOffset.set(this.swipeBase);
+    this.swipeHorizontal = false;
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  }
+
+  protected swipeMove(event: PointerEvent, t: TransactionDto): void {
+    if (this.draggingId() !== t.id) return;
+    const dx = event.clientX - this.swipeStartX;
+    const dy = event.clientY - this.swipeStartY;
+    if (!this.swipeHorizontal && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+      this.swipeCancel();
+      return;
+    }
+    if (!this.swipeHorizontal && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) this.swipeHorizontal = true;
+    if (!this.swipeHorizontal) return;
+    event.preventDefault();
+    this.dragOffset.set(Math.max(-88, Math.min(0, this.swipeBase + dx)));
+  }
+
+  protected swipeEnd(t: TransactionDto): void {
+    if (this.draggingId() !== t.id) return;
+    this.revealedId.set(this.dragOffset() <= -44 ? t.id : null);
+    this.draggingId.set(null);
+    this.dragOffset.set(0);
+  }
+
+  protected swipeCancel(): void {
+    this.draggingId.set(null);
+    this.dragOffset.set(0);
+  }
+
+  edit(t: TransactionDto): void {
+    if (this.revealedId() === t.id) {
+      this.revealedId.set(null);
+      return;
+    }
+    if (this.canEdit(t)) this.router.navigate(['/edit', t.id]);
+  }
 
   async remove(t: TransactionDto): Promise<void> {
-    if (t.isTransfer || this.deletingId() !== null) return;
+    if (!this.canDelete(t) || this.deletingId() !== null) return;
     const label = t.categoryNameKh || t.categoryNameEn || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ');
     const confirmed = await this.tg.confirm(`លុប ${label} ${formatMoney(t.amount)} នៅថ្ងៃទី ${financeDateKey(new Date(t.occurredAt))}?`);
     if (!confirmed) return;
@@ -351,6 +442,7 @@ export class HistoryComponent implements OnInit {
     this.api.deleteTransaction(t.id).subscribe({
       next: () => {
         this.txs.update((transactions) => transactions.filter((item) => item.id !== t.id));
+        this.revealedId.set(null);
         this.deletingId.set(null);
         this.tg.haptic();
       },

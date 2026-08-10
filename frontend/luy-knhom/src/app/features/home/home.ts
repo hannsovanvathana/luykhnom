@@ -213,10 +213,10 @@ import { financeDateKey, financeMonthKey } from '../../core/finance-date';
       } @else {
         <div class="list">
           @for (t of txs(); track t.id) {
-            <button class="row hairline-b" (click)="edit(t)" [disabled]="t.isTransfer">
+            <button class="row hairline-b" (click)="edit(t)" [disabled]="!canEditTransaction(t)">
               <div class="row__chip row__chip--{{ t.type.toLowerCase() }}" [innerHTML]="getIcon(t)"></div>
               <div class="row__main">
-                <div class="row__cat">{{ t.isTransfer ? 'ផ្ទេរប្រាក់' : (t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ')) }}</div>
+                <div class="row__cat">{{ transactionLabel(t) }}</div>
                 @if (t.note) { <div class="row__note">{{ t.note }}</div> }
               </div>
               <div class="money" [class.money--income]="t.type === 'Income'" [class.money--expense]="t.type === 'Expense'">
@@ -677,7 +677,17 @@ export class HomeComponent implements OnInit {
   }
 
   edit(t: TransactionDto): void {
-    this.router.navigate(['/edit', t.id]);
+    if (this.canEditTransaction(t)) this.router.navigate(['/edit', t.id]);
+  }
+
+  protected canEditTransaction(t: TransactionDto): boolean {
+    return t.canEdit ?? (!t.isTransfer || t.sourceKind === 'OpeningBalance' || t.note === 'សមតុល្យដើម');
+  }
+
+  protected transactionLabel(t: TransactionDto): string {
+    if (t.sourceKind === 'OpeningBalance' || (t.isTransfer && t.note === 'សមតុល្យដើម')) return 'សមតុល្យដើម';
+    if (t.isTransfer) return 'ផ្ទេរប្រាក់';
+    return t.categoryNameKh || (t.type === 'Income' ? 'ចំណូល' : 'ចំណាយ');
   }
 
   ngOnInit(): void {

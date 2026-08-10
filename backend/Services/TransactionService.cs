@@ -166,7 +166,8 @@ public class TransactionService : ITransactionService
     {
         var entity = await _db.Transactions.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
         if (entity is null) return null;
-        if (entity.IsTransfer)
+        var isOpeningBalance = IsOpeningBalance(entity);
+        if (entity.IsTransfer && !isOpeningBalance)
             throw new ArgumentException("This transfer is managed by its source record and cannot be edited here");
 
         var currency = CurrencyRules.Normalize(dto.Currency);
@@ -176,25 +177,30 @@ public class TransactionService : ITransactionService
             throw new ArgumentException("AmountMinor must be positive");
         ValidateText(dto.Note, dto.PlaceName);
 
-        if (dto.CategoryId is { } catId)
+        if (!isOpeningBalance && dto.CategoryId is { } catId)
         {
             var owns = await _db.Categories.AnyAsync(c =>
                 c.Id == catId && (c.UserId == null || c.UserId == userId));
             if (!owns) throw new ArgumentException("Invalid category");
         }
 
-        await ValidateWalletAsync(userId, dto.WalletId);
+        if (isOpeningBalance && dto.WalletId != entity.WalletId)
+            throw new ArgumentException("An opening balance must stay in its original wallet");
+        await ValidateWalletAsync(userId, isOpeningBalance ? entity.WalletId : dto.WalletId);
 
-        entity.Type = dto.Type;
+        entity.Type = isOpeningBalance ? TransactionType.Income : dto.Type;
         entity.AmountMinor = dto.AmountMinor;
         entity.Currency = currency;
         entity.RateSnapshot = await ResolveRateSnapshotAsync(userId, currency, dto.RateSnapshot);
-        entity.CategoryId = dto.CategoryId;
-        entity.WalletId = dto.WalletId;
-        entity.Note = dto.Note;
-        entity.Latitude = dto.Latitude ?? entity.Latitude;
-        entity.Longitude = dto.Longitude ?? entity.Longitude;
-        entity.PlaceName = dto.PlaceName ?? entity.PlaceName;
+        entity.CategoryId = isOpeningBalance ? null : dto.CategoryId;
+        entity.WalletId = isOpeningBalance ? entity.WalletId : dto.WalletId;
+        entity.Note = isOpeningBalance ? WalletService.OpeningBalanceNote : dto.Note;
+        if (!isOpeningBalance)
+        {
+            entity.Latitude = dto.Latitude ?? entity.Latitude;
+            entity.Longitude = dto.Longitude ?? entity.Longitude;
+            entity.PlaceName = dto.PlaceName ?? entity.PlaceName;
+        }
         if (dto.OccurredAt is { } occurred) entity.OccurredAt = occurred;
 
         // Gifts post a normal income/expense transaction. When that transaction is
@@ -249,7 +255,12 @@ public class TransactionService : ITransactionService
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName,
+                t.IsTransfer
+                    ? (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
+                    : null,
+                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote)),
+                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote))))
             .ToListAsync();
     }
 
@@ -271,7 +282,12 @@ public class TransactionService : ITransactionService
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName,
+                t.IsTransfer
+                    ? (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
+                    : null,
+                !t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote),
+                !t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote)))
             .ToListAsync();
     }
 
@@ -304,7 +320,7 @@ public class TransactionService : ITransactionService
     {
         var t = await _db.Transactions.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
         if (t == null) return false;
-        if (t.IsTransfer)
+        if (t.IsTransfer && !IsOpeningBalance(t))
             throw new ArgumentException("This transfer is managed by its source record and cannot be deleted here");
 
         // A social gift owns the normal transaction it posted. History is also a
@@ -371,9 +387,20 @@ public class TransactionService : ITransactionService
             .Select(t => new TransactionDto(
                 t.Id, t.Type, new Money(t.AmountMinor, t.Currency), t.RateSnapshot,
                 t.CategoryId, t.Category!.NameKh, t.Category!.NameEn, t.Category!.Icon,
-                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName))
+                t.Note, t.OccurredAt, t.CreatedAt, t.WalletId, t.Latitude, t.Longitude, t.IsTransfer, t.PlaceName,
+                t.IsTransfer
+                    ? (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote ? "OpeningBalance" : "ProtectedTransfer")
+                    : null,
+                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote)),
+                t.UserId == userId && (!t.IsTransfer || (t.WalletId != null && t.Note == WalletService.OpeningBalanceNote))))
             .FirstOrDefaultAsync();
     }
+
+    private static bool IsOpeningBalance(Transaction transaction) =>
+        transaction.IsTransfer
+        && transaction.Type == TransactionType.Income
+        && transaction.WalletId != null
+        && transaction.Note == WalletService.OpeningBalanceNote;
 
     /// <summary>Ensures a wallet belongs to the user (when one is specified).</summary>
     private async Task ValidateWalletAsync(long userId, long? walletId)

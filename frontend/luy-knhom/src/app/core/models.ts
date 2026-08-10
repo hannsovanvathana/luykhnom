@@ -53,6 +53,11 @@ export interface TransactionDto {
   placeName?: string | null;
   /** True for debt-financing transfers (hand-over/repayment): real cash moves, but NOT income/expense. */
   isTransfer?: boolean;
+  /** Explains special ledger rows that are not operating income/expense. */
+  sourceKind?: 'OpeningBalance' | 'ProtectedTransfer' | null;
+  /** Server-authoritative permissions; absent on older API versions. */
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 export interface CreateTransaction {

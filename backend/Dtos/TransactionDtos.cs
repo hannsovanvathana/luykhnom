@@ -55,7 +55,10 @@ public record TransactionDto(
     double? Latitude,
     double? Longitude,
     bool IsTransfer = false,
-    string? PlaceName = null);
+    string? PlaceName = null,
+    string? SourceKind = null,
+    bool CanEdit = true,
+    bool CanDelete = true);
 
 /// <summary>Totals for one currency within a month.</summary>
 public record CurrencySummaryDto(

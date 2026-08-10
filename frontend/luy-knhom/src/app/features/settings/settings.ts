@@ -18,24 +18,27 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, PinLockComponent],
   template: `
-    <header><h1 class="sh__t">កំណត់</h1></header>
+    <header class="settings-head">
+      <div>
+        <span>គណនី និងកម្មវិធី</span>
+        <h1>ការកំណត់</h1>
+      </div>
+    </header>
 
-    <section class="card">
-      <div class="card__row hairline-b">
-        <span class="k">ឈ្មោះ</span>
-        <span class="v">{{ auth.user()?.displayName }}</span>
+    <section class="profile-card">
+      <div class="profile-card__avatar">{{ profileInitial() }}</div>
+      <div class="profile-card__main">
+        <strong>{{ auth.user()?.displayName || 'LuyKnhom' }}</strong>
+        <span>{{ auth.user()?.username ? '@' + auth.user()?.username : 'គណនី Telegram' }}</span>
       </div>
-      <div class="card__row hairline-b">
-        <span class="k">Username</span>
-        <span class="v">{{ auth.user()?.username || '—' }}</span>
-      </div>
-      <div class="card__row">
-        <span class="k">Gamification Level</span>
-        <span class="v" style="color:var(--accent);">LVL {{ auth.user()?.level }} ({{ auth.user()?.xp }} XP)</span>
+      <div class="profile-card__level">
+        <strong>LVL {{ auth.user()?.level }}</strong>
+        <span>{{ auth.user()?.xp }} XP</span>
       </div>
     </section>
 
-    <section class="card">
+    <h2 class="lbl">គ្រប់គ្រងលុយ</h2>
+    <section class="card quick-links">
       <button class="nav-row hairline-b" (click)="go('/wallets')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 12V7H5a2 2 0 010-4h14v4"/><path d="M3 5v14a2 2 0 002 2h16v-5"/><path d="M18 12a2 2 0 000 4h4v-4z"/></svg>
         <span class="nav-row__l">កាបូប (Wallets)</span>
@@ -50,32 +53,35 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
 
     </section>
 
-    <h2 class="lbl">សុវត្ថិភាព និងទិន្នន័យ</h2>
+    <h2 class="lbl">សុវត្ថិភាព និង Bot</h2>
     <section class="card">
-      <div class="card__row hairline-b" style="align-items:center;">
-        <span class="k">AI Voice Roasting</span>
-        <button class="save" [style.background]="auth.user()?.roastMode ? 'var(--danger)' : 'var(--accent)'" style="color:#fff;" (click)="toggleRoastMode()" [disabled]="busy()">
-          {{ auth.user()?.roastMode ? 'បិទ' : 'បើក' }}
+      <div class="setting-row hairline-b">
+        <div class="setting-copy">
+          <strong>AI Voice Coach</strong>
+          <span>ឱ្យ Bot ផ្ដល់មតិអំពីការចំណាយរបស់អ្នក</span>
+        </div>
+        <button class="toggle" [class.toggle--on]="auth.user()?.roastMode" type="button" (click)="toggleRoastMode()" [disabled]="busy()" [attr.aria-pressed]="auth.user()?.roastMode">
+          <span></span>
         </button>
       </div>
-      <div class="card__row hairline-b" style="align-items:center;">
-        <span class="k">PIN Lock</span>
-        @if (prefs.pin()) {
-          <button class="save" style="background:var(--danger);color:#fff;" (click)="clearPin()">បិទ</button>
-        } @else {
-          <button class="save" (click)="showPinSetup.set(true)">បើក</button>
-        }
-      </div>
-      <div class="card__row hairline-b" style="align-items:center;">
-        <span class="k">ទីតាំង (Location)</span>
-        <button class="save" [style.background]="prefs.locationEnabled() ? 'var(--accent)' : 'var(--danger)'" style="color:#fff;" (click)="prefs.setLocationEnabled(!prefs.locationEnabled())">
-          {{ prefs.locationEnabled() ? 'បើក' : 'បិទ' }}
+      <div class="setting-row hairline-b">
+        <div class="setting-copy">
+          <strong>PIN Lock</strong>
+          <span>ការពារទិន្នន័យពេលបើក Mini App</span>
+        </div>
+        <button class="toggle" [class.toggle--on]="!!prefs.pin()" type="button" (click)="prefs.pin() ? clearPin() : showPinSetup.set(true)" [attr.aria-pressed]="!!prefs.pin()">
+          <span></span>
         </button>
       </div>
-      <button class="nav-row" (click)="exportCsv()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span class="nav-row__l">ទាញយកទិន្នន័យ (CSV)</span>
-      </button>
+      <div class="setting-row">
+        <div class="setting-copy">
+          <strong>ទីតាំង</strong>
+          <span>រក្សាទុកទីកន្លែងជាមួយប្រតិបត្តិការ</span>
+        </div>
+        <button class="toggle" [class.toggle--on]="prefs.locationEnabled()" type="button" (click)="prefs.setLocationEnabled(!prefs.locationEnabled())" [attr.aria-pressed]="prefs.locationEnabled()">
+          <span></span>
+        </button>
+      </div>
     </section>
 
     <h2 class="lbl">ប្រើប្រាស់ប្រចាំថ្ងៃ</h2>
@@ -108,10 +114,9 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
           <div class="daily__k">សង្ខេបប្រចាំថ្ងៃពី Bot</div>
           <div class="daily__hint">សង្ខេបព្រឹក និងរំលឹកល្ងាច</div>
         </div>
-        <button class="save" type="button"
-          [style.background]="digestOn ? 'var(--accent)' : 'var(--danger)'" style="color:#fff;"
-          (click)="digestOn = !digestOn">
-          {{ digestOn ? 'បើក' : 'បិទ' }}
+        <button class="toggle" [class.toggle--on]="digestOn" type="button"
+          (click)="digestOn = !digestOn" [attr.aria-pressed]="digestOn">
+          <span></span>
         </button>
       </div>
 
@@ -127,12 +132,18 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
       @if (dailyErr()) { <p class="rate-err" style="margin-top:var(--space-2);">{{ dailyErr() }}</p> }
     </section>
 
-    <h2 class="lbl">ពណ៌ (Theme)</h2>
-    <section class="card" style="padding: var(--space-4); display: flex; gap: var(--space-3); margin-bottom: var(--space-4);">
-      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#34C759'" style="background: #34C759" (click)="prefs.setTheme('#34C759')"></button>
-      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#007aff'" style="background: #007aff" (click)="prefs.setTheme('#007aff')"></button>
-      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#ff2d55'" style="background: #ff2d55" (click)="prefs.setTheme('#ff2d55')"></button>
-      <button class="theme-btn" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background: #5856d6" (click)="prefs.setTheme('#5856d6')"></button>
+    <h2 class="lbl">រូបរាង</h2>
+    <section class="theme-card">
+      <div>
+        <strong>ពណ៌កម្មវិធី</strong>
+        <span>ជ្រើសពណ៌ដែលងាយមើលសម្រាប់អ្នក</span>
+      </div>
+      <div class="theme-options">
+        <button class="theme-btn" aria-label="Green theme" [class.theme-btn--on]="prefs.themeColor() === '#34C759'" style="background:#34C759" (click)="prefs.setTheme('#34C759')"></button>
+        <button class="theme-btn" aria-label="Blue theme" [class.theme-btn--on]="prefs.themeColor() === '#007aff'" style="background:#007aff" (click)="prefs.setTheme('#007aff')"></button>
+        <button class="theme-btn" aria-label="Pink theme" [class.theme-btn--on]="prefs.themeColor() === '#ff2d55'" style="background:#ff2d55" (click)="prefs.setTheme('#ff2d55')"></button>
+        <button class="theme-btn" aria-label="Purple theme" [class.theme-btn--on]="prefs.themeColor() === '#5856d6'" style="background:#5856d6" (click)="prefs.setTheme('#5856d6')"></button>
+      </div>
     </section>
 
     <h2 class="lbl">អត្រាប្ដូរប្រាក់</h2>
@@ -156,47 +167,76 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
     </section>
     <p class="hint">ប្រើសម្រាប់បម្លែង USD និង KHR ក្នុងរបាយការណ៍ និងប្រតិបត្តិការ USD។</p>
 
-    <h2 class="lbl">គណនី Bakong (សម្រាប់ KHQR)</h2>
-    <div class="field-row">
-      <input class="field" [(ngModel)]="bakong" placeholder="name@bank" />
-      <button class="save" (click)="saveBakong()" [disabled]="busy()">រក្សាទុក</button>
-    </div>
-    <p class="hint">ឧ. sovannvathana&#64;aclb — ប្រើដើម្បីបង្កើត KHQR ទារប្រាក់។</p>
-    @if (saved()) {
-      <p class="ok">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
-        បានរក្សាទុក
-      </p>
-    }
+    <h2 class="lbl">គណនី Bakong និង KHQR</h2>
+    <section class="account-form">
+      <div class="field-row">
+        <input class="field" [(ngModel)]="bakong" placeholder="name@bank" />
+        <button class="save" (click)="saveBakong()" [disabled]="busy()">រក្សាទុក</button>
+      </div>
+      <p class="hint">ប្រើសម្រាប់បង្កើត KHQR ទារប្រាក់។ ឧ. name&#64;bank</p>
+      @if (saved()) {
+        <p class="ok">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><polyline points="20 6 9 17 4 12"/></svg>
+          បានរក្សាទុក
+        </p>
+      }
+    </section>
 
-    <button class="logout" (click)="logout()">ចាកចេញ</button>
+    <h2 class="lbl">ទិន្នន័យ និងគណនី</h2>
+    <section class="card data-card">
+      <button class="nav-row hairline-b" (click)="exportCsv()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span class="nav-row__l">ទាញយកប្រតិបត្តិការខែនេះ (CSV)</span>
+        <svg class="nav-row__chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button class="logout" (click)="logout()">ចាកចេញពីគណនីនេះ</button>
+    </section>
 
     @if (showPinSetup()) {
       <app-pin-lock mode="set" (done)="showPinSetup.set(false)" (cancel)="showPinSetup.set(false)" />
     }
   `,
   styles: [`
-    :host { display:block; padding:var(--space-4); max-width:600px; margin:0 auto; width:100%; }
-    .sh__t { font-size:22px; font-weight:600; margin-bottom:var(--space-4); }
-    .card { background:var(--surface); border-radius:var(--radius-md); padding:0 var(--space-4); margin-bottom:var(--space-4); }
+    :host { display:block; padding:var(--space-4); padding-bottom:calc(88px + var(--safe-bottom)); max-width:600px; margin:0 auto; width:100%; }
+    .settings-head { margin-bottom:var(--space-4); }
+    .settings-head span { display:block; color:var(--text-muted); font-size:12px; }
+    .settings-head h1 { margin-top:2px; font-size:25px; }
+    .profile-card { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-4); margin-bottom:var(--space-5); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); }
+    .profile-card__avatar { width:52px; height:52px; flex:0 0 52px; display:flex; align-items:center; justify-content:center; border-radius:17px; background:var(--accent-soft); color:var(--accent); font-size:22px; font-weight:600; }
+    .profile-card__main { flex:1; min-width:0; display:flex; flex-direction:column; }
+    .profile-card__main strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; }
+    .profile-card__main span { color:var(--text-muted); font-size:12px; }
+    .profile-card__level { display:flex; flex-direction:column; align-items:flex-end; padding:7px 10px; border-radius:12px; background:var(--accent-soft); color:var(--accent); }
+    .profile-card__level strong { font-size:12px; }
+    .profile-card__level span { font-size:10px; }
+    .card { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:0 var(--space-4); margin-bottom:var(--space-5); overflow:hidden; }
     .card__row { display:flex; justify-content:space-between; padding:var(--space-3) 0; }
     .card__row:last-child { border-bottom:none; }
     .k { color:var(--text-muted); }
     .v { font-weight:500; }
-    .nav-row { display:flex; align-items:center; gap:var(--space-3); width:100%; padding:var(--space-3) 0; background:none; border:none; cursor:pointer; font-family:var(--font-app); color:var(--text); }
+    .nav-row { display:flex; align-items:center; gap:var(--space-3); width:100%; min-height:56px; padding:10px 0; background:none; border:none; cursor:pointer; font-family:var(--font-app); color:var(--text); }
     .nav-row__l { flex:1; text-align:left; font-size:14.5px; font-weight:500; }
     .nav-row__chev { color:var(--text-muted); opacity:0.5; }
     .nav-row svg:first-child { color:var(--accent); }
-    .lbl { font-size:13px; color:var(--text-muted); font-weight:500; margin-bottom:var(--space-2); }
+    .lbl { font-size:12px; color:var(--text-muted); font-weight:600; letter-spacing:.2px; margin:0 2px var(--space-2); }
+    .setting-row { min-height:68px; display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:10px 0; }
+    .setting-copy { flex:1; min-width:0; display:flex; flex-direction:column; }
+    .setting-copy strong { font-size:14px; font-weight:500; }
+    .setting-copy span { color:var(--text-muted); font-size:11.5px; line-height:1.5; }
+    .toggle { width:51px; height:31px; flex:0 0 51px; padding:2px; border:0; border-radius:999px; background:var(--text-tertiary); cursor:pointer; transition:background .18s ease; }
+    .toggle span { display:block; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform .18s ease; }
+    .toggle--on { background:var(--accent); }
+    .toggle--on span { transform:translateX(20px); }
+    .toggle:disabled { opacity:.45; cursor:wait; }
     .field-row { display:flex; gap:var(--space-2); }
     .field { flex:1; background:var(--surface); border:0.5px solid var(--hairline);
       border-radius:var(--radius-md); padding:12px; font-family:var(--font-app); color:var(--text); }
-    .save { padding:0 var(--space-4); border:none; border-radius:var(--radius-md);
+    .save { min-height:46px; padding:0 var(--space-4); border:none; border-radius:var(--radius-md);
       background:var(--accent); color:var(--accent-text); font-weight:500; cursor:pointer; }
     .hint { color:var(--text-muted); font-size:12px; margin-top:var(--space-2); }
 
     /* Daily-use card: preset editor + daily limit + digest toggle */
-    .daily { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-4); margin-bottom:var(--space-4); }
+    .daily { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-4); margin-bottom:var(--space-5); }
     .daily__sub { font-size:12.5px; color:var(--text-muted); margin-bottom:var(--space-3); line-height:1.7; }
     .preset-row { display:flex; gap:var(--space-2); margin-bottom:var(--space-2); align-items:center; }
     .pfield {
@@ -233,7 +273,7 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
     .daily__save:disabled { opacity:.5; cursor:not-allowed; }
 
     /* Exchange-rate card: "1 ដុល្លារ = [ 4100 ] រៀល" + full-width save */
-    .rate { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:var(--space-4); margin-bottom:var(--space-2); }
+    .rate { background:var(--surface); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); padding:var(--space-4); margin-bottom:var(--space-2); }
     .rate__row { display:flex; align-items:center; gap:var(--space-2); }
     .rate__lead, .rate__unit { font-size:15px; font-weight:600; color:var(--text); white-space:nowrap; flex:0 0 auto; }
     .rate__eq { font-size:18px; color:var(--text-muted); font-weight:500; flex:0 0 auto; }
@@ -254,10 +294,27 @@ interface PresetRow { label: string; amount: number | null; currency: Currency; 
     .rate__msg { margin-top:var(--space-3); margin-bottom:0; }
     .rate-err { color:var(--danger); font-size:12.5px; line-height:1.6; }
     .ok { color:var(--success); display:flex; align-items:center; gap:5px; font-size:13px; }
-    .logout { width:100%; margin-top:var(--space-6); background:transparent; color:var(--danger);
-      border:0.5px solid var(--hairline); border-radius:var(--radius-md); padding:13px; font-weight:500; cursor:pointer; font-family:var(--font-app); }
-    .theme-btn { width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; opacity: 0.5; transition: opacity 0.2s; }
-    .theme-btn--on { opacity: 1; border: 2px solid var(--text); }
+    .theme-card { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); padding:var(--space-4); margin-bottom:var(--space-5); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); }
+    .theme-card > div:first-child { display:flex; flex-direction:column; }
+    .theme-card strong { font-size:14px; font-weight:500; }
+    .theme-card span { color:var(--text-muted); font-size:11.5px; }
+    .theme-options { display:flex; gap:9px; }
+    .theme-btn { width:34px; height:34px; border-radius:50%; border:3px solid var(--surface); cursor:pointer; opacity:.55; box-shadow:0 0 0 1px var(--hairline); transition:opacity .18s, box-shadow .18s; }
+    .theme-btn--on { opacity:1; box-shadow:0 0 0 2px var(--text); }
+    .account-form { padding:var(--space-4); margin-bottom:var(--space-5); border:0.5px solid var(--hairline); border-radius:var(--radius-lg); background:var(--surface); }
+    .account-form .hint { margin-bottom:0; }
+    .data-card { margin-bottom:0; }
+    .logout { width:100%; min-height:56px; background:transparent; color:var(--danger);
+      border:0; padding:10px 0; text-align:left; font-weight:500; cursor:pointer; font-family:var(--font-app); }
+    @media (max-width:420px) {
+      .profile-card__level { display:none; }
+      .theme-card { align-items:flex-start; flex-direction:column; }
+      .field-row { flex-direction:column; }
+      .field-row .save { width:100%; }
+      .preset-row { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 40px 34px; }
+      .daily__row { align-items:flex-start; flex-direction:column; }
+      .pfield--limit { width:100%; }
+    }
   `],
 })
 export class SettingsComponent implements OnInit {
@@ -281,6 +338,10 @@ export class SettingsComponent implements OnInit {
   protected digestOn = true;
   protected dailySaved = signal(false);
   protected dailyErr = signal<string | null>(null);
+
+  protected profileInitial(): string {
+    return (this.auth.user()?.displayName || 'L').trim().charAt(0).toUpperCase();
+  }
 
   ngOnInit(): void {
     this.api.me().subscribe({
