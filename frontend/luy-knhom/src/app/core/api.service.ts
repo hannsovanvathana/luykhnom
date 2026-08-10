@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { catchError, map, Observable, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   Currency,
@@ -280,7 +280,37 @@ export class ApiService {
     return this.http.get<WalletDto[]>(`${this.base}/wallets`);
   }
   walletOverview(): Observable<WalletOverviewDto> {
-    return this.http.get<WalletOverviewDto>(`${this.base}/wallets/overview`);
+    return this.http.get<WalletOverviewDto>(`${this.base}/wallets/overview`).pipe(
+      catchError((error: HttpErrorResponse) => {
+        // During a rolling deployment, the frontend can briefly be newer than
+        // the API. Older APIs treat "overview" as a wallet id and reply 404/405.
+        // Keep the wallet screen usable from the established list endpoint; the
+        // exact cash/unassigned breakdown resumes automatically after the API is
+        // upgraded and this compatibility branch is no longer used.
+        if (error.status !== 404 && error.status !== 405) {
+          return throwError(() => error);
+        }
+
+        return this.listWallets().pipe(
+          map((wallets): WalletOverviewDto => ({
+            wallets,
+            cashBalances: (['KHR', 'USD'] as Currency[]).map((currency) => ({
+              currency,
+              amountMinor: wallets
+                .filter((wallet) => !wallet.isShared)
+                .reduce(
+                  (sum, wallet) => sum + (wallet.balances.find((balance) => balance.currency === currency)?.amountMinor ?? 0),
+                  0,
+                ),
+            })),
+            unassignedBalances: (['KHR', 'USD'] as Currency[]).map((currency) => ({
+              currency,
+              amountMinor: 0,
+            })),
+          })),
+        );
+      }),
+    );
   }
   createWallet(dto: CreateWallet): Observable<WalletDto> {
     return this.http.post<WalletDto>(`${this.base}/wallets`, dto);
