@@ -33,12 +33,10 @@ public partial class TelegramBotHostedService
         }
 
         var welcome =
-            "<b>លុយខ្ញុំ</b> — ជំនួយការហិរញ្ញវត្ថុរបស់អ្នក\n\n" +
-            "កត់ត្រាចំណូលចំណាយបានយ៉ាងងាយ៖\n" +
-            "• វាយសារធម្មតា — <i>កាហ្វេ ៥ពាន់</i> ឬ <i>ចាក់សាំង $5</i>\n" +
-            "• ថតវិក្កយបត្រ — AI អានតម្លៃ + ប្រភេទឲ្យ\n" +
-            "• ផ្ញើ PDF របាយការណ៍ធនាគារ — បញ្ចូលដោយស្វ័យប្រវត្តិ\n\n" +
-            "ប៉ះប៊ូតុងខាងក្រោម ឬវាយ /help សម្រាប់បញ្ជីពាក្យបញ្ជា។";
+            "<b>លុយខ្ញុំ</b> — កត់ត្រាលុយឲ្យស្រួល\n\n" +
+            "ផ្ញើសារធម្មតា៖ <i>កាហ្វេ 5000</i> ឬ <i>ប្រាក់ខែ +$300</i>\n" +
+            "ផ្ញើរូបវិក្កយបត្រ៖ AI អាន និងរៀបចំឲ្យ\n\n" +
+            "ជ្រើសសកម្មភាពដែលអ្នកត្រូវការខាងក្រោម។";
 
         if (_sender.Client is null) return null;
 
@@ -68,49 +66,15 @@ public partial class TelegramBotHostedService
     }
 
     /// <summary>
-    /// The inline "main menu": an Open-App button (web_app when the Mini App URL is
-    /// configured, otherwise a deep link) plus one-tap shortcuts that fire the same
-    /// handlers as the slash commands. Returned to /start and /help so the bot is
-    /// fully navigable by tapping.
+    /// The inline main menu intentionally contains only the everyday money actions.
+    /// Advanced reports and tools live one tap deeper so the first screen stays calm.
     /// </summary>
     private InlineKeyboardMarkup MainMenuMarkup()
     {
-        var rows = new List<InlineKeyboardButton[]>();
-
-        var miniAppUrl = _options.MiniAppUrl;
-        if (!string.IsNullOrWhiteSpace(miniAppUrl))
-        {
-            var bustedUrl = miniAppUrl.Contains('?')
-                ? $"{miniAppUrl}&tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"
-                : $"{miniAppUrl}?tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-            rows.Add(new[] { InlineKeyboardButton.WithWebApp("បើកកម្មវិធី លុយខ្ញុំ", new WebAppInfo { Url = bustedUrl }) });
-        }
-        else if (!string.IsNullOrWhiteSpace(_options.BotUsername))
-        {
-            rows.Add(new[] { InlineKeyboardButton.WithUrl("បើកកម្មវិធី លុយខ្ញុំ", $"https://t.me/{_options.BotUsername}?startapp") });
-        }
-
-        rows.Add(new[]
-        {
-            InlineKeyboardButton.WithCallbackData("កត់ត្រារហ័ស", "menu_quick"),
-            InlineKeyboardButton.WithCallbackData("ថ្ងៃនេះ", "menu_today"),
-        });
-        rows.Add(new[]
-        {
-            InlineKeyboardButton.WithCallbackData("សមតុល្យ", "menu_balance"),
-            InlineKeyboardButton.WithCallbackData("បំណុល", "menu_debts"),
-        });
-        rows.Add(new[]
-        {
-            InlineKeyboardButton.WithCallbackData("របាយការណ៍", "menu_report"),
-            InlineKeyboardButton.WithCallbackData("ថវិកា", "menu_budget"),
-        });
-        rows.Add(new[]
-        {
-            InlineKeyboardButton.WithCallbackData("គោលដៅ", "menu_goals"),
-            InlineKeyboardButton.WithCallbackData("ជំនួយ", "menu_help"),
-        });
-        return new InlineKeyboardMarkup(rows);
+        return BotNavigation.MainMenu(
+            _options.MiniAppUrl,
+            _options.BotUsername,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     }
 
     /// <summary>Inline main-menu taps (menu_balance, menu_report, …). Runs the same
@@ -122,6 +86,8 @@ public partial class TelegramBotHostedService
         var fromId = cq.From.Id;
         switch (action)
         {
+            case "more": await ShowNavigationMenuAsync(bot, cq, "ឧបករណ៍បន្ថែម", BotNavigation.MoreMenu(), ct); break;
+            case "home": await ShowNavigationMenuAsync(bot, cq, "ជ្រើសសកម្មភាពដែលអ្នកត្រូវការ៖", MainMenuMarkup(), ct); break;
             case "balance": await SendBalanceAsync(chatId, fromId, ct); break;
             case "report":  await SendReportAsync(chatId, fromId, ct); break;
             case "today":   await SendTodayAsync(chatId, fromId, ct); break;
@@ -129,6 +95,7 @@ public partial class TelegramBotHostedService
             case "goals":   await SendGoalsAsync(chatId, fromId, ct); break;
             case "debts":   await SendDebtsAsync(chatId, fromId, ct); break;
             case "quick":   await SendQuickPresetsAsync(chatId, fromId, ct); break;
+            case "export":  await SendExportAsync(chatId, fromId, ct); break;
             case "help":    await SendHelpAsync(chatId, ct); break;
             case "ask":
                 if (_sender.Client is not null)
@@ -137,6 +104,35 @@ public partial class TelegramBotHostedService
                         cancellationToken: ct);
                 break;
         }
+    }
+
+    private async Task ShowNavigationMenuAsync(
+        ITelegramBotClient bot,
+        CallbackQuery cq,
+        string text,
+        InlineKeyboardMarkup markup,
+        CancellationToken ct)
+    {
+        if (cq.Message is { } message)
+        {
+            try
+            {
+                await bot.EditMessageText(
+                    message.Chat.Id,
+                    message.MessageId,
+                    text,
+                    replyMarkup: markup,
+                    cancellationToken: ct);
+                return;
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug(ex, "Could not edit bot navigation menu; sending a fresh one.");
+            }
+        }
+
+        var chatId = cq.Message?.Chat.Id ?? cq.From.Id;
+        await bot.SendMessage(chatId, text, replyMarkup: markup, cancellationToken: ct);
     }
 
     /// <summary>
@@ -312,37 +308,29 @@ public partial class TelegramBotHostedService
     private async Task<Message?> SendHelpAsync(long chatId, CancellationToken ct)
     {
         var help =
-            "ពាក្យបញ្ជា៖\n" +
-            "/quick — កត់ត្រារហ័ស ១ប៊ូតុង\n" +
-            "/scan — ស្កែនវិក្កយបត្រ (AI អានតម្លៃ + ប្រភេទ)\n" +
-            "/app — បើកកម្មវិធី លុយខ្ញុំ\n" +
-            "/balance — សមតុល្យខែនេះ\n" +
-            "/report — របាយការណ៍ហិរញ្ញវត្ថុ (ទ្រព្យសុទ្ធ · AR/AP · P&L)\n" +
-            "/today — ប្រតិបត្តិការថ្ងៃនេះ\n" +
-            "/budget — ថវិកាខែនេះ\n" +
-            "/goals — គោលដៅសន្សំ\n" +
-            "/debts — បំណុលគេជំពាក់ខ្ញុំ (រំលឹក · KHQR · សងហើយ)\n" +
-            "/collect — រំលឹកអ្នកជំពាក់ហួសកំណត់ទាំងអស់ម្ដង\n" +
-            "/ask <សំណួរ> — សួរ AI អំពីលុយរបស់អ្នក\n" +
-            "/export — ទាញយកទិន្នន័យ (CSV)\n" +
-            "/help — ជំនួយនេះ\n\n" +
-            "កត់ត្រារហ័ស (ផ្ញើសារធម្មតា)៖\n" +
-            "• \"អាហារ 6500\" — ចំណាយ\n" +
-            "• \"+50000 ប្រាក់ខែ\" — ចំណូល (+ ពីមុខ)\n" +
-            "• \"$3.50 lunch\" — ដុល្លារ ($)\n" +
-            "• និយាយធម្មតា (ខ្មែរ/English) AI យល់ ឧ. \"spent 20 bucks on lunch\"\n" +
-            "• ផ្ញើរូបវិក្កយបត្រ ➜ AI អានតម្លៃ + ជ្រើសប្រភេទឲ្យស្វ័យប្រវត្តិ\n" +
-            "• ផ្ញើរូបទំនិញដែលបានរក្សាទុក ➜ កត់ត្រាតាមតម្លៃកំណត់ភ្លាម\n" +
-            "បន្ទាប់មកអាចចុច មិនយក ដើម្បីលុបវិញ។";
+            "<b>របៀបប្រើ លុយខ្ញុំ</b>\n\n" +
+            "1. ផ្ញើ <i>អាហារ 6500</i> ដើម្បីកត់ចំណាយ\n" +
+            "2. ផ្ញើ <i>ប្រាក់ខែ +500000</i> ដើម្បីកត់ចំណូល\n" +
+            "3. ដាក់ <i>$</i> មុខតម្លៃសម្រាប់ USD\n" +
+            "4. ផ្ញើរូបវិក្កយបត្រ ឬរូបទំនិញឲ្យ AI អាន\n\n" +
+            "ប្រើប៊ូតុងខាងក្រោមសម្រាប់ការងារប្រចាំថ្ងៃ។ របាយការណ៍ ថវិកា គោលដៅ CSV និង AI ស្ថិតក្នុង «ឧបករណ៍ផ្សេងទៀត»។\n\n" +
+            "បញ្ជារហ័ស៖ /undo មិនយកចុងក្រោយ · /cancel បោះបង់ការងារកំពុងធ្វើ";
         if (_sender.Client is null) return null;
         return await _sender.Client.SendMessage(chatId, help,
-            parseMode: Telegram.Bot.Types.Enums.ParseMode.None,
+            parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
             replyMarkup: MainMenuMarkup(), cancellationToken: ct);
     }
 
     private async Task<Message?> SendAppAsync(long chatId, CancellationToken ct)
     {
         return await SendTextWithAppButtonAsync(chatId, "ចុចខាងក្រោមដើម្បីបើកកម្មវិធី លុយខ្ញុំ៖", ct);
+    }
+
+    private async Task<Message?> SendSettingsAsync(long chatId, CancellationToken ct)
+    {
+        return await SendTextWithAppButtonAsync(chatId,
+            "បើកកម្មវិធី រួចចូល «ការកំណត់»។ អ្នកអាចជ្រើស «មុខងារប្រើប្រាស់» ដើម្បីលាក់ឧបករណ៍ដែលមិនត្រូវការ។",
+            ct);
     }
 
     /// <summary>/scan — receipts are scanned by just sending a photo; this teaches that.</summary>

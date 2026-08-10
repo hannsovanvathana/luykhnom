@@ -145,20 +145,7 @@ public partial class TelegramBotHostedService : BackgroundService
             }
 
             await _sender.Client.SetMyCommands(
-                [
-                    new() { Command = "start", Description = "ចាប់ផ្តើមប្រើប្រាស់ (Start)" },
-                    new() { Command = "quick", Description = "កត់ត្រារហ័ស ១ប៊ូតុង (Quick log)" },
-                    new() { Command = "scan", Description = "ស្កែនវិក្កយបត្រ AI (Scan receipt)" },
-                    new() { Command = "help", Description = "ជំនួយ (Help)" },
-                    new() { Command = "today", Description = "ចំណាយថ្ងៃនេះ (Today)" },
-                    new() { Command = "balance", Description = "សមតុល្ប៍ (Balance)" },
-                    new() { Command = "report", Description = "របាយការណ៍ (Report)" },
-                    new() { Command = "debts", Description = "បំណុល (Debts)" },
-                    new() { Command = "goals", Description = "គោលដៅសន្សំ (Goals)" },
-                    new() { Command = "budget", Description = "កញ្ចប់លុយ (Budgets)" },
-                    new() { Command = "undo", Description = "លុបចុងក្រោយ (Undo)" },
-                    new() { Command = "settings", Description = "ការកំណត់ (Settings)" }
-                ],
+                BotNavigation.VisibleCommands(),
                 cancellationToken: stoppingToken);
         }
         catch (Exception ex)
@@ -576,11 +563,17 @@ public partial class TelegramBotHostedService : BackgroundService
                     case "/start":
                         response = await HandleStartAsync(msg.Chat.Id, fromId, rest, ct);
                         break;
+                    case "/menu":
+                        response = await HandleStartAsync(msg.Chat.Id, fromId, string.Empty, ct);
+                        break;
                     case "/help":
                         response = await SendHelpAsync(msg.Chat.Id, ct);
                         break;
                     case "/app":
                         response = await SendAppAsync(msg.Chat.Id, ct);
+                        break;
+                    case "/settings":
+                        response = await SendSettingsAsync(msg.Chat.Id, ct);
                         break;
                     case "/balance":
                         response = await SendBalanceAsync(msg.Chat.Id, fromId, ct);
@@ -634,18 +627,19 @@ public partial class TelegramBotHostedService : BackgroundService
                         if (_sender.Client is not null)
                         {
                             response = await _sender.Client.SendMessage(msg.Chat.Id,
-                                "ពាក្យបញ្ជានេះមិនស្គាល់ទេ។ ប្រើ /help ដើម្បីមើលបញ្ជី។", cancellationToken: ct);
+                                "ពាក្យបញ្ជានេះមិនស្គាល់ទេ។ ជ្រើសពីម៉ឺនុយខាងក្រោម ឬប្រើ /help។",
+                                replyMarkup: MainMenuMarkup(), cancellationToken: ct);
                         }
                         break;
                 }
 
                 if (response is not null)
                 {
-                    // /ask answers are worth keeping; everything else self-cleans to keep the chat tidy.
-                    if (cmd != "/ask")
+                    // Keep answers and navigation menus. Short-lived utility replies may
+                    // still self-clean when AutoDeleteMessages is enabled by configuration.
+                    if (cmd is not ("/ask" or "/start" or "/menu" or "/help"))
                     {
-                        var delay = cmd == "/start" && rest.StartsWith("debt_") ? 300 : 60;
-                        ScheduleMessagesDeletion(msg.Chat.Id, new List<int> { msg.MessageId, response.MessageId }, delay);
+                        ScheduleMessagesDeletion(msg.Chat.Id, new List<int> { msg.MessageId, response.MessageId }, 60);
                     }
                 }
                 return;
@@ -1162,40 +1156,19 @@ public partial class TelegramBotHostedService : BackgroundService
     {
         if (_sender.Client is null) return null;
 
-        var miniAppUrl = _options.MiniAppUrl;
-        if (string.IsNullOrWhiteSpace(miniAppUrl))
+        var markup = BotNavigation.OpenAppMenu(
+            _options.MiniAppUrl,
+            _options.BotUsername,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (markup is null)
         {
-            var username = _options.BotUsername;
-            if (string.IsNullOrWhiteSpace(username))
-            {
-                return await _sender.Client.SendMessage(chatId, text, parseMode: parseMode ?? Telegram.Bot.Types.Enums.ParseMode.None, cancellationToken: ct);
-            }
-
-            try
-            {
-                var markup = new InlineKeyboardMarkup(new[]
-                {
-                    new[] { InlineKeyboardButton.WithUrl("បើកកម្មវិធី លុយខ្ញុំ", $"https://t.me/{username}?startapp") }
-                });
-                return await _sender.Client.SendMessage(chatId, text, parseMode: parseMode ?? Telegram.Bot.Types.Enums.ParseMode.None, replyMarkup: markup, cancellationToken: ct);
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning(ex, "SendTextWithAppButton failed; falling back to plain text.");
-                return await _sender.Client.SendMessage(chatId, text, cancellationToken: ct);
-            }
+            return await _sender.Client.SendMessage(chatId, text,
+                parseMode: parseMode ?? Telegram.Bot.Types.Enums.ParseMode.None,
+                cancellationToken: ct);
         }
 
         try
         {
-            var bustedUrl = miniAppUrl.Contains('?')
-                ? $"{miniAppUrl}&tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"
-                : $"{miniAppUrl}?tg_cb={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-
-            var markup = new InlineKeyboardMarkup(new[]
-            {
-                new[] { InlineKeyboardButton.WithWebApp("បើកកម្មវិធី លុយខ្ញុំ", new WebAppInfo { Url = bustedUrl }) }
-            });
             return await _sender.Client.SendMessage(chatId, text, parseMode: parseMode ?? Telegram.Bot.Types.Enums.ParseMode.None, replyMarkup: markup, cancellationToken: ct);
         }
         catch (Exception ex)
